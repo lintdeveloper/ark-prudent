@@ -1,6 +1,6 @@
 # ADR-006: Add `packages/database` (a deviation from the confirmed tree)
 
-**Status:** Proposed — built in S1/session-1, awaiting owner acceptance (a deviation from the confirmed tree)
+**Status:** Accepted — built in S1/session-1 (an accepted deviation from the confirmed tree)
 **Date:** 2026-12-24 · **Session:** S1/session-1
 
 - **Decision:** One package owns the Prisma schema, migrations and persistence primitives (tenant transaction, outbox, inbox, idempotency, evidence chain).

@@ -1,6 +1,6 @@
 # ADR-015: TypeScript 6.0 (not 7)
 
-**Status:** Proposed — applied in S1/session-1, awaiting owner acceptance
+**Status:** Accepted — applied in S1/session-1
 **Date:** 2026-12-24 · **Session:** S1/session-1
 
 - **Evidence [E]:**

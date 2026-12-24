@@ -1,6 +1,6 @@
 # ADR-021: Engineering practices: proof over assertion
 
-**Status:** Proposed — applied since S1/session-1, awaiting owner acceptance
+**Status:** Accepted — applied since S1/session-1
 **Date:** 2026-12-24 · **Session:** S1/session-2
 
 - **Decision:** Every control has a mechanism that enforces it and a test that has been seen to fail without it. Rules that exist only in documentation do not count.
