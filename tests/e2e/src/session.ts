@@ -65,7 +65,8 @@ export function apiClient(api: string) {
     const res = await fetch(`${api}${path}`, {
       ...init,
       headers: {
-        'content-type': 'application/json',
+        // A multipart body sets its own content type, boundary included.
+        ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }),
         ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
         ...(init.headers ?? {}),
       },
@@ -101,6 +102,11 @@ export function apiClient(api: string) {
     /** Call as a seeded sample user of `tenantId`. */
     async as(tenantId: string, key: SampleUserKey, path: string, init: RequestInit = {}) {
       return send(path, init, await signIn(sampleUserEmail(tenantId, key)));
+    },
+    /** Fetch as a sample user WITHOUT the envelope check: for downloads, which are not JSON. */
+    async raw(tenantId: string, key: SampleUserKey, path: string): Promise<Response> {
+      const bearer = await signIn(sampleUserEmail(tenantId, key));
+      return fetch(`${api}${path}`, { headers: { authorization: `Bearer ${bearer}` } });
     },
     /** Call as any email that has a login. */
     async asEmail(email: string, path: string, init: RequestInit = {}) {

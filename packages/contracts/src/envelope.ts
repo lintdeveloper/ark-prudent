@@ -104,6 +104,19 @@ export const ERROR_CATALOGUE = {
     status: 422,
     message: 'The repayment is more than the principal still outstanding.',
   },
+  report_not_editable: { status: 409, message: 'This report is no longer a draft, so it cannot be changed.' },
+  report_not_submitted: { status: 409, message: 'This report has not been submitted for review.' },
+  report_not_amendable: { status: 409, message: 'Only a published report can be amended.' },
+  report_already_amended: { status: 409, message: 'This report already has an amendment.' },
+  maker_checker_required: {
+    status: 403,
+    message: 'A report must be published by someone who did not prepare it.',
+  },
+  payload_too_large: { status: 413, message: 'The upload is too large. Files must be 10 MB or smaller.' },
+  unsupported_media_type: {
+    status: 415,
+    message: 'That file type is not accepted. Upload a PDF, JPEG, PNG or WebP file.',
+  },
   too_many_requests: { status: 429, message: 'Too many attempts. Try again shortly.', retryable: true },
   internal_error: {
     status: 500,
