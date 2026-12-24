@@ -1,0 +1,25 @@
+import { Module } from '@nestjs/common';
+import { PLATFORM_CONFIG, type PlatformConfig } from '../../config/config';
+import { AuditTrailModule } from '../audit/audit-trail.module';
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { MONITORING_REPORT_REPOSITORY } from './domain/repositories';
+import { EVIDENCE_STORAGE } from './evidence-storage';
+import { LocalDiskEvidenceStorage } from './infrastructure/local-disk-evidence-storage';
+import { PrismaMonitoringReportRepository } from './infrastructure/prisma-monitoring-report.repository';
+import { MonitoringController } from './monitoring.controller';
+import { MonitoringService } from './monitoring.service';
+
+@Module({
+  imports: [OrganizationsModule, AuditTrailModule],
+  controllers: [MonitoringController],
+  providers: [
+    MonitoringService,
+    { provide: MONITORING_REPORT_REPOSITORY, useClass: PrismaMonitoringReportRepository },
+    {
+      provide: EVIDENCE_STORAGE,
+      useFactory: (config: PlatformConfig) => new LocalDiskEvidenceStorage(config.EVIDENCE_DIR),
+      inject: [PLATFORM_CONFIG],
+    },
+  ],
+})
+export class MonitoringModule {}

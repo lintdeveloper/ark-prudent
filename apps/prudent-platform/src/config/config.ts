@@ -17,6 +17,8 @@ export const PlatformConfigSchema = z
     DATABASE_URL: postgresUrlField,
     DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
     OPENAPI_ENABLED: booleanFlagField.default(false),
+    /** Where evidence files are kept (ADR-026). Deployed, this must be a persistent volume. */
+    EVIDENCE_DIR: z.string().min(1).default('var/evidence'),
     CORS_ORIGINS: z
       .string()
       .default('')

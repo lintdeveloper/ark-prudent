@@ -88,3 +88,11 @@ export function requirePrudentOperator(member: Member): void {
   if (member.organization.type !== 'prudent' || !PRUDENT_OPERATORS.includes(member.role))
     throw new ApiException('forbidden', { message: 'Only Prudent operators can do this.' });
 }
+
+/** Verifying and publishing monitoring work needs Prudent staff who review: an admin or a verifier. */
+export const PRUDENT_REVIEWERS: readonly Role[] = ['prudent_admin', 'prudent_verifier'];
+
+export function requirePrudentReviewer(member: Member): void {
+  if (member.organization.type !== 'prudent' || !PRUDENT_REVIEWERS.includes(member.role))
+    throw new ApiException('forbidden', { message: 'Only Prudent verifiers can do this.' });
+}

@@ -30,6 +30,10 @@ ARG APP
 ENV NODE_ENV=production APP=${APP}
 WORKDIR /app
 COPY --from=build --chown=node:node /out .
+# Evidence files (ADR-026). Mount a persistent volume here; the API must run as one instance until
+# evidence moves to a private bucket.
+RUN mkdir -p /data/evidence && chown node:node /data/evidence
+ENV EVIDENCE_DIR=/data/evidence
 USER node
 # prudent-platform listens on PORT; prudent-worker exposes no port (heartbeat healthcheck below).
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
