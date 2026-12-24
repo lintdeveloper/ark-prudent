@@ -2,7 +2,7 @@
   "name": "prudent-admin-portal",
   "version": "0.1.0",
   "private": true,
-  "description": "ARK Prudent Prudent Admin Portal (Next.js). Internal platform administration and operations for the Prudent team. Independently built and deployed.",
+  "description": "Prudent Monitoring management portal (Next.js) for the Prudent team. Independently built and deployed.",
   "scripts": {
     "dev": "next dev --port 3101",
     "build": "next build",

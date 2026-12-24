@@ -7,4 +7,4 @@
 - **Options:**
   - The portal's server holds the session and calls the API with a user token.
   - A backend-for-frontend per portal.
-- **Decide before:** any portal shows tenant data.
+- **Decide before:** any portal shows investor or investee data.

@@ -23,6 +23,7 @@ line.
 | replace it                         | `Superseded by ADR-NNN` + "read as history only, do not implement from it" |
 | change part of it from another ADR | `Amended by ADR-NNN` on both, naming the sections that no longer hold      |
 | decide not to build it             | `Shelved` + the reason and the condition that would reopen it              |
+| find it was out of product scope   | `Withdrawn` + what was removed; read as history only                       |
 
 Two rules:
 

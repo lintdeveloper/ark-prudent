@@ -5,7 +5,7 @@
 
 - **In place:**
   - JOSE verification, asymmetric algorithms only (EdDSA/ES256 by default).
-  - Issuer and audience enforced; the tenant comes from the `tenant_id` claim; RFC 8693 `act` maps to the acting agent.
+  - Issuer and audience enforced; the tenant comes from the `tenant_id` claim; actor kinds are `user` and `service` only.
   - With no identity provider configured (allowed in development and test only), every protected route answers 401. Configuration **refuses to boot** without one in staging or production.
-- **Open:** which identity provider (Entra, Okta, Auth0, Keycloak, …), the claim names, and whether a server-side delegation store is added in milestone 1.
+- **Open:** which identity provider (Clerk, Auth0, Keycloak, …) and the claim names. The test-credential requirement (all three user types, plus two separate investor accounts) shapes the choice.
 - **Interim (implemented):** a development token issuer (`POST /dev/auth/token`, `DEV_AUTH_ENABLED`) so the authenticated paths can be exercised now. It is development/test only, refused next to a real provider, and keeps its key in memory per process. **It is not a login for deployed environments** and does not satisfy the take-home's requirement for credentials for three roles; that needs this decision plus ADR-018.

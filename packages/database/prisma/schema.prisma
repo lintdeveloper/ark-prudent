@@ -1,5 +1,5 @@
-// Foundation schema: tenancy and the reliability primitives every governed module builds on.
-// Business tables (delegations, policies, decisions, approvals...) arrive with their milestones.
+// Foundation schema: tenancy and the reliability primitives the monitoring domain builds on.
+// Business tables (transactions, monitoring reports, repayments, risk alerts...) are not built yet.
 //
 // RLS policies, role grants and the evidence append-only triggers live in the migration SQL,
 // because Prisma's schema language cannot express them. `pnpm --filter @ark-prudent/database

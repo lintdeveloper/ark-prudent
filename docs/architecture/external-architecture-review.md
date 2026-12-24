@@ -1,7 +1,7 @@
 # External architecture review
 
 **Date:** 2026-12-24
-**Scope:** This review checks the confirmed ARK Prudent architecture against primary documentation for the tools and patterns it uses. It covers repository shape, task orchestration, backend and worker separation, frontends, data access, reliability patterns and durable execution. It does **not** repeat the product research in [`research/`](research/).
+**Scope:** This review checks the confirmed ARK Prudent architecture against primary documentation for the tools and patterns it uses. It covers repository shape, task orchestration, backend and worker separation, frontends, data access, reliability patterns and durable execution. Product scope is defined by [the Ark assessment](../product/ark-assessment.md), not here.
 
 ## Evidence labels
 
@@ -150,15 +150,14 @@ This keeps a single orchestrator (Turborepo), as the brief requires, and avoids 
 
 **Assessment**
 
-Prudent's core invariant is that a decision, its limits, its approval state and its evidence **commit together**. In one database transaction that costs nothing. Across services it becomes a saga with compensations. Domain modules are therefore folders in one NestJS app, and the boundaries Fowler credits microservices with are enforced at build time instead:
+Prudent's core invariant is that a business change (a published report, a recorded repayment, a raised alert) and its audit entry **commit together**. In one database transaction that costs nothing. Across services it becomes a saga with compensations. Domain modules are therefore folders in one NestJS app, and the boundaries Fowler credits microservices with are enforced at build time instead:
 
-- `pure-domain-modules`: approvals and enforcement cannot import Nest, Prisma or the database package.
 - `no-app-to-app`.
 - `backend-not-frontend`.
 
 Each rule was proven by injection [E].
 
-**Conclusion [R]:** A single modular backend is preferable now. The first credible extraction candidate is a gateway or MCP data plane with its own latency profile; see [research ADR-001](research/adr/ADR-001-modular-monolith-with-separate-api-and-worker-applications.md).
+**Conclusion [R]:** A single modular backend is preferable now. A candidate for later extraction is commodity-price ingestion, if its schedule or load ever diverges from the API's.
 
 ## 7. PostgreSQL and Prisma
 
@@ -178,7 +177,7 @@ Each rule was proven by injection [E].
 
 **Conclusions [R]**
 
-- The confirmed choice (Prisma) holds. It supersedes the blueprint's lean towards Kysely (research ADR-002).
+- The confirmed choice (Prisma) holds. It supersedes an earlier lean towards Kysely.
 - **Pin Prisma 7.** Upgrading to 8 changes the transaction API that `withTenantTx` and the worker's inbox transaction rely on. Treat it as a planned migration, not a dependency bump. Today `$transaction` is called in exactly two places in `packages/database` and `apps/prudent-worker`, so the change is contained.
 
 ## 8. Transactional outbox and event processing
@@ -204,7 +203,7 @@ Each rule was proven by injection [E].
 
 **Ordering:** ordering is per claim batch (`available_at, created_at`), not strictly per aggregate. S7's ordering guidance matters for consumers that need it. None exist yet, so this is a known gap.
 
-**Redis and BullMQ:** not adopted. Postgres polling at 1 s with `SKIP LOCKED` is sufficient for the foundation's volumes [A]. That keeps one fewer stateful dependency. Research ADR-008 proposed BullMQ for wake-ups; this is a deliberate, recorded deviation.
+**Redis and BullMQ:** not adopted. Postgres polling at 1 s with `SKIP LOCKED` is sufficient for the foundation's volumes [A]. That keeps one fewer stateful dependency. An earlier plan proposed BullMQ on Redis for wake-ups; it was not adopted.
 
 ## 9. Idempotency and retries
 
@@ -251,7 +250,7 @@ Each guard was injected and its tests failed:
 - "When a failure occurs, execution resumes where it left off." [V S8]
 - "Permanent failures never go away on their own… [it] keeps the operation's state so that the operation resumes once someone fixes the cause." [V S8]
 
-**Assessment [R]:** The foundation's long-running flows are human approvals: wait, expire, escalate. That is a state machine over few rows, which Postgres plus a timer sweep handles without a new runtime (research ADR-007). Temporal earns its cost when Prudent orchestrates **multi-step external execution with compensation** (E3 brokers that execute, verify and compensate). That is not in this milestone.
+**Assessment [R]:** Prudent's workflows are short state transitions: a monitoring report moves draft → verified → published, an alert moves raised → mitigated. Those are state columns in Postgres, with the worker for anything asynchronous. Temporal earns its cost for **multi-step processes across external systems that need compensation**, which this product does not have.
 
 **Conclusion:** Not now. Remain a future option, adopted as a hard dependency if used, never optional and silently absent. This is recommended but not approved.
 

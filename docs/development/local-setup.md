@@ -110,7 +110,8 @@ A configuration error stops the process at boot and names the **key** and the ru
 Until an identity provider is chosen (ADR-013), use the development token issuer (`DEV_AUTH_ENABLED=true` in `apps/prudent-platform/.env`):
 
 ```bash
-# Every field is optional. Roles: platform_admin, platform_operator, approver, investor, investee.
+# Every field is optional. Roles: prudent_admin, prudent_analyst, prudent_verifier, investor, investee.
+# actorKind: user (default) or service. The default is a prudent_admin user.
 TOKEN=$(curl -s -X POST localhost:3100/dev/auth/token -H 'content-type: application/json' \
   -d '{"subject":"ada","roles":["investor"],"tenantId":"0193f1a2-0000-7000-8000-000000000001"}' \
   | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')

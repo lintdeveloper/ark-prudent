@@ -2,7 +2,7 @@
   "name": "investee-portal",
   "version": "0.1.0",
   "private": true,
-  "description": "ARK Prudent Investee Portal (Next.js). Investee-facing application. Independently built and deployed.",
+  "description": "Prudent Monitoring investee portal (Next.js). Independently built and deployed.",
   "scripts": {
     "dev": "next dev --port 3103",
     "build": "next build",

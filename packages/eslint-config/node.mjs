@@ -1,5 +1,5 @@
-// Type-aware rules matter here: an un-awaited promise in a decision or evidence path is a silent
-// governance failure, so no-floating-promises and no-misused-promises are errors, not warnings.
+// Type-aware rules matter here: an un-awaited promise in a repayment, report or audit path is a
+// silent data-integrity failure, so no-floating-promises and no-misused-promises are errors.
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import globals from 'globals';

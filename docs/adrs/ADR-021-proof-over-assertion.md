@@ -23,6 +23,5 @@
 - Shared HMAC JWT secrets (asymmetric only here).
 - Trusting a tenant header (the tenant comes from the token).
 - Audit written after commit, or with failures swallowed (evidence is in the transaction).
-- Skipping malformed policies (fail-closed here).
 - Guards that allow undeclared routes (default-deny here).
 - Test suites outside the standard commands (integration and e2e are explicit turbo tasks and CI jobs).
