@@ -65,4 +65,4 @@ Defined in `@ark-prudent/contracts` and shared by the API, worker, portals and t
 | `DecisionOutcome`           | `deny` · `require_step_up` · `require_approval` · `restrict` · `permit`                                                                    |
 | `canonicalJson`, `digestOf` | JCS-style canonical serialisation and `sha256:` digests, with a golden-vector test                                                         |
 
-The OpenAPI document is generated from code (`@nestjs/swagger`). Whether to move to contract-first before partner-facing endpoints is decision **D-14**.
+The OpenAPI document is generated from code (`@nestjs/swagger`). Whether to move to contract-first before partner-facing endpoints is decision **ADR-014**.

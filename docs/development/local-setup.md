@@ -107,7 +107,7 @@ A configuration error stops the process at boot and names the **key** and the ru
 
 ## Calling protected routes locally
 
-Until an identity provider is chosen (D-13), use the development token issuer (`DEV_AUTH_ENABLED=true` in `apps/prudent-platform/.env`):
+Until an identity provider is chosen (ADR-013), use the development token issuer (`DEV_AUTH_ENABLED=true` in `apps/prudent-platform/.env`):
 
 ```bash
 # Every field is optional. Roles: platform_admin, platform_operator, approver, investor, investee.

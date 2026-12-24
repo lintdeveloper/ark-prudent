@@ -21,11 +21,11 @@ The repository is at the **foundation** stage. The platform plumbing is built an
 endpoints (decisions, delegations, approvals, executions, evidence export) are **not built yet**.
 Do not describe them as existing.
 
-| Read                                          | For                                                                                       |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `docs/architecture/system-overview.md`        | What exists, with diagrams                                                                |
-| `docs/architecture/architecture-decisions.md` | Every decision and its status. **D-12…D-20 await approval**                               |
-| `docs/architecture/research/`                 | Earlier product research. History; do not implement from it without checking the register |
+| Read                                   | For                                                                                                   |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `docs/architecture/system-overview.md` | What exists, with diagrams                                                                            |
+| `docs/adrs/ADR-SEQUENCE.md`            | Every decision (one ADR per file) and its status. **ADR-012, 013, 014, 018, 019, 020 await approval** |
+| `docs/architecture/research/`          | Earlier product research. History; do not implement from it without checking the register             |
 
 ## Layout
 
@@ -48,7 +48,7 @@ Do not describe them as existing.
 pnpm infra:up && pnpm db:migrate    # Postgres on 127.0.0.1:5434, then migrations (as the schema owner)
 pnpm dev                            # all five apps
 pnpm dev:api | dev:worker | dev:admin | dev:investor | dev:investee   # one app, dependencies built first
-pnpm build | typecheck | lint | test | boundaries | format:check
+pnpm build | typecheck | lint | test | boundaries | docs:check | format:check
 pnpm test:integration               # needs the database
 pnpm test:e2e                       # needs the database AND a fresh `pnpm build` (it runs dist/)
 pnpm --filter @ark-prudent/database db:drift   # schema.prisma vs the migrated database
@@ -62,7 +62,7 @@ pnpm --filter @ark-prudent/database db:drift   # schema.prisma vs the migrated d
 1. **Tests are written for it, not just run.** Endpoints and state changes get an e2e test against the
    built app that asserts the **effect** (rows, the resolved actor, the evidence chain), not only a
    status code.
-2. **These pass, and you have read the numbers:** `format:check`, `boundaries`, `typecheck`, `lint`,
+2. **These pass, and you have read the numbers:** `format:check`, `boundaries`, `docs:check`, `typecheck`, `lint`,
    `test`, then `build`, then `test:integration` and `test:e2e`. A piped or truncated run that you
    did not read is not a pass. A suite that "passes" with fewer tests than before is a failure.
 3. **A new guard has been seen to fail.** Break it deliberately, confirm the break actually applied,
@@ -117,7 +117,7 @@ pnpm --filter @ark-prudent/database db:drift   # schema.prisma vs the migrated d
 
 ## Decisions are not yours to make silently
 
-`docs/architecture/architecture-decisions.md` lists what is approved and what **awaits approval**:
+`docs/adrs/ADR-SEQUENCE.md` lists what is approved and what **awaits approval**:
 
 - the policy engine (Cedar recommended);
 - the identity provider;
@@ -130,9 +130,39 @@ pnpm --filter @ark-prudent/database db:drift   # schema.prisma vs the migrated d
 Do not implement around an open decision as though it were settled. If work depends on one, state
 the dependency and do the independent part.
 
-## Git
+## Workflow: sessions, gradual commits, ADRs
 
-- Work on a branch. Commit format: `type(scope): summary`; types `feat fix chore docs test refactor perf`.
+The full rule is [ADR-022](docs/adrs/ADR-022-session-based-delivery-workflow.md).
+
+**Branches:** `main` (released) ← `develop` (integration) ← `S{sprint}/session-{n}-{slug}` (one
+session of work). There is no sprint branch; `S{n}/` is part of the name only.
+
+```bash
+git checkout develop
+git checkout -b S1/session-3-policy-engine     # or branch from the session below, if stacked on unmerged work
+# implement in small steps, one commit per coherent step:
+git add <specific files> && git commit -m "feat(policy): cedar adapter behind the PolicyEngine port"
+# before the session lands, the completion bar above must pass on the final commit
+```
+
+- **Landing.** Until a remote is approved, the owner reviews the session branch and it is merged
+  locally with `git merge --no-ff` into `develop`. Once a remote exists, it lands by pull request
+  into `develop`, never into `main`. Stacked sessions merge bottom-up.
+- **Commits:** `type(scope): summary`; types `feat fix chore docs test refactor perf`; scopes are
+  app or package names (`platform`, `worker`, `portals`, `database`, `auth`, `contracts`), or
+  `adr`, `infra`, `ci`.
+- **ADRs:**
+  - A new decision gets `docs/adrs/ADR-NNN-slug.md` from `TEMPLATE.md`.
+  - **The session that changes what an ADR describes updates its Status line, its row and the
+    compact log in `ADR-SEQUENCE.md` in the same commit.**
+  - "Accepted" must say what is still not built.
+- **Releases:** at sprint close, merge `develop` into `main`, write the `CHANGELOG.md` entry
+  **before** tagging, then `git tag -a vX.Y.Z`.
+
+## Git rules
+
+- **Never commit directly to `main` or `develop`.** Work lands from a session branch.
 - **Never push, create a remote, or open a PR without explicit approval from the owner.**
+- Never `push --force`, delete a branch, or rewrite published history.
 - Never commit `.env` files, credentials or generated output. `.env.example` files hold placeholders only.
 - Commits and PR descriptions carry no AI-tool attribution lines.

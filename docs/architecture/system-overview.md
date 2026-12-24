@@ -163,15 +163,15 @@ flowchart TB
   ID --> AUTH[("@ark-prudent/auth")]
 ```
 
-| Module                | Status                                                              | Public interface                                                             |
-| --------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Identity              | Implemented                                                         | `AuthenticationGuard`, `@Public()`, `@CurrentActor()`, `GET /v1/identity/me` |
-| Tenancy               | Implemented                                                         | `TenancyService.scopeOf(actor)`, `.inTenant(scope, fn)`                      |
-| Authorization         | Implemented                                                         | `@RequireRoles(...)`, `@AnyAuthenticated()`, `evaluateRouteAccess`           |
-| Policy evaluation     | Port and fail-closed evaluator; **engine awaiting approval (D-12)** | `PolicyEvaluator.evaluate(request)`                                          |
-| Execution enforcement | Pure rules (persistence and tokens are milestone 3)                 | `actionDigest`, `assertExecutionPermitted`                                   |
-| Human approvals       | Pure rules (persistence, timers and notifications are milestone 3)  | `castVote`, `expireIfDue`, `cancel`                                          |
-| Audit evidence        | Chain append and verify (sealing is milestone 4)                    | `EvidenceService.record(tx, scope, …)`, `.verify(scope)`                     |
+| Module                | Status                                                                 | Public interface                                                             |
+| --------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Identity              | Implemented                                                            | `AuthenticationGuard`, `@Public()`, `@CurrentActor()`, `GET /v1/identity/me` |
+| Tenancy               | Implemented                                                            | `TenancyService.scopeOf(actor)`, `.inTenant(scope, fn)`                      |
+| Authorization         | Implemented                                                            | `@RequireRoles(...)`, `@AnyAuthenticated()`, `evaluateRouteAccess`           |
+| Policy evaluation     | Port and fail-closed evaluator; **engine awaiting approval (ADR-012)** | `PolicyEvaluator.evaluate(request)`                                          |
+| Execution enforcement | Pure rules (persistence and tokens are milestone 3)                    | `actionDigest`, `assertExecutionPermitted`                                   |
+| Human approvals       | Pure rules (persistence, timers and notifications are milestone 3)     | `castVote`, `expireIfDue`, `cancel`                                          |
+| Audit evidence        | Chain append and verify (sealing is milestone 4)                       | `EvidenceService.record(tx, scope, …)`, `.verify(scope)`                     |
 
 Module rules that are **enforced** (`pnpm boundaries`):
 

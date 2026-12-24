@@ -29,12 +29,12 @@ What is **implemented and tested** today, and what is not. The full threat model
 
 ## Not implemented (gaps, in priority order)
 
-1. **Policy engine** (D-12). Every governance decision is currently a deny.
+1. **Policy engine** (ADR-012). Every governance decision is currently a deny.
 2. **Delegation records and revocation epochs.** Tokens are verified, but no server-side delegation is checked.
 3. **Decision tokens** (signed, single-use, digest-bound) and execution reports.
 4. **Approval persistence, notifications and step-up.** Only the rules exist.
 5. **Evidence sealing:** signed checkpoints, RFC 3161 timestamps, WORM export, offline verifier, crypto-shredding of personal data.
-6. **Portal authentication and sessions** (D-18). Portals show no tenant data until this exists.
+6. **Portal authentication and sessions** (ADR-018). Portals show no tenant data until this exists.
 7. **Rate limiting**, request body size limits beyond framework defaults, and a CSP for the portals.
 8. **Secrets management for deployed environments.** Today only local `.env` files exist. Production must inject secrets from a manager.
 9. **OpenTelemetry**, security alerting, and a cross-tenant canary in production.
