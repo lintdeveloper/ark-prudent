@@ -10,7 +10,7 @@ import {
   withTenantTx,
 } from '@ark-prudent/database';
 import { DATABASE } from '../../infrastructure/database.module';
-import { ProblemException } from '../../infrastructure/problem-details.filter';
+import { ApiException } from '../../infrastructure/api-exception';
 import { type Member, type MembershipRow, evaluateMembership } from './membership';
 
 export type MemberContext = { member: Member; scope: OrganizationScope };
@@ -27,21 +27,31 @@ export class MembershipService {
   asMember<T>(actor: ActorContext, fn: (tx: Tx, ctx: MemberContext) => Promise<T>): Promise<T> {
     const tenant = tenantScope(actor.tenantId);
     return withTenantTx(this.db, tenant, async (tx) => {
-      const rows = await tx.$queryRaw<MembershipRow[]>`
+      const member = await this.lookup(tx, actor);
+      const scope = organizationScope(tenant, member.organization.id);
+      await setOrganizationContext(tx, scope);
+      return fn(tx, { member, scope });
+    });
+  }
+
+  /** The caller's membership on its own (the route guard's role check), or a 403 with the reason. */
+  resolve(actor: ActorContext): Promise<Member> {
+    return withTenantTx(this.db, tenantScope(actor.tenantId), (tx) => this.lookup(tx, actor));
+  }
+
+  private async lookup(tx: Tx, actor: ActorContext): Promise<Member> {
+    const rows = await tx.$queryRaw<MembershipRow[]>`
         SELECT u.id::text AS "userId", u.display_name AS "displayName", u.status AS "userStatus",
                m.id::text AS "membershipId", m.status AS "membershipStatus", m.role,
                m.effective_from AS "effectiveFrom", m.effective_to AS "effectiveTo",
                o.id::text AS "organizationId", o.kind AS "organizationKind", o.name AS "organizationName",
-               o.status AS "organizationStatus"
+               o.status AS "organizationStatus", o.created_at AS "organizationCreatedAt"
           FROM users u
           LEFT JOIN organization_memberships m ON m.user_id = u.id
           LEFT JOIN organizations o ON o.id = m.organization_id
          WHERE u.external_id = ${actor.externalId}`;
-      const verdict = evaluateMembership(actor.externalId, rows[0], actor.roles, new Date());
-      if (!verdict.ok) throw new ProblemException(403, verdict.code, 'Not allowed to act', verdict.detail);
-      const scope = organizationScope(tenant, verdict.member.organization.id);
-      await setOrganizationContext(tx, scope);
-      return fn(tx, { member: verdict.member, scope });
-    });
+    const verdict = evaluateMembership(actor.externalId, rows[0], new Date());
+    if (!verdict.ok) throw new ApiException(verdict.code);
+    return verdict.member;
   }
 }

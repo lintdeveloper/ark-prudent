@@ -1,9 +1,15 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { ActorContext } from '@ark-prudent/auth';
-import { CreateTransactionRequestSchema, RecordRepaymentRequestSchema } from '@ark-prudent/contracts';
+import {
+  CreateTransactionRequestSchema,
+  IDEMPOTENT_REPLAYED_HEADER,
+  PageQuerySchema,
+  RecordRepaymentRequestSchema,
+} from '@ark-prudent/contracts';
 import type { Response } from 'express';
-import { parseBody } from '../../infrastructure/validation';
+import { ResponseMessage, paginate } from '../../infrastructure/response-envelope';
+import { parseInput } from '../../infrastructure/validation';
 import { RequireRoles } from '../authorization/require-roles.decorator';
 import { CurrentActor } from '../identity/current-actor.decorator';
 import { ExposureService } from './exposure.service';
@@ -28,54 +34,70 @@ export class TransactionsController {
 
   @Get()
   @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee')
-  list(@CurrentActor() actor: ActorContext) {
-    return this.transactions.list(actor);
+  @ResponseMessage('Transactions retrieved')
+  async list(@CurrentActor() actor: ActorContext, @Query() query: unknown) {
+    const paging = parseInput(PageQuerySchema.strict(), query);
+    return paginate(await this.transactions.list(actor), (t) => t.id, paging);
   }
 
   @Post()
   @RequireRoles('prudent_admin', 'prudent_analyst')
+  @ResponseMessage('Transaction created')
   create(@CurrentActor() actor: ActorContext, @Body() body: unknown) {
-    return this.transactions.create(
-      actor,
-      parseBody(CreateTransactionRequestSchema, body, 'Invalid transaction'),
-    );
+    return this.transactions.create(actor, parseInput(CreateTransactionRequestSchema, body));
   }
 
   @Get(':id')
   @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee')
+  @ResponseMessage('Transaction retrieved')
   get(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string) {
     return this.transactions.get(actor, id);
   }
 
   @Get(':id/access-grants')
   @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee')
-  accessGrants(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string) {
-    return this.transactions.accessGrants(actor, id);
+  @ResponseMessage('Access grants retrieved')
+  async accessGrants(
+    @CurrentActor() actor: ActorContext,
+    @Param('id', uuid) id: string,
+    @Query() query: unknown,
+  ) {
+    const paging = parseInput(PageQuerySchema.strict(), query);
+    return paginate(await this.transactions.accessGrants(actor, id), (g) => g.id, paging);
   }
 
   @Get(':id/repayments')
   @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee')
-  listRepayments(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string) {
-    return this.repayments.list(actor, id);
+  @ResponseMessage('Repayments retrieved')
+  async listRepayments(
+    @CurrentActor() actor: ActorContext,
+    @Param('id', uuid) id: string,
+    @Query() query: unknown,
+  ) {
+    const paging = parseInput(PageQuerySchema.strict(), query);
+    return paginate(await this.repayments.list(actor, id), (r) => r.id, paging);
   }
 
-  /** 201 when recorded; 200 when the same reference was already recorded with the same data. */
+  /**
+   * 201 when recorded. Re-sending the same reference with the same amount and date answers 200 with
+   * the ORIGINAL entry and `Idempotent-Replayed: true`, and records nothing.
+   */
   @Post(':id/repayments')
   @HttpCode(201)
   @RequireRoles('prudent_admin', 'prudent_analyst')
+  @ResponseMessage('Repayment recorded')
   async recordRepayment(
     @CurrentActor() actor: ActorContext,
     @Param('id', uuid) id: string,
     @Body() body: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.repayments.record(
-      actor,
-      id,
-      parseBody(RecordRepaymentRequestSchema, body, 'Invalid repayment'),
-    );
-    if (result.replayed) res.status(200);
-    return result;
+    const result = await this.repayments.record(actor, id, parseInput(RecordRepaymentRequestSchema, body));
+    if (result.replayed) {
+      res.status(200);
+      res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
+    }
+    return result.recorded;
   }
 }
 
@@ -87,12 +109,14 @@ export class ExposureController {
 
   @Get('portfolio/exposure')
   @RequireRoles('investor', 'investee')
+  @ResponseMessage('Portfolio exposure retrieved')
   portfolio(@CurrentActor() actor: ActorContext) {
     return this.exposure.portfolio(actor);
   }
 
   @Get('book/exposure')
   @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier')
+  @ResponseMessage('Book exposure retrieved')
   book(@CurrentActor() actor: ActorContext) {
     return this.exposure.book(actor);
   }

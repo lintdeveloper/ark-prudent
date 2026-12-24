@@ -1,5 +1,5 @@
 import type { Role } from '@ark-prudent/auth';
-import { type OrganizationKind, ProblemCode } from '@ark-prudent/contracts';
+import type { OrganizationKind } from '@ark-prudent/contracts';
 
 /** What the database says about the caller: user, membership and organization in one row. */
 export type MembershipRow = {
@@ -15,6 +15,7 @@ export type MembershipRow = {
   organizationKind: string | null;
   organizationName: string | null;
   organizationStatus: string | null;
+  organizationCreatedAt?: Date | string | null;
 };
 
 export type Member = {
@@ -22,51 +23,43 @@ export type Member = {
   externalId: string;
   displayName: string;
   role: Role;
-  organization: { id: string; kind: OrganizationKind; name: string; status: 'active' };
+  organization: { id: string; kind: OrganizationKind; name: string; status: 'active'; createdAt: string };
 };
 
-export type MembershipVerdict = { ok: true; member: Member } | { ok: false; code: string; detail: string };
+export type MembershipVerdict =
+  | { ok: true; member: Member }
+  | { ok: false; code: 'membership_required' | 'membership_inactive'; detail: string };
 
 /**
- * Decide whether the authenticated user may act, and as which organization. The organization
- * comes ONLY from the persisted membership; nothing the client sends can choose it.
- *
- * The token's roles gate routes; the membership's role is the authority. They must agree: a token
- * claiming `prudent_admin` for a user whose membership says `investor` is refused, so a mis-issued
- * token cannot lift an external user into the Prudent book.
+ * Decide whether the authenticated user may act, and as which organization and role. Both come ONLY
+ * from the persisted membership: a session carries no roles, and nothing the client sends can choose
+ * an organization (ADR-013, ADR-023).
  */
 export function evaluateMembership(
   externalId: string,
   row: MembershipRow | undefined,
-  tokenRoles: readonly Role[],
   now: Date,
 ): MembershipVerdict {
   if (!row || !row.membershipId || !row.organizationId || !row.role || !row.organizationKind)
     return {
       ok: false,
-      code: ProblemCode.MembershipRequired,
+      code: 'membership_required',
       detail: 'No organization membership for this user',
     };
   if (row.userStatus !== 'active')
-    return { ok: false, code: ProblemCode.MembershipInactive, detail: 'The user is suspended' };
+    return { ok: false, code: 'membership_inactive', detail: 'The user is suspended' };
   if (row.membershipStatus !== 'active')
     return {
       ok: false,
-      code: ProblemCode.MembershipInactive,
+      code: 'membership_inactive',
       detail: `The membership is ${row.membershipStatus}`,
     };
   if (row.effectiveFrom && new Date(row.effectiveFrom) > now)
-    return { ok: false, code: ProblemCode.MembershipInactive, detail: 'The membership has not started' };
+    return { ok: false, code: 'membership_inactive', detail: 'The membership has not started' };
   if (row.effectiveTo && new Date(row.effectiveTo) <= now)
-    return { ok: false, code: ProblemCode.MembershipInactive, detail: 'The membership has ended' };
+    return { ok: false, code: 'membership_inactive', detail: 'The membership has ended' };
   if (row.organizationStatus !== 'active')
-    return { ok: false, code: ProblemCode.MembershipInactive, detail: 'The organization is suspended' };
-  if (!tokenRoles.includes(row.role as Role))
-    return {
-      ok: false,
-      code: ProblemCode.RoleMismatch,
-      detail: 'The token does not carry the membership role',
-    };
+    return { ok: false, code: 'membership_inactive', detail: 'The organization is suspended' };
   return {
     ok: true,
     member: {
@@ -79,6 +72,7 @@ export function evaluateMembership(
         kind: row.organizationKind as OrganizationKind,
         name: row.organizationName ?? '',
         status: 'active',
+        createdAt: row.organizationCreatedAt ? new Date(row.organizationCreatedAt).toISOString() : '',
       },
     },
   };

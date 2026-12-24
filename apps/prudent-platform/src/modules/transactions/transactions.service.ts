@@ -1,25 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { ActorContext } from '@ark-prudent/auth';
-import {
-  type AccessGrant,
-  type CreateTransactionRequest,
-  ProblemCode,
-  type Transaction,
-} from '@ark-prudent/contracts';
-import { ProblemException } from '../../infrastructure/problem-details.filter';
+import { type AccessGrant, type CreateTransactionRequest, type Transaction } from '@ark-prudent/contracts';
+import { ApiException } from '../../infrastructure/api-exception';
 import { AuditTrailService } from '../audit/audit-trail.service';
 import { PRUDENT_OPERATORS, type Member } from '../organizations/membership';
 import { MembershipService } from '../organizations/membership.service';
 import { iso, readTransactions, toTransactionWire } from './transaction-read';
 import { visibleGrants } from './visibility';
 
-export const notFound = () => new ProblemException(404, ProblemCode.NotFound, 'Transaction not found');
+export const notFound = () => new ApiException('not_found', { message: 'Transaction not found.' });
 
 /** Writes need a Prudent operator acting for Prudent. The route guard checks the role too. */
 export function assertPrudentOperator(member: Member): void {
   if (member.organization.kind !== 'PRUDENT' || !PRUDENT_OPERATORS.includes(member.role))
-    throw new ProblemException(403, ProblemCode.Forbidden, 'Only Prudent operators can do this');
+    throw new ApiException('forbidden', { message: 'Only Prudent operators can do this.' });
 }
 
 @Injectable()
@@ -46,12 +41,16 @@ export class TransactionsService {
 
   create(actor: ActorContext, input: CreateTransactionRequest): Promise<Transaction> {
     if (input.maturityDate < input.startDate)
-      throw new ProblemException(
-        400,
-        ProblemCode.ValidationFailed,
-        'Invalid transaction',
-        'maturityDate is before startDate',
-      );
+      throw new ApiException('validation_failed', {
+        message: '1 field needs attention.',
+        fields: [
+          {
+            field: 'maturityDate',
+            code: 'invalid_value',
+            message: 'The maturity date is before the start date.',
+          },
+        ],
+      });
     return this.membership.asMember(actor, async (tx, { member, scope }) => {
       assertPrudentOperator(member);
       const parties = await tx.$queryRaw<{ id: string; kind: string; status: string }[]>`
@@ -60,19 +59,19 @@ export class TransactionsService {
       const party = (id: string, kind: string) =>
         parties.find((p) => p.id === id && p.kind === kind && p.status === 'active');
       if (!party(input.investeeOrganizationId, 'INVESTEE'))
-        throw new ProblemException(
-          422,
-          ProblemCode.InvalidParty,
-          'Invalid investee',
-          'investeeOrganizationId is not an active investee',
-        );
+        throw new ApiException('invalid_party', {
+          message: 'That organization is not an active investee.',
+          fields: [
+            { field: 'investeeOrganizationId', code: 'invalid_value', message: 'Not an active investee.' },
+          ],
+        });
       if (!party(input.investorOrganizationId, 'INVESTOR'))
-        throw new ProblemException(
-          422,
-          ProblemCode.InvalidParty,
-          'Invalid investor',
-          'investorOrganizationId is not an active investor',
-        );
+        throw new ApiException('invalid_party', {
+          message: 'That organization is not an active investor.',
+          fields: [
+            { field: 'investorOrganizationId', code: 'invalid_value', message: 'Not an active investor.' },
+          ],
+        });
       const id = randomUUID();
       const grantId = randomUUID();
       // ON CONFLICT on the unique (tenant, reference) key rather than a check before the insert, so two
@@ -83,18 +82,16 @@ export class TransactionsService {
           start_date, maturity_date, deviation_threshold_bps, created_by_user_id)
         VALUES (${id}::uuid, ${scope.tenantId}::uuid, ${input.reference}, ${input.investeeOrganizationId}::uuid,
           ${input.investorOrganizationId}::uuid, ${input.commodity}, ${input.unit}, ${input.currency},
-          ${BigInt(input.capitalDeployedKobo)}, ${input.expectedVolume}::numeric, ${BigInt(input.procurementPriceKobo)},
-          ${BigInt(input.projectedSalePriceKobo)}, ${input.startDate}::date, ${input.maturityDate}::date,
+          ${BigInt(input.capitalDeployed)}, ${input.expectedVolume}::numeric, ${BigInt(input.procurementPrice)},
+          ${BigInt(input.projectedSalePrice)}, ${input.startDate}::date, ${input.maturityDate}::date,
           ${input.deviationThresholdBps}, ${member.userId}::uuid)
         ON CONFLICT (tenant_id, reference) DO NOTHING
         RETURNING id::text AS id`;
       if (inserted.length === 0)
-        throw new ProblemException(
-          409,
-          ProblemCode.ReferenceTaken,
-          'Reference already used',
-          `Transaction ${input.reference} exists`,
-        );
+        throw new ApiException('reference_taken', {
+          message: `A transaction with reference ${input.reference} already exists.`,
+          fields: [{ field: 'reference', code: 'invalid_value', message: 'This reference is already used.' }],
+        });
       // The financing investor's contractual access is created WITH the transaction and starts NOW,
       // not at startDate: a transaction recorded ahead of its start date is still visible to its
       // investor. There is no window in which it exists and the investor cannot see it.
@@ -109,7 +106,7 @@ export class TransactionsService {
         reference: input.reference,
         investeeOrganizationId: input.investeeOrganizationId,
         investorOrganizationId: input.investorOrganizationId,
-        capitalDeployedKobo: input.capitalDeployedKobo,
+        capitalDeployed: input.capitalDeployed,
         accessGrantId: grantId,
         agreementReference: input.agreementReference,
         byUserId: member.userId,
@@ -135,16 +132,17 @@ export class TransactionsService {
           effectiveTo: Date | string | null;
           endedAt: Date | string | null;
           endReason: string | null;
+          createdAt: Date;
         }[]
       >`
         SELECT g.id::text AS id, g.transaction_id::text AS "transactionId", g.investor_org_id::text AS "investorId",
                o.name AS "investorName", g.agreement_reference AS "agreementReference", g.status,
                g.effective_from AS "effectiveFrom", g.effective_to AS "effectiveTo", g.ended_at AS "endedAt",
-               g.end_reason AS "endReason"
+               g.end_reason AS "endReason", g.created_at AS "createdAt"
           FROM transaction_access_grants g
           JOIN organizations o ON o.id = g.investor_org_id
          WHERE g.transaction_id = ${id}::uuid AND ${visibleGrants(member)}
-         ORDER BY g.effective_from`;
+         ORDER BY g.effective_from, g.id`;
       return rows.map((r) => ({
         id: r.id,
         transactionId: r.transactionId,
@@ -155,6 +153,7 @@ export class TransactionsService {
         effectiveTo: iso(r.effectiveTo),
         endedAt: iso(r.endedAt),
         endReason: r.endReason,
+        createdAt: r.createdAt.toISOString(),
       }));
     });
   }

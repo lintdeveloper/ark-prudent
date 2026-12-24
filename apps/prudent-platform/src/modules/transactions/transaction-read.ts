@@ -24,6 +24,8 @@ type TransactionRow = {
   startDate: string;
   maturityDate: string;
   thresholdBps: number;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
 export type TransactionView = Transaction & { capital: bigint; repaid: bigint };
@@ -43,12 +45,13 @@ export async function readTransactions(tx: Tx, member: Member, id?: string): Pro
            t.projected_sale_price_kobo::text AS "projectedSalePrice",
            to_char(t.start_date, 'YYYY-MM-DD') AS "startDate",
            to_char(t.maturity_date, 'YYYY-MM-DD') AS "maturityDate",
-           t.deviation_threshold_bps AS "thresholdBps"
+           t.deviation_threshold_bps AS "thresholdBps",
+           t.created_at AS "createdAt", t.updated_at AS "updatedAt"
       FROM transactions t
       JOIN organizations ie ON ie.id = t.investee_org_id
       JOIN organizations ir ON ir.id = t.investor_org_id
      WHERE ${visibleTransactions(member)} ${byId}
-     ORDER BY t.reference`;
+     ORDER BY t.reference, t.id`;
   return rows.map(toView);
 }
 
@@ -64,18 +67,20 @@ function toView(r: TransactionRow): TransactionView {
     commodity: r.commodity,
     unit: r.unit,
     currency: r.currency,
-    capitalDeployedKobo: r.capital,
-    principalRepaidKobo: r.repaid,
-    outstandingPrincipalKobo: outstandingPrincipal({
-      capitalDeployedKobo: capital,
-      principalRepaidKobo: repaid,
+    capitalDeployed: r.capital,
+    principalRepaid: r.repaid,
+    outstandingPrincipal: outstandingPrincipal({
+      capitalDeployed: capital,
+      principalRepaid: repaid,
     }).toString(),
     expectedVolume: r.expectedVolume,
-    procurementPriceKobo: r.procurementPrice,
-    projectedSalePriceKobo: r.projectedSalePrice,
+    procurementPrice: r.procurementPrice,
+    projectedSalePrice: r.projectedSalePrice,
     startDate: r.startDate,
     maturityDate: r.maturityDate,
     deviationThresholdBps: r.thresholdBps,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
     capital,
     repaid,
   };

@@ -17,14 +17,14 @@ const row = (over: Partial<MembershipRow> = {}): MembershipRow => ({
   organizationStatus: 'active',
   ...over,
 });
-const codeOf = (r: MembershipRow | undefined, roles = ['investor'] as const) => {
-  const v = evaluateMembership('investor-a', r, [...roles], NOW);
+const codeOf = (r: MembershipRow | undefined) => {
+  const v = evaluateMembership('investor-a', r, NOW);
   return v.ok ? 'ok' : v.code;
 };
 
 describe('evaluateMembership', () => {
   it('takes the organization from the persisted membership', () => {
-    const v = evaluateMembership('investor-a', row(), ['investor'], NOW);
+    const v = evaluateMembership('investor-a', row(), NOW);
     expect(v).toMatchObject({
       ok: true,
       member: {
@@ -54,7 +54,15 @@ describe('evaluateMembership', () => {
     expect(codeOf(row({ effectiveTo: '2026-12-25T00:00:00Z' }))).toBe('ok');
   });
 
-  it('refuses a token whose roles do not include the membership role', () => {
-    expect(codeOf(row(), ['prudent_admin'] as unknown as readonly ['investor'])).toBe('role_mismatch');
+  it('takes the role from the membership: a session carries none, so nothing can claim another', () => {
+    const v = evaluateMembership(
+      'investor-a',
+      row({ role: 'prudent_admin', organizationKind: 'PRUDENT' }),
+      NOW,
+    );
+    expect(v).toMatchObject({
+      ok: true,
+      member: { role: 'prudent_admin', organization: { kind: 'PRUDENT' } },
+    });
   });
 });

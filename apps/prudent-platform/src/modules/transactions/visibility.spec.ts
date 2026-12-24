@@ -8,7 +8,7 @@ const member = (kind: 'PRUDENT' | 'INVESTOR' | 'INVESTEE'): Member => ({
   externalId: 's',
   displayName: 'd',
   role: kind === 'PRUDENT' ? 'prudent_admin' : kind === 'INVESTOR' ? 'investor' : 'investee',
-  organization: { id: ORG, kind, name: 'n', status: 'active' },
+  organization: { id: ORG, kind, name: 'n', status: 'active', createdAt: '2026-01-01T00:00:00.000Z' },
 });
 
 describe('record-level visibility predicates', () => {

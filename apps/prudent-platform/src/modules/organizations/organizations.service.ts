@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import type { ActorContext } from '@ark-prudent/auth';
-import { type Me, type Organization, ProblemCode } from '@ark-prudent/contracts';
+import type { Me, Organization } from '@ark-prudent/contracts';
 import { Prisma } from '@ark-prudent/database';
-import { ProblemException } from '../../infrastructure/problem-details.filter';
+import { ApiException } from '../../infrastructure/api-exception';
 import { iso } from '../transactions/transaction-read';
 import { visibleTransactions } from '../transactions/visibility';
 import type { Member } from './membership';
 import { MembershipService } from './membership.service';
 
-const orgNotFound = () => new ProblemException(404, ProblemCode.NotFound, 'Organization not found');
+const orgNotFound = () => new ApiException('not_found', { message: 'Organization not found.' });
 
 /**
  * Organizations a member may see: Prudent sees every organization in the tenant; anyone else sees
@@ -37,12 +37,13 @@ export class OrganizationsService {
   }
 
   list(actor: ActorContext, id?: string): Promise<Organization[]> {
-    return this.membership.asMember(actor, (tx, { member }) => {
+    return this.membership.asMember(actor, async (tx, { member }) => {
       const byId = id ? Prisma.sql`AND o.id = ${id}::uuid` : Prisma.empty;
-      return tx.$queryRaw<Organization[]>`
-        SELECT o.id::text AS id, o.kind, o.name, o.status FROM organizations o
+      const rows = await tx.$queryRaw<(Omit<Organization, 'createdAt'> & { createdAt: Date })[]>`
+        SELECT o.id::text AS id, o.kind, o.name, o.status, o.created_at AS "createdAt" FROM organizations o
          WHERE ${visibleOrganizations(member)} ${byId}
-         ORDER BY o.kind DESC, o.name`;
+         ORDER BY o.kind DESC, o.name, o.id`;
+      return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
     });
   }
 
@@ -56,7 +57,7 @@ export class OrganizationsService {
   memberships(actor: ActorContext, organizationId: string) {
     return this.membership.asMember(actor, async (tx, { member }) => {
       if (member.organization.kind !== 'PRUDENT')
-        throw new ProblemException(403, ProblemCode.Forbidden, 'Only Prudent staff can list memberships');
+        throw new ApiException('forbidden', { message: 'Only Prudent staff can list memberships.' });
       const org = await tx.$queryRaw<
         unknown[]
       >`SELECT 1 FROM organizations WHERE id = ${organizationId}::uuid`;
@@ -65,7 +66,7 @@ export class OrganizationsService {
         {
           id: string;
           userId: string;
-          externalId: string;
+          email: string | null;
           displayName: string;
           role: string;
           status: 'active' | 'suspended' | 'ended';
@@ -73,7 +74,7 @@ export class OrganizationsService {
           effectiveTo: Date | string | null;
         }[]
       >`
-        SELECT m.id::text AS id, u.id::text AS "userId", u.external_id AS "externalId", u.display_name AS "displayName", m.role,
+        SELECT m.id::text AS id, u.id::text AS "userId", u.email, u.display_name AS "displayName", m.role,
                m.status, m.effective_from AS "effectiveFrom", m.effective_to AS "effectiveTo"
           FROM organization_memberships m JOIN users u ON u.id = m.user_id
          WHERE m.organization_id = ${organizationId}::uuid

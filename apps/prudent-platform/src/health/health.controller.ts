@@ -4,12 +4,15 @@ import type { DependencyCheck, HealthStatus } from '@ark-prudent/contracts';
 import type { DatabaseClient } from '@ark-prudent/database';
 import type { Response } from 'express';
 import { DATABASE } from '../infrastructure/database.module';
+import { RawResponse } from '../infrastructure/response-envelope';
 import { Public } from '../modules/identity/public.decorator';
 
 const SERVICE = 'prudent-platform';
 const VERSION = process.env.npm_package_version ?? '0.1.0';
 
+/** Read by orchestrators with their own contract, so these bodies are NOT enveloped (ADR-024). */
 @ApiTags('health')
+@RawResponse()
 @Controller('health')
 export class HealthController {
   constructor(@Inject(DATABASE) private readonly db: DatabaseClient) {}

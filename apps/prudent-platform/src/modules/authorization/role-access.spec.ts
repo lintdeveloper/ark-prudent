@@ -1,28 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateRouteAccess } from './role-access';
+import { evaluateRole, evaluateRouteAccess } from './role-access';
 
 describe('evaluateRouteAccess', () => {
-  it('allows public routes without an actor', () => {
-    expect(evaluateRouteAccess({ isPublic: true, requiredRoles: undefined }, undefined)).toBe('allow');
+  it('allows public routes without a session', () => {
+    expect(evaluateRouteAccess({ isPublic: true, requirement: undefined }, false)).toBe('allow');
   });
 
-  it('refuses a protected route that forgot to declare roles (default-deny)', () => {
-    expect(evaluateRouteAccess({ isPublic: false, requiredRoles: undefined }, ['prudent_admin'])).toBe(
-      'deny_undeclared',
-    );
+  it('refuses a protected route that forgot to declare who may call it (default-deny)', () => {
+    expect(evaluateRouteAccess({ isPublic: false, requirement: undefined }, true)).toBe('deny_undeclared');
+    expect(evaluateRouteAccess({ isPublic: false, requirement: [] }, true)).toBe('deny_undeclared');
   });
 
-  it('admits any authenticated actor only when the route says so', () => {
-    expect(evaluateRouteAccess({ isPublic: false, requiredRoles: '*' }, [])).toBe('allow');
-    expect(evaluateRouteAccess({ isPublic: false, requiredRoles: '*' }, undefined)).toBe(
+  it('needs a session before anything else, and a membership unless the route is session-only', () => {
+    expect(evaluateRouteAccess({ isPublic: false, requirement: 'member' }, false)).toBe(
       'deny_unauthenticated',
     );
+    expect(evaluateRouteAccess({ isPublic: false, requirement: 'session' }, true)).toBe('allow');
+    expect(evaluateRouteAccess({ isPublic: false, requirement: 'member' }, true)).toBe('needs_member');
+    expect(evaluateRouteAccess({ isPublic: false, requirement: ['investor'] }, true)).toBe('needs_member');
+  });
+});
+
+describe('evaluateRole (from the membership, never the token)', () => {
+  it('requires one of the declared roles', () => {
+    expect(evaluateRole(['investor'], 'investor')).toBe('allow');
+    expect(evaluateRole(['investor'], 'investee')).toBe('deny_role');
+    expect(evaluateRole(['prudent_admin'], 'prudent_analyst')).toBe('deny_role');
   });
 
-  it('requires one of the declared roles', () => {
-    const route = { isPublic: false, requiredRoles: ['investor'] as const };
-    expect(evaluateRouteAccess(route, ['investor'])).toBe('allow');
-    expect(evaluateRouteAccess(route, ['investee'])).toBe('deny_role');
-    expect(evaluateRouteAccess(route, undefined)).toBe('deny_unauthenticated');
+  it('admits any role when the route asks only for a member', () => {
+    expect(evaluateRole('member', 'investee')).toBe('allow');
   });
 });
