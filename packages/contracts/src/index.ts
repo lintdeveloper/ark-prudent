@@ -2,4 +2,5 @@ export * from './canonical-json';
 export * from './events';
 export * from './health';
 export * from './http';
+export * from './monitoring';
 export * from './problem';

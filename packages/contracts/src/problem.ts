@@ -26,5 +26,17 @@ export const ProblemCode = {
   IdempotencyConflict: 'idempotency_key_reused',
   IdempotencyInProgress: 'idempotency_in_progress',
   Internal: 'internal_error',
+  /** The caller has no membership in any organization in this tenant. */
+  MembershipRequired: 'membership_required',
+  /** The membership, user or organization is suspended, ended or outside its effective dates. */
+  MembershipInactive: 'membership_inactive',
+  /** The token's roles do not include the role the membership grants. */
+  RoleMismatch: 'role_mismatch',
+  /** An organization given for a transaction is missing or of the wrong kind. */
+  InvalidParty: 'invalid_party',
+  /** A unique business reference (transaction or repayment) is already used for different data. */
+  ReferenceTaken: 'reference_taken',
+  /** A repayment would take outstanding principal below zero. */
+  RepaymentExceedsOutstanding: 'repayment_exceeds_outstanding',
 } as const;
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
