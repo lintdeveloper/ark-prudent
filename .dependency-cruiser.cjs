@@ -4,6 +4,7 @@
  * @type {import('dependency-cruiser').IConfiguration}
  */
 const BACKEND = '^(apps/(prudent-platform|prudent-worker)|packages/(contracts|validation|auth|database))/';
+const DOMAIN = '^apps/prudent-platform/src/(domain|modules/[^/]+/domain)/';
 const FRONTEND_ONLY = '^packages/(ui|api-client)/|node_modules/(react|react-dom|next)/';
 
 module.exports = {
@@ -44,6 +45,29 @@ module.exports = {
         'Wire contracts depend on no other workspace package, so any consumer (including future SDKs) can take them.',
       from: { path: '^packages/contracts/' },
       to: { path: '^packages/', pathNot: '^packages/contracts/' },
+    },
+    {
+      name: 'domain-is-pure',
+      severity: 'error',
+      comment:
+        'Value objects, entities and aggregates (ADR-025) hold the business rules and nothing else: no framework, no ORM, no services, no infrastructure. The catalogue error (ApiException) is the one infrastructure import allowed. Storage belongs in infrastructure/, behind a repository interface.',
+      from: { path: DOMAIN },
+      to: {
+        path: [
+          'node_modules/(@nestjs|@prisma|better-auth|pg|nodemailer)/',
+          '^apps/prudent-platform/src/(config|modules/[^/]+/[^/]+$|modules/[^/]+/infrastructure/)',
+          '^apps/prudent-platform/src/infrastructure/',
+        ],
+        pathNot: '^apps/prudent-platform/src/infrastructure/api-exception\\.ts$',
+      },
+    },
+    {
+      name: 'domain-types-only-from-database',
+      severity: 'error',
+      comment:
+        'A repository interface may name the transaction handle (Tx) it runs in, as a TYPE. Domain code never calls the database.',
+      from: { path: DOMAIN },
+      to: { path: '^packages/database/', dependencyTypesNot: ['type-only'] },
     },
     {
       name: 'e2e-is-black-box',

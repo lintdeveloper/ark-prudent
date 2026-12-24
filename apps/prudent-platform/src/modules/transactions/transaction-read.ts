@@ -1,6 +1,6 @@
 import type { Transaction } from '@ark-prudent/contracts';
 import { Prisma, type Tx } from '@ark-prudent/database';
-import type { Member } from '../organizations/membership';
+import type { Member } from '../organizations/domain/membership';
 import { outstandingPrincipal } from './exposure';
 import { visibleTransactions } from './visibility';
 

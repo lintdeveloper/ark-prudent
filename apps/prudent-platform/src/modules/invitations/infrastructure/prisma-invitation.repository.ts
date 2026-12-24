@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common';
 import type { Role } from '@ark-prudent/auth';
 import type { OrganizationType } from '@ark-prudent/contracts';
 import { Prisma, type Tx } from '@ark-prudent/database';
-import { Invitation, type InvitationState, type StoredStatus } from './domain/invitation';
+import { Invitation, type InvitationSnapshot, type StoredStatus } from '../domain/model';
+import type { IInvitationRepository } from '../domain/repositories';
+import type { InvitationId } from '../domain/value-objects';
 
 type Row = {
   id: string;
@@ -28,7 +30,7 @@ const COLUMNS = Prisma.sql`id::text, tenant_id::text, email, display_name, organ
   role, token_hash, status, expires_at, invited_by_user_id::text, accepted_user_id::text, accepted_at,
   revoked_by_user_id::text, revoked_at, created_at, updated_at`;
 
-const toState = (r: Row): InvitationState => ({
+const toSnapshot = (r: Row): InvitationSnapshot => ({
   id: r.id,
   tenantId: r.tenant_id,
   email: r.email,
@@ -48,27 +50,18 @@ const toState = (r: Row): InvitationState => ({
   updatedAt: r.updated_at,
 });
 
-/**
- * Loads and stores the Invitation aggregate. Runs inside the caller's tenant transaction, so row-level
- * security still decides what is visible and writable (writes only from a Prudent context).
- */
+/** The Invitation aggregate over PostgreSQL. */
 @Injectable()
-export class InvitationRepository {
-  /** Locks the row, so a concurrent resend and revoke cannot both act on the same pending state. */
-  async findForUpdate(tx: Tx, id: string): Promise<Invitation | undefined> {
+export class PrismaInvitationRepository implements IInvitationRepository {
+  async findByIdForUpdate(id: InvitationId, tx: Tx): Promise<Invitation | null> {
     const [row] = await tx.$queryRaw<
       Row[]
-    >`SELECT ${COLUMNS} FROM invitations WHERE id = ${id}::uuid FOR UPDATE`;
-    return row ? Invitation.restore(toState(row)) : undefined;
+    >`SELECT ${COLUMNS} FROM invitations WHERE id = ${id.value}::uuid FOR UPDATE`;
+    return row ? Invitation.fromPersistence(toSnapshot(row)) : null;
   }
 
-  /**
-   * Inserts a new invitation. Returns false when the email already has a pending invitation in this
-   * tenant: decided by the unique index, so two admins inviting one person at once get one 201 and one
-   * 409, never a 500.
-   */
-  async insert(tx: Tx, invitation: Invitation): Promise<boolean> {
-    const s = invitation.snapshot();
+  async createInTransaction(invitation: Invitation, tx: Tx): Promise<boolean> {
+    const s = invitation.toSnapshot();
     const rows = await tx.$queryRaw<unknown[]>`
       INSERT INTO invitations (id, tenant_id, email, display_name, organization_id, organization_type, role,
                                token_hash, status, expires_at, invited_by_user_id, created_at, updated_at)
@@ -80,9 +73,8 @@ export class InvitationRepository {
     return rows.length > 0;
   }
 
-  /** Writes back what resend and revoke can change. Acceptance is the database function's job. */
-  async update(tx: Tx, invitation: Invitation): Promise<void> {
-    const s = invitation.snapshot();
+  async saveInTransaction(invitation: Invitation, tx: Tx): Promise<void> {
+    const s = invitation.toSnapshot();
     await tx.$executeRaw`
       UPDATE invitations
          SET token_hash = ${s.tokenHash}, expires_at = ${s.expiresAt}, status = ${s.status},

@@ -1,6 +1,9 @@
 import type { Role } from '@ark-prudent/auth';
 import type { InvitationStatus, OrganizationType } from '@ark-prudent/contracts';
-import { ApiException } from '../../../infrastructure/api-exception';
+import { AggregateRoot } from '../../../../domain/base/aggregate-root.base';
+import { ApiException } from '../../../../infrastructure/api-exception';
+import { InvitationIssued, InvitationResent, InvitationRevoked } from '../events';
+import { InvitationId } from '../value-objects';
 
 export const INVITATION_TTL_HOURS = 72;
 const TTL_MS = INVITATION_TTL_HOURS * 60 * 60 * 1000;
@@ -15,7 +18,8 @@ const ROLES_BY_TYPE: Record<OrganizationType, readonly Role[]> = {
 /** What is stored. `expired` is never stored: it is a pending invitation whose time has passed. */
 export type StoredStatus = Exclude<InvitationStatus, 'expired'>;
 
-export type InvitationState = {
+/** The stored form: what the repository reads and writes. */
+export interface InvitationSnapshot {
   id: string;
   tenantId: string;
   email: string;
@@ -33,7 +37,9 @@ export type InvitationState = {
   revokedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
-};
+}
+
+type InvitationState = Omit<InvitationSnapshot, 'id' | 'createdAt' | 'updatedAt'>;
 
 /**
  * Invitation aggregate: an offer of a membership, redeemable once, by whoever holds the link.
@@ -49,11 +55,17 @@ export type InvitationState = {
  * The database repeats the important rules as CHECKs and a partial unique index, so a bug here is
  * refused there rather than stored.
  */
-export class Invitation {
-  private constructor(private state: InvitationState) {}
+export class Invitation extends AggregateRoot<InvitationId> {
+  private constructor(
+    id: InvitationId,
+    private state: InvitationState,
+    createdAt?: Date,
+    updatedAt?: Date,
+  ) {
+    super(id, createdAt, updatedAt);
+  }
 
   static issue(input: {
-    id: string;
     tenantId: string;
     email: string;
     displayName: string;
@@ -70,63 +82,69 @@ export class Invitation {
           { field: 'role', code: 'invalid_value', message: 'This role does not fit the organization.' },
         ],
       });
-    return new Invitation({
-      id: input.id,
-      tenantId: input.tenantId,
-      email: input.email.trim().toLowerCase(),
-      displayName: input.displayName.trim(),
-      organizationId: input.organization.id,
-      organizationType: input.organization.type,
-      role: input.role,
-      tokenHash: input.tokenHash,
-      status: 'pending',
-      expiresAt: new Date(input.now.getTime() + TTL_MS),
-      invitedByUserId: input.invitedByUserId,
-      acceptedUserId: null,
-      acceptedAt: null,
-      revokedByUserId: null,
-      revokedAt: null,
-      createdAt: input.now,
-      updatedAt: input.now,
-    });
+    const invitation = new Invitation(
+      InvitationId.create(),
+      {
+        tenantId: input.tenantId,
+        email: input.email.trim().toLowerCase(),
+        displayName: input.displayName.trim(),
+        organizationId: input.organization.id,
+        organizationType: input.organization.type,
+        role: input.role,
+        tokenHash: input.tokenHash,
+        status: 'pending',
+        expiresAt: new Date(input.now.getTime() + TTL_MS),
+        invitedByUserId: input.invitedByUserId,
+        acceptedUserId: null,
+        acceptedAt: null,
+        revokedByUserId: null,
+        revokedAt: null,
+      },
+      input.now,
+      input.now,
+    );
+    invitation.addDomainEvent(
+      new InvitationIssued(invitation.id, {
+        invitationId: invitation.id.value,
+        organizationId: input.organization.id,
+        role: input.role,
+        invitedByUserId: input.invitedByUserId,
+      }),
+    );
+    return invitation;
   }
 
-  static restore(state: InvitationState): Invitation {
-    return new Invitation({ ...state });
+  /** Rebuild from storage. Trusts the row: the database already enforced the invariants. */
+  static fromPersistence(row: InvitationSnapshot): Invitation {
+    const { id, createdAt, updatedAt, ...state } = row;
+    return new Invitation(InvitationId.fromPersistence(id), state, createdAt, updatedAt);
   }
 
   /** A new link and a new expiry. The previous link stops working at once. */
-  resend(newTokenHash: string, now: Date): void {
+  resend(newTokenHash: string, byUserId: string, now: Date): void {
     this.requirePending('resent');
-    this.state = {
-      ...this.state,
-      tokenHash: newTokenHash,
-      expiresAt: new Date(now.getTime() + TTL_MS),
-      updatedAt: now,
-    };
+    this.state = { ...this.state, tokenHash: newTokenHash, expiresAt: new Date(now.getTime() + TTL_MS) };
+    this.touch(now);
+    this.addDomainEvent(
+      new InvitationResent(this.id, { invitationId: this.id.value, resentByUserId: byUserId }),
+    );
   }
 
   revoke(byUserId: string, now: Date): void {
     this.requirePending('revoked');
-    this.state = {
-      ...this.state,
-      status: 'revoked',
-      revokedByUserId: byUserId,
-      revokedAt: now,
-      updatedAt: now,
-    };
+    this.state = { ...this.state, status: 'revoked', revokedByUserId: byUserId, revokedAt: now };
+    this.touch(now);
+    this.addDomainEvent(
+      new InvitationRevoked(this.id, { invitationId: this.id.value, revokedByUserId: byUserId }),
+    );
   }
 
   statusAt(now: Date): InvitationStatus {
     return this.state.status === 'pending' && this.state.expiresAt <= now ? 'expired' : this.state.status;
   }
 
-  get id() {
-    return this.state.id;
-  }
-
-  snapshot(): Readonly<InvitationState> {
-    return { ...this.state };
+  toSnapshot(): InvitationSnapshot {
+    return { id: this.id.value, ...this.state, createdAt: this.createdAt, updatedAt: this.updatedAt };
   }
 
   private requirePending(action: string): void {

@@ -1,5 +1,5 @@
 import { Prisma } from '@ark-prudent/database';
-import type { Member } from '../organizations/membership';
+import type { Member } from '../organizations/domain/membership';
 
 /**
  * Which transactions a member may see (assessment section 3D), as a SQL predicate over alias `t`.

@@ -1,15 +1,14 @@
-import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { ActorContext } from '@ark-prudent/auth';
 import type { RecordRepaymentRequest, RecordedRepayment, Repayment } from '@ark-prudent/contracts';
 import type { Tx } from '@ark-prudent/database';
-import { ApiException } from '../../infrastructure/api-exception';
 import { AuditTrailService } from '../audit/audit-trail.service';
+import { requirePrudentOperator } from '../organizations/domain/membership';
 import { MembershipService } from '../organizations/membership.service';
-import { outstandingPrincipal } from './exposure';
+import { type ITransactionRepository, TRANSACTION_REPOSITORY } from './domain/repositories';
+import { TransactionId } from './domain/value-objects';
 import { iso, readTransactions } from './transaction-read';
-import { assertPrudentOperator, notFound } from './transactions.service';
-import { visibleTransactions } from './visibility';
+import { notFound } from './transactions.service';
 
 type RepaymentRow = {
   id: string;
@@ -43,6 +42,7 @@ export class RepaymentsService {
   constructor(
     private readonly membership: MembershipService,
     private readonly audit: AuditTrailService,
+    @Inject(TRANSACTION_REPOSITORY) private readonly repository: ITransactionRepository,
   ) {}
 
   list(actor: ActorContext, transactionId: string): Promise<Repayment[]> {
@@ -53,79 +53,47 @@ export class RepaymentsService {
   }
 
   /**
-   * Record a repayment. The transaction row is locked FOR UPDATE first, so concurrent repayments on
-   * one transaction are serialised: each sees every earlier one before checking the balance. The
-   * database trigger `principal_repayments_within_principal` enforces the same rule for any writer.
-   *
-   * Re-sending the same `reference` with the same amount and date returns the original entry
-   * (reported as `Idempotent-Replayed: true`) instead of recording the money twice; with different data it is a conflict.
+   * Record a repayment. The Transaction aggregate is loaded with its whole ledger under the
+   * transaction row's lock, so concurrent repayments on one transaction are decided one after another,
+   * each seeing every earlier one. The aggregate applies the rules (replay by reference, conflict on a
+   * changed reference, never beyond the outstanding principal); the trigger
+   * `principal_repayments_within_principal` enforces the last one again for any writer.
    */
   record(actor: ActorContext, transactionId: string, input: RecordRepaymentRequest): Promise<RecordResult> {
-    const amount = BigInt(input.amount);
     return this.membership.asMember(actor, async (tx, { member, scope }) => {
-      assertPrudentOperator(member);
-      const locked = await tx.$queryRaw<{ capital: string; reference: string; currency: string }[]>`
-        SELECT t.capital_deployed_kobo::text AS capital, t.reference, t.currency FROM transactions t
-         WHERE t.id = ${transactionId}::uuid AND ${visibleTransactions(member)}
-           FOR UPDATE`;
-      if (locked.length === 0) throw notFound();
-      const txn = locked[0]!;
-      const capital = BigInt(txn.capital);
-      const result = (repayment: Repayment, outstanding: string, replayed: boolean): RecordResult => ({
+      requirePrudentOperator(member);
+      const transaction = await this.repository.findVisibleForUpdate(
+        member,
+        TransactionId.fromString(transactionId),
+        tx,
+      );
+      if (!transaction) throw notFound();
+      const { repayment, replayed } = transaction.recordRepayment({
+        reference: input.reference,
+        amount: input.amount,
+        receivedOn: input.receivedOn,
+        byUserId: member.userId,
+      });
+      if (!replayed) {
+        await this.repository.saveInTransaction(transaction, tx);
+        // The aggregate's events are the audit entries, written in the same database transaction.
+        for (const event of transaction.pullDomainEvents())
+          await this.audit.record(tx, scope, event.getEventName(), event.payload as Record<string, unknown>);
+      }
+      const outstanding = transaction.outstandingPrincipal.toString();
+      const row = (await this.rows(tx, transactionId)).find((r) => r.id === repayment.id.value)!;
+      return {
         recorded: {
-          ...repayment,
+          ...toWire(row),
           transaction: {
-            id: transactionId,
-            reference: txn.reference,
+            id: transaction.id.value,
+            reference: transaction.reference,
             outstandingPrincipal: outstanding,
-            currency: txn.currency,
+            currency: transaction.currency,
           },
         },
         replayed,
-      });
-
-      const existing = (await this.rows(tx, transactionId)).find((r) => r.reference === input.reference);
-      if (existing) {
-        if (BigInt(existing.amount) !== amount || existing.receivedOn !== input.receivedOn)
-          throw new ApiException('reference_taken', {
-            message: `Reference ${input.reference} is already recorded with a different amount or date.`,
-            fields: [
-              { field: 'reference', code: 'invalid_value', message: 'This reference is already used.' },
-            ],
-          });
-        return result(toWire(existing), await this.outstanding(tx, transactionId, capital), true);
-      }
-
-      const [sum] = await tx.$queryRaw<{ repaid: string }[]>`
-        SELECT COALESCE(SUM(amount_kobo), 0)::text AS repaid FROM principal_repayments WHERE transaction_id = ${transactionId}::uuid`;
-      const outstandingBefore = outstandingPrincipal({
-        capitalDeployed: capital,
-        principalRepaid: BigInt(sum!.repaid),
-      });
-      if (amount > outstandingBefore)
-        throw new ApiException('repayment_exceeds_outstanding', {
-          message: 'The repayment is more than the outstanding principal.',
-          fields: [{ field: 'amount', code: 'too_big', message: 'More than the outstanding principal.' }],
-          meta: { outstandingPrincipal: outstandingBefore.toString(), currency: txn.currency },
-        });
-
-      const id = randomUUID();
-      await tx.$executeRaw`
-        INSERT INTO principal_repayments (id, tenant_id, transaction_id, amount_kobo, received_on, reference, recorded_by_user_id)
-        VALUES (${id}::uuid, ${scope.tenantId}::uuid, ${transactionId}::uuid, ${amount}, ${input.receivedOn}::date,
-                ${input.reference}, ${member.userId}::uuid)`;
-      const outstandingAfter = outstandingBefore - amount;
-      await this.audit.record(tx, scope, 'repayment.recorded', {
-        repaymentId: id,
-        transactionId,
-        amount: input.amount,
-        receivedOn: input.receivedOn,
-        reference: input.reference,
-        outstandingPrincipal: outstandingAfter.toString(),
-        byUserId: member.userId,
-      });
-      const recorded = (await this.rows(tx, transactionId)).find((r) => r.id === id)!;
-      return result(toWire(recorded), outstandingAfter.toString(), false);
+      };
     });
   }
 
@@ -135,14 +103,5 @@ export class RepaymentsService {
              to_char(r.received_on, 'YYYY-MM-DD') AS "receivedOn", r.reference, t.currency,
              r.recorded_at AS "createdAt"
         FROM principal_repayments r JOIN transactions t ON t.id = r.transaction_id WHERE r.transaction_id = ${transactionId}::uuid ORDER BY r.recorded_at, r.id`;
-  }
-
-  private async outstanding(tx: Tx, transactionId: string, capital: bigint): Promise<string> {
-    const [sum] = await tx.$queryRaw<{ repaid: string }[]>`
-      SELECT COALESCE(SUM(amount_kobo), 0)::text AS repaid FROM principal_repayments WHERE transaction_id = ${transactionId}::uuid`;
-    return outstandingPrincipal({
-      capitalDeployed: capital,
-      principalRepaid: BigInt(sum!.repaid),
-    }).toString();
   }
 }

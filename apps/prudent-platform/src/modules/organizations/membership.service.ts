@@ -11,7 +11,7 @@ import {
 } from '@ark-prudent/database';
 import { DATABASE } from '../../infrastructure/database.module';
 import { ApiException } from '../../infrastructure/api-exception';
-import { type Member, type MembershipRow, evaluateMembership } from './membership';
+import { type Member, type MembershipRow, evaluateMembership } from './domain/membership';
 
 export type MemberContext = { member: Member; scope: OrganizationScope };
 
