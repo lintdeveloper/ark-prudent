@@ -7,6 +7,11 @@
   },
   "scripts": {
     "dev": "turbo run dev",
+    "dev:api": "turbo run dev --filter=prudent-platform",
+    "dev:worker": "turbo run dev --filter=prudent-worker",
+    "dev:admin": "turbo run dev --filter=prudent-admin-portal",
+    "dev:investor": "turbo run dev --filter=investor-portal",
+    "dev:investee": "turbo run dev --filter=investee-portal",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

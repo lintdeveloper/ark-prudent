@@ -2,22 +2,23 @@
 
 ## Commands
 
-| Command                                        | What it runs                                                                                  |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `pnpm dev`                                     | `turbo run dev`: all five apps (persistent, uncached; packages built first)                   |
-| `pnpm build`                                   | `turbo run build`: Prisma generation, then packages, then apps (cached)                       |
-| `pnpm lint`                                    | `turbo run lint`: type-aware ESLint (`no-floating-promises` and `no-explicit-any` are errors) |
-| `pnpm typecheck`                               | `turbo run typecheck`: `tsc --noEmit` **including spec files**                                |
-| `pnpm test`                                    | `turbo run test`: unit tests (Vitest)                                                         |
-| `pnpm test:integration`                        | `turbo run test:integration`: uncached, real database                                         |
-| `pnpm test:e2e`                                | `turbo run test:e2e`: uncached, built apps as processes                                       |
-| `pnpm boundaries`                              | dependency-cruiser architectural rules                                                        |
-| `pnpm format` / `format:check`                 | Prettier                                                                                      |
-| `pnpm db:generate`                             | Prisma client generation (cached on schema inputs)                                            |
-| `pnpm db:migrate`                              | `prisma migrate deploy` as the owner. **Never cached and never part of a pipeline**           |
-| `pnpm --filter @ark-prudent/database db:drift` | Exits non-zero if `schema.prisma` and the migrated database differ                            |
-| `pnpm --filter <app> <script>`                 | One app's own script (`dev`, `build`, `start`, `lint`, `typecheck`, `test`)                   |
-| `pnpm turbo run build --filter=<app>`          | One app plus exactly the packages it depends on                                               |
+| Command                                                                       | What it runs                                                                                  |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                                                    | `turbo run dev`: all five apps (persistent, uncached; packages built first)                   |
+| `pnpm dev:api` · `dev:worker` · `dev:admin` · `dev:investor` · `dev:investee` | One app only (`turbo run dev --filter=<app>`), with the packages it depends on built first    |
+| `pnpm build`                                                                  | `turbo run build`: Prisma generation, then packages, then apps (cached)                       |
+| `pnpm lint`                                                                   | `turbo run lint`: type-aware ESLint (`no-floating-promises` and `no-explicit-any` are errors) |
+| `pnpm typecheck`                                                              | `turbo run typecheck`: `tsc --noEmit` **including spec files**                                |
+| `pnpm test`                                                                   | `turbo run test`: unit tests (Vitest)                                                         |
+| `pnpm test:integration`                                                       | `turbo run test:integration`: uncached, real database                                         |
+| `pnpm test:e2e`                                                               | `turbo run test:e2e`: uncached, built apps as processes                                       |
+| `pnpm boundaries`                                                             | dependency-cruiser architectural rules                                                        |
+| `pnpm format` / `format:check`                                                | Prettier                                                                                      |
+| `pnpm db:generate`                                                            | Prisma client generation (cached on schema inputs)                                            |
+| `pnpm db:migrate`                                                             | `prisma migrate deploy` as the owner. **Never cached and never part of a pipeline**           |
+| `pnpm --filter @ark-prudent/database db:drift`                                | Exits non-zero if `schema.prisma` and the migrated database differ                            |
+| `pnpm --filter <app> <script>`                                                | One app's own script (`dev`, `build`, `start`, `lint`, `typecheck`, `test`)                   |
+| `pnpm turbo run build --filter=<app>`                                         | One app plus exactly the packages it depends on                                               |
 
 ## How the task graph is wired (`turbo.json`)
 

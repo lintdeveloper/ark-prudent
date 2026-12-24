@@ -31,14 +31,25 @@ pnpm db:migrate
 # 5. Build once (generates the Prisma client and compiles the packages the apps import).
 pnpm build
 
-# 6. Run everything (five persistent tasks), or one app at a time.
+# 6. Run everything at once:
 pnpm dev
-pnpm --filter prudent-platform dev      # http://localhost:3100/health/ready, /docs
-pnpm --filter prudent-worker dev
-pnpm --filter prudent-admin-portal dev  # http://localhost:3101
-pnpm --filter investor-portal dev       # http://localhost:3102
-pnpm --filter investee-portal dev       # http://localhost:3103
 ```
+
+## Running one service at a time
+
+Open one terminal per service you want. Each command builds the shared packages that service needs, then starts **only** that service with hot reload. Stop it with Ctrl+C.
+
+| Service                 | Command             | Where                                                           | Needs                          |
+| ----------------------- | ------------------- | --------------------------------------------------------------- | ------------------------------ |
+| API (prudent-platform)  | `pnpm dev:api`      | http://localhost:3100/health/ready · http://localhost:3100/docs | Postgres (`pnpm infra:up`)     |
+| Worker (prudent-worker) | `pnpm dev:worker`   | no web page; logs `outbox relay started`                        | Postgres                       |
+| Admin portal            | `pnpm dev:admin`    | http://localhost:3101                                           | the API, to show "Operational" |
+| Investor portal         | `pnpm dev:investor` | http://localhost:3102                                           | the API                        |
+| Investee portal         | `pnpm dev:investee` | http://localhost:3103                                           | the API                        |
+
+A portal started without the API still loads, and shows the platform as unreachable. That is the portal reporting correctly, not a fault.
+
+`pnpm --filter <app> dev` also works, but it does **not** build the shared packages first, so use it only after a `pnpm build`.
 
 **Port 5434** is used because 5432 and 5433 are commonly taken by other local Postgres instances. Change `POSTGRES_PORT` and the URLs together.
 

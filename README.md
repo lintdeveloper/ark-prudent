@@ -54,6 +54,8 @@ pnpm infra:up                   # PostgreSQL 17 on 127.0.0.1:5434
 pnpm db:migrate
 pnpm build
 pnpm dev                        # API :3100 · admin :3101 · investor :3102 · investee :3103 · worker
+# or one service per terminal:
+pnpm dev:api · pnpm dev:worker · pnpm dev:admin · pnpm dev:investor · pnpm dev:investee
 ```
 
 |                                 |                                                                          |
