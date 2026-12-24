@@ -1,0 +1,23 @@
+{
+  "name": "@ark-prudent/integration-tests",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Integration tests against a real PostgreSQL: RLS tenant isolation, role grants, append-only evidence, outbox claiming, idempotency. Requires `pnpm infra:up` and `pnpm db:migrate`.",
+  "scripts": {
+    "test:integration": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@ark-prudent/contracts": "workspace:*",
+    "@ark-prudent/database": "workspace:*",
+    "@ark-prudent/eslint-config": "workspace:*",
+    "@ark-prudent/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "dotenv": "18.0.10",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

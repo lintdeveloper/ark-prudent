@@ -1,0 +1,10 @@
+{
+  "//": "Used only by dependency-cruiser to resolve TypeScript imports across the workspace.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "jsx": "react-jsx",
+    "noEmit": true
+  }
+}

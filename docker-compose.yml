@@ -1,0 +1,28 @@
+# Local development infrastructure ONLY: the applications run on the host with `pnpm dev`.
+# Ports are bound to loopback so a laptop on shared wifi does not publish its database.
+# No defaults for passwords: an unset one fails `docker compose up` instead of starting with a
+# guessable credential. Copy .env.example to .env first.
+name: ark-prudent
+
+services:
+  postgres:
+    image: postgres:17.7-alpine@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2
+    environment:
+      POSTGRES_DB: ark_prudent
+      POSTGRES_USER: prudent_owner
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD in .env}
+      PRUDENT_APP_PASSWORD: ${PRUDENT_APP_PASSWORD:?set PRUDENT_APP_PASSWORD in .env}
+      PRUDENT_WORKER_PASSWORD: ${PRUDENT_WORKER_PASSWORD:?set PRUDENT_WORKER_PASSWORD in .env}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5434}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U prudent_owner -d ark_prudent']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:

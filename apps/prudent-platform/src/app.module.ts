@@ -1,0 +1,58 @@
+import { randomUUID } from 'node:crypto';
+import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
+import { CORRELATION_ID_HEADER } from '@ark-prudent/contracts';
+import { LoggerModule } from 'nestjs-pino';
+import type { PlatformConfig } from './config/config';
+import { ConfigModule } from './config/config.module';
+import { HealthController } from './health/health.controller';
+import { DatabaseModule } from './infrastructure/database.module';
+import { ProblemDetailsFilter } from './infrastructure/problem-details.filter';
+import { AuthorizationModule } from './modules/authorization/authorization.module';
+import { EvidenceModule } from './modules/evidence/evidence.module';
+import { IdentityModule } from './modules/identity/identity.module';
+import { PolicyModule } from './modules/policy/policy.module';
+import { TenancyModule } from './modules/tenancy/tenancy.module';
+
+/** A client-supplied correlation id is accepted only if it is short and printable; otherwise we mint one. */
+const SAFE_CORRELATION_ID = /^[A-Za-z0-9._:-]{1,128}$/;
+
+@Module({})
+export class AppModule {
+  static forRoot(config: PlatformConfig): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [
+        ConfigModule.forRoot(config),
+        LoggerModule.forRoot({
+          pinoHttp: {
+            level: config.LOG_LEVEL,
+            base: { service: 'prudent-platform', env: config.APP_ENV },
+            genReqId: (req, res) => {
+              const incoming = req.headers[CORRELATION_ID_HEADER];
+              const id =
+                typeof incoming === 'string' && SAFE_CORRELATION_ID.test(incoming) ? incoming : randomUUID();
+              res.setHeader(CORRELATION_ID_HEADER, id);
+              return id;
+            },
+            customProps: (req) => ({ correlationId: req.id }),
+            redact: {
+              paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+              censor: '[redacted]',
+            },
+            autoLogging: { ignore: (req) => req.url === '/health/live' },
+          },
+        }),
+        DatabaseModule,
+        // Order matters for the global guards: authentication runs before authorization.
+        IdentityModule,
+        AuthorizationModule,
+        TenancyModule,
+        PolicyModule,
+        EvidenceModule,
+      ],
+      controllers: [HealthController],
+      providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],
+    };
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@ark-prudent/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Wire contracts shared by the API, worker and portals: health, RFC 9457 problem details, event envelope, decision outcomes, canonical JSON and digests.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@ark-prudent/eslint-config": "workspace:*",
+    "@ark-prudent/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

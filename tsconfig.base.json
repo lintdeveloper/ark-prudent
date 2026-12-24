@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "//": "Repository-wide compiler defaults live in packages/typescript-config/base.json so that every preset resolves without reaching outside its package (tools that do not follow pnpm symlinks, such as Prisma's config loader, otherwise resolve ../../ from node_modules).",
+  "extends": "./packages/typescript-config/base.json"
+}

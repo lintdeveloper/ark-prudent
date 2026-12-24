@@ -1,0 +1,18 @@
+packages:
+  - apps/*
+  - packages/*
+  - tests/*
+
+# Packages allowed to run install scripts (pnpm 11 blocks them by default).
+allowBuilds:
+  '@prisma/engines': true
+  prisma: true
+  '@nestjs/core': false
+  '@swc/core': false
+  esbuild: true
+  sharp: true
+  unrs-resolver: false
+  '@scarf/scarf': false
+
+# Fail loudly if a --filter matches nothing (a typo would otherwise "pass" by running zero packages).
+failIfNoMatch: true

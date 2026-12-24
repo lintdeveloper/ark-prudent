@@ -1,0 +1,113 @@
+# Local setup
+
+## Prerequisites
+
+| Tool    | Version                   | Note                                          |
+| ------- | ------------------------- | --------------------------------------------- |
+| Node.js | 24 (`.nvmrc`)             | `engine-strict` is on                         |
+| pnpm    | 11.1.1 (`packageManager`) | `corepack enable` installs the pinned version |
+| Docker  | with Compose v2           | Only for PostgreSQL                           |
+
+## First run
+
+```bash
+# 1. Install. pnpm 11 blocks install scripts by default; pnpm-workspace.yaml allowlists Prisma and esbuild.
+pnpm install
+
+# 2. Environment. There is one root file (compose, migrations, test suites) and one per application.
+cp .env.example .env
+cp apps/prudent-platform/.env.example apps/prudent-platform/.env
+cp apps/prudent-worker/.env.example apps/prudent-worker/.env
+for p in prudent-admin-portal investor-portal investee-portal; do cp apps/$p/.env.example apps/$p/.env.local; done
+# Replace the change-me passwords in .env AND in the DATABASE_URLs of the app env files (they must match).
+
+# 3. PostgreSQL 17 (digest-pinned), on 127.0.0.1:5434. The first start creates the prudent_app and
+#    prudent_worker login roles from the passwords in .env.
+pnpm infra:up
+
+# 4. Migrations, run as the schema owner (MIGRATION_DATABASE_URL).
+pnpm db:migrate
+
+# 5. Build once (generates the Prisma client and compiles the packages the apps import).
+pnpm build
+
+# 6. Run everything (five persistent tasks), or one app at a time.
+pnpm dev
+pnpm --filter prudent-platform dev      # http://localhost:3100/health/ready, /docs
+pnpm --filter prudent-worker dev
+pnpm --filter prudent-admin-portal dev  # http://localhost:3101
+pnpm --filter investor-portal dev       # http://localhost:3102
+pnpm --filter investee-portal dev       # http://localhost:3103
+```
+
+**Port 5434** is used because 5432 and 5433 are commonly taken by other local Postgres instances. Change `POSTGRES_PORT` and the URLs together.
+
+## Environment variables
+
+### Root `.env` (compose, migrations, tests)
+
+| Variable                  | Required                 | Purpose                                                  |
+| ------------------------- | ------------------------ | -------------------------------------------------------- |
+| `POSTGRES_PORT`           | no (5434)                | Host port for PostgreSQL                                 |
+| `POSTGRES_OWNER_PASSWORD` | **yes**                  | Schema owner. Compose refuses to start without it        |
+| `PRUDENT_APP_PASSWORD`    | **yes**                  | `prudent_app` login (API runtime)                        |
+| `PRUDENT_WORKER_PASSWORD` | **yes**                  | `prudent_worker` login (worker runtime)                  |
+| `MIGRATION_DATABASE_URL`  | for migrations and tests | Owner URL. Used **only** by migrations and test fixtures |
+| `DATABASE_URL`            | for tests                | `prudent_app` URL                                        |
+| `WORKER_DATABASE_URL`     | for tests                | `prudent_worker` URL                                     |
+
+### `apps/prudent-platform/.env`
+
+| Variable                       | Required                      | Default         | Notes                                                               |
+| ------------------------------ | ----------------------------- | --------------- | ------------------------------------------------------------------- |
+| `APP_ENV`                      | **yes**                       | none, by design | `development` · `test` · `staging` · `production`                   |
+| `PORT`                         | **yes**                       | —               | 3100 locally                                                        |
+| `DATABASE_URL`                 | **yes**                       | —               | Must be the `prudent_app` role, never the owner                     |
+| `LOG_LEVEL`                    | no                            | `info`          |                                                                     |
+| `DB_POOL_MAX`                  | no                            | 10              |                                                                     |
+| `OPENAPI_ENABLED`              | no                            | `false`         | Literal `true`/`false`. Refused in production                       |
+| `CORS_ORIGINS`                 | no                            | none            | Comma-separated portal origins                                      |
+| `AUTH_ISSUER`, `AUTH_JWKS_URL` | **in staging and production** | —               | Set both or neither. Without them every protected route answers 401 |
+
+### `apps/prudent-worker/.env`
+
+| Variable                  | Required                        | Default                         |
+| ------------------------- | ------------------------------- | ------------------------------- |
+| `APP_ENV`                 | **yes**                         | —                               |
+| `DATABASE_URL`            | **yes** (`prudent_worker` role) | —                               |
+| `OUTBOX_POLL_INTERVAL_MS` | no                              | 1000                            |
+| `OUTBOX_BATCH_SIZE`       | no                              | 50                              |
+| `OUTBOX_LEASE_MS`         | no                              | 30000                           |
+| `OUTBOX_MAX_ATTEMPTS`     | no                              | 8                               |
+| `SHUTDOWN_GRACE_MS`       | no                              | 20000                           |
+| `WORKER_ID`               | no                              | `hostname:pid`                  |
+| `WORKER_HEARTBEAT_FILE`   | no                              | `/tmp/prudent-worker.heartbeat` |
+
+### `apps/<portal>/.env.local`
+
+| Variable                  | Required    | Notes                                                   |
+| ------------------------- | ----------- | ------------------------------------------------------- |
+| `APP_ENV`                 | **yes**     | Shown as a badge in every environment except production |
+| `PRUDENT_API_URL`         | **yes**     | Server-side only; never exposed to the browser          |
+| `NEXT_TELEMETRY_DISABLED` | recommended | `1`                                                     |
+
+A configuration error stops the process at boot and names the **key** and the rule it broke. It never prints the value, because these files hold credentials.
+
+## Tests
+
+```bash
+pnpm test               # unit tests (no infrastructure)
+pnpm test:integration   # needs infra:up + db:migrate (real PostgreSQL, each runtime role's real privileges)
+pnpm test:e2e           # needs the above + pnpm build (runs the BUILT apps as processes)
+```
+
+A missing database or build makes these suites **fail with instructions**. They never skip, because a skipped suite reads as green.
+
+## Reset
+
+```bash
+pnpm infra:down              # stop and keep data
+docker compose down -v       # stop and DELETE the local database volume
+```
+
+The evidence table refuses `TRUNCATE` and `DELETE` even for the owner, by design. Wiping local evidence therefore means deleting the volume.

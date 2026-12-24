@@ -1,0 +1,54 @@
+name: CI
+
+# pull_request carries NO branch filter on purpose: it filters on a PR's BASE branch, so a filter
+# would silently run zero checks on PRs based on anything unlisted (e.g. stacked PRs), and a PR
+# with zero checks shows as mergeable.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Format, boundaries, lint, typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm boundaries
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  database:
+    name: Migrations, drift, integration and e2e tests (real PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      # CI-only throwaway credentials from the example file; the database lives for this job only.
+      - run: cp .env.example .env
+      - run: pnpm infra:up
+      - run: pnpm db:migrate
+      - name: Schema drift (schema.prisma vs migrated database)
+        run: pnpm --filter @ark-prudent/database db:drift
+      - run: pnpm build
+      - run: pnpm test:integration
+      - run: pnpm test:e2e

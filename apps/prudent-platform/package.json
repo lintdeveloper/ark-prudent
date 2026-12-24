@@ -1,0 +1,41 @@
+{
+  "name": "prudent-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ARK Prudent backend API (NestJS): identity, tenancy, authorization, policy evaluation, execution enforcement, human approvals and audit evidence.",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "nest start --watch",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ark-prudent/auth": "workspace:*",
+    "@ark-prudent/contracts": "workspace:*",
+    "@ark-prudent/database": "workspace:*",
+    "@ark-prudent/validation": "workspace:*",
+    "@nestjs/common": "12.7.6",
+    "@nestjs/core": "12.7.6",
+    "@nestjs/platform-express": "12.7.6",
+    "@nestjs/swagger": "12.2.0",
+    "dotenv": "18.0.10",
+    "nestjs-pino": "5.3.2",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@ark-prudent/eslint-config": "workspace:*",
+    "@ark-prudent/typescript-config": "workspace:*",
+    "@nestjs/cli": "12.1.0",
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "@ark-prudent/auth",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Authentication utilities: access-token verification (JOSE) into a branded ActorContext, portal audiences and role vocabulary.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "jose": "6.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@ark-prudent/eslint-config": "workspace:*",
+    "@ark-prudent/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

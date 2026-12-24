@@ -1,0 +1,23 @@
+{
+  "name": "@ark-prudent/e2e-tests",
+  "version": "0.0.0",
+  "private": true,
+  "description": "End-to-end tests that run the BUILT applications as real processes (API, worker, a portal) and talk to them over HTTP and the database. Requires infra, migrations and `pnpm build`.",
+  "scripts": {
+    "test:e2e": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@ark-prudent/contracts": "workspace:*",
+    "@ark-prudent/database": "workspace:*",
+    "@ark-prudent/eslint-config": "workspace:*",
+    "@ark-prudent/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "dotenv": "18.0.10",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

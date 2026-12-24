@@ -1,0 +1,9 @@
+{
+  "extends": "@ark-prudent/typescript-config/node-library.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "${configDir}"
+  },
+  "include": ["src", "vitest.config.ts"],
+  "exclude": ["dist"]
+}

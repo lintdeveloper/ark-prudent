@@ -1,0 +1,6 @@
+{
+  "extends": "@ark-prudent/typescript-config/nestjs.json",
+  "compilerOptions": { "rootDir": "${configDir}/src", "outDir": "${configDir}/dist" },
+  "include": ["src"],
+  "exclude": ["dist"]
+}
