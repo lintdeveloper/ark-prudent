@@ -4,11 +4,18 @@ import { OrganizationsModule } from '../organizations/organizations.module';
 import { ExposureService } from './exposure.service';
 import { RepaymentsService } from './repayments.service';
 import { ExposureController, TransactionsController } from './transactions.controller';
+import { TRANSACTION_REPOSITORY } from './domain/repositories';
+import { PrismaTransactionRepository } from './infrastructure/prisma-transaction.repository';
 import { TransactionsService } from './transactions.service';
 
 @Module({
   imports: [OrganizationsModule, AuditTrailModule],
   controllers: [TransactionsController, ExposureController],
-  providers: [TransactionsService, RepaymentsService, ExposureService],
+  providers: [
+    TransactionsService,
+    RepaymentsService,
+    ExposureService,
+    { provide: TRANSACTION_REPOSITORY, useClass: PrismaTransactionRepository },
+  ],
 })
 export class TransactionsModule {}

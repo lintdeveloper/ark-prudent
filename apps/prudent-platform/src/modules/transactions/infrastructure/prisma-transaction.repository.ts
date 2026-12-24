@@ -1,0 +1,90 @@
+import { Injectable } from '@nestjs/common';
+import type { OrganizationType } from '@ark-prudent/contracts';
+import type { Tx } from '@ark-prudent/database';
+import { Money } from '../../../domain/value-objects/money.vo';
+import type { Member } from '../../organizations/domain/membership';
+import { type Party, Repayment, Transaction, type TransactionSnapshot } from '../domain/model';
+import type { ITransactionRepository } from '../domain/repositories';
+import type { TransactionId } from '../domain/value-objects';
+import { visibleTransactions } from '../visibility';
+
+/** The Transaction aggregate over PostgreSQL. The only place its rows become the aggregate and back. */
+@Injectable()
+export class PrismaTransactionRepository implements ITransactionRepository {
+  async findParties(ids: string[], tx: Tx): Promise<Map<string, Party>> {
+    const rows = await tx.$queryRaw<{ id: string; type: OrganizationType; status: string }[]>`
+      SELECT id::text, type, status FROM organizations WHERE id = ANY(${ids}::uuid[])`;
+    return new Map(rows.map((r) => [r.id, r]));
+  }
+
+  async createInTransaction(transaction: Transaction, tx: Tx): Promise<boolean> {
+    const s = transaction.toSnapshot();
+    const grant = transaction.initialAccessGrant;
+    if (!grant) throw new Error('createInTransaction needs a transaction that was just opened');
+    const inserted = await tx.$queryRaw<unknown[]>`
+      INSERT INTO transactions (id, tenant_id, reference, investee_org_id, investor_org_id, commodity, unit, currency,
+        capital_deployed_kobo, expected_volume, procurement_price_kobo, projected_sale_price_kobo,
+        start_date, maturity_date, deviation_threshold_bps, created_by_user_id)
+      VALUES (${s.id}::uuid, ${s.tenantId}::uuid, ${s.reference}, ${s.investeeOrgId}::uuid,
+        ${s.investorOrgId}::uuid, ${s.commodity}, ${s.unit}, ${s.currency},
+        ${BigInt(s.capitalDeployed)}, ${s.expectedVolume}::numeric, ${BigInt(s.procurementPrice)},
+        ${BigInt(s.projectedSalePrice)}, ${s.startDate}::date, ${s.maturityDate}::date,
+        ${s.deviationThresholdBps}, ${s.createdByUserId}::uuid)
+      ON CONFLICT (tenant_id, reference) DO NOTHING
+      RETURNING id`;
+    if (inserted.length === 0) return false;
+    // Effective NOW, not at startDate: a transaction recorded ahead of its start is still visible to
+    // its investor, so there is no window in which it exists and the investor cannot see it.
+    await tx.$executeRaw`
+      INSERT INTO transaction_access_grants (id, tenant_id, transaction_id, investor_org_id, investee_org_id,
+        agreement_reference, effective_from, created_by_user_id)
+      VALUES (${grant.id.value}::uuid, ${s.tenantId}::uuid, ${s.id}::uuid, ${grant.investorOrgId}::uuid,
+        ${grant.investeeOrgId}::uuid, ${grant.agreementReference}, now(), ${s.createdByUserId}::uuid)`;
+    return true;
+  }
+
+  async findVisibleForUpdate(member: Member, id: TransactionId, tx: Tx): Promise<Transaction | null> {
+    const [row] = await tx.$queryRaw<TransactionSnapshot[]>`
+      SELECT t.id::text AS id, t.tenant_id::text AS "tenantId", t.reference,
+             t.investee_org_id::text AS "investeeOrgId", t.investor_org_id::text AS "investorOrgId",
+             t.commodity, t.unit, t.currency, t.capital_deployed_kobo::text AS "capitalDeployed",
+             t.expected_volume::text AS "expectedVolume", t.procurement_price_kobo::text AS "procurementPrice",
+             t.projected_sale_price_kobo::text AS "projectedSalePrice",
+             to_char(t.start_date, 'YYYY-MM-DD') AS "startDate", to_char(t.maturity_date, 'YYYY-MM-DD') AS "maturityDate",
+             t.deviation_threshold_bps AS "deviationThresholdBps", t.created_by_user_id::text AS "createdByUserId",
+             t.created_at AS "createdAt", t.updated_at AS "updatedAt"
+        FROM transactions t
+       WHERE t.id = ${id.value}::uuid AND ${visibleTransactions(member)}
+         FOR UPDATE`;
+    if (!row) return null;
+    const ledger = await tx.$queryRaw<
+      {
+        id: string;
+        reference: string;
+        amount: string;
+        receivedOn: string;
+        recordedByUserId: string;
+        recordedAt: Date;
+      }[]
+    >`
+      SELECT id::text, reference, amount_kobo::text AS amount, to_char(received_on, 'YYYY-MM-DD') AS "receivedOn",
+             recorded_by_user_id::text AS "recordedByUserId", recorded_at AS "recordedAt"
+        FROM principal_repayments WHERE transaction_id = ${id.value}::uuid ORDER BY recorded_at, id`;
+    return Transaction.fromPersistence(
+      row,
+      ledger.map((r) =>
+        Repayment.fromPersistence({ ...r, amount: Money.fromDigits(r.amount, row.currency) }),
+      ),
+    );
+  }
+
+  async saveInTransaction(transaction: Transaction, tx: Tx): Promise<void> {
+    const s = transaction.toSnapshot();
+    for (const r of transaction.newRepayments()) {
+      await tx.$executeRaw`
+        INSERT INTO principal_repayments (id, tenant_id, transaction_id, amount_kobo, received_on, reference, recorded_by_user_id)
+        VALUES (${r.id.value}::uuid, ${s.tenantId}::uuid, ${s.id}::uuid, ${r.amount.amount}, ${r.receivedOn}::date,
+                ${r.reference}, ${r.recordedByUserId}::uuid)`;
+    }
+  }
+}

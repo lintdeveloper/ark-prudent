@@ -6,6 +6,23 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-8: the domain model (ADR-025)
+
+- **Shared kernel** (`src/domain/base/`): `ValueObject`, `Id`, `Entity`, `AggregateRoot` with a
+  domain-event buffer, and `DomainEvent`. **`Money`** is a value object (bigint plus currency; never
+  negative, never above `BIGINT`, no mixed currencies).
+- **Typed ids** (`TransactionId`, `RepaymentId`, `AccessGrantId`, `InvitationId`); new ids are
+  UUIDv7.
+- **`Transaction` aggregate** owns opening a transaction and recording a repayment (replay by
+  reference, conflict on a changed reference, never beyond the outstanding principal), with
+  `Repayment` as an entity inside it. **`Invitation`** is now an `AggregateRoot` too.
+- **Domain events are the audit entries**: services pull them after saving and record them in the
+  same database transaction. Audit names and payloads are unchanged.
+- **Repositories**: interface and token in `domain/repositories/`, Prisma implementation in
+  `infrastructure/`. Membership rules moved to `organizations/domain/`.
+- New dependency rules `domain-is-pure` and `domain-types-only-from-database`.
+- No change to any HTTP response. Unit tests 85 → 104.
+
 ### S1/session-7: an organization has a `type`
 
 - **Breaking:** `organization.kind` (`PRUDENT`, `INVESTOR`, `INVESTEE`) is now `organization.type`

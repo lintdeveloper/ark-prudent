@@ -1,5 +1,6 @@
 import type { Role } from '@ark-prudent/auth';
 import type { OrganizationType } from '@ark-prudent/contracts';
+import { ApiException } from '../../../infrastructure/api-exception';
 
 /** What the database says about the caller: user, membership and organization in one row. */
 export type MembershipRow = {
@@ -81,3 +82,9 @@ export function evaluateMembership(
 export const PRUDENT_STAFF: readonly Role[] = ['prudent_admin', 'prudent_analyst', 'prudent_verifier'];
 export const PRUDENT_OPERATORS: readonly Role[] = ['prudent_admin', 'prudent_analyst'];
 export const ALL_ROLES: readonly Role[] = [...PRUDENT_STAFF, 'investor', 'investee'];
+
+/** Writes to the book need a Prudent operator acting for Prudent. The route guard checks the role too. */
+export function requirePrudentOperator(member: Member): void {
+  if (member.organization.type !== 'prudent' || !PRUDENT_OPERATORS.includes(member.role))
+    throw new ApiException('forbidden', { message: 'Only Prudent operators can do this.' });
+}

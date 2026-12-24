@@ -14,6 +14,7 @@ import {
 import {
   type DatabaseClient,
   Prisma,
+  type TenantScope,
   type Tx,
   enqueueOutboxEvent,
   tenantScope,
@@ -26,10 +27,11 @@ import { AuditTrailService } from '../audit/audit-trail.service';
 import { AuthService, type CallerInfo } from '../identity/auth.service';
 import { portalUrlFor } from '../identity/portal-urls';
 import { RATE_LIMITS, RateLimiterService } from '../identity/rate-limiter.service';
-import type { Member } from '../organizations/membership';
+import type { Member } from '../organizations/domain/membership';
 import { MembershipService } from '../organizations/membership.service';
-import { Invitation } from './domain/invitation';
-import { InvitationRepository } from './invitation.repository';
+import { Invitation } from './domain/model';
+import { type IInvitationRepository, INVITATION_REPOSITORY } from './domain/repositories';
+import { InvitationId } from './domain/value-objects';
 
 const unavailable = () => new ApiException('invitation_unavailable');
 const pendingAlready = () =>
@@ -47,7 +49,7 @@ export class InvitationsService {
     @Inject(DATABASE) private readonly db: DatabaseClient,
     @Inject(PLATFORM_CONFIG) private readonly config: PlatformConfig,
     private readonly memberships: MembershipService,
-    private readonly repository: InvitationRepository,
+    @Inject(INVITATION_REPOSITORY) private readonly repository: IInvitationRepository,
     private readonly audit: AuditTrailService,
     private readonly limiter: RateLimiterService,
     private readonly auth: AuthService,
@@ -66,7 +68,6 @@ export class InvitationsService {
 
       const token = generateOpaqueToken();
       const invitation = Invitation.issue({
-        id: randomUUID(),
         tenantId: actor.tenantId,
         email: input.email,
         displayName: input.displayName,
@@ -76,15 +77,10 @@ export class InvitationsService {
         invitedByUserId: member.userId,
         now: new Date(),
       });
-      if (!(await this.repository.insert(tx, invitation))) throw pendingAlready();
-      await this.audit.record(tx, scope, 'invitation.created', {
-        invitationId: invitation.id,
-        organizationId: org.id,
-        role: input.role,
-        invitedByUserId: member.userId,
-      });
+      if (!(await this.repository.createInTransaction(invitation, tx))) throw pendingAlready();
+      await this.recordEvents(tx, scope, invitation);
       await this.queueEmail(tx, invitation, token, org.name, member);
-      return this.view(tx, invitation.id);
+      return this.view(tx, invitation.id.value);
     });
   }
 
@@ -94,17 +90,14 @@ export class InvitationsService {
 
   resend(actor: ActorContext, id: string): Promise<InvitationView> {
     return this.memberships.asMember(actor, async (tx, { member, scope }) => {
-      const invitation = await this.repository.findForUpdate(tx, id);
+      const invitation = await this.repository.findByIdForUpdate(InvitationId.fromString(id), tx);
       if (!invitation) throw new ApiException('not_found', { message: 'Invitation not found.' });
       const token = generateOpaqueToken();
-      invitation.resend(hashOpaqueToken(token), new Date());
-      await this.repository.update(tx, invitation);
-      await this.audit.record(tx, scope, 'invitation.resent', {
-        invitationId: id,
-        resentByUserId: member.userId,
-      });
+      invitation.resend(hashOpaqueToken(token), member.userId, new Date());
+      await this.repository.saveInTransaction(invitation, tx);
+      await this.recordEvents(tx, scope, invitation);
       const [org] = await tx.$queryRaw<{ name: string }[]>`
-        SELECT name FROM organizations WHERE id = ${invitation.snapshot().organizationId}::uuid`;
+        SELECT name FROM organizations WHERE id = ${invitation.toSnapshot().organizationId}::uuid`;
       await this.queueEmail(tx, invitation, token, org?.name ?? '', member);
       return this.view(tx, id);
     });
@@ -112,14 +105,11 @@ export class InvitationsService {
 
   revoke(actor: ActorContext, id: string): Promise<InvitationView> {
     return this.memberships.asMember(actor, async (tx, { member, scope }) => {
-      const invitation = await this.repository.findForUpdate(tx, id);
+      const invitation = await this.repository.findByIdForUpdate(InvitationId.fromString(id), tx);
       if (!invitation) throw new ApiException('not_found', { message: 'Invitation not found.' });
       invitation.revoke(member.userId, new Date());
-      await this.repository.update(tx, invitation);
-      await this.audit.record(tx, scope, 'invitation.revoked', {
-        invitationId: id,
-        revokedByUserId: member.userId,
-      });
+      await this.repository.saveInTransaction(invitation, tx);
+      await this.recordEvents(tx, scope, invitation);
       return this.view(tx, id);
     });
   }
@@ -217,6 +207,12 @@ export class InvitationsService {
     if (rows.length > 0) throw pendingAlready();
   }
 
+  /** The aggregate's events are the audit entries, written in the same database transaction. */
+  private async recordEvents(tx: Tx, scope: TenantScope, invitation: Invitation): Promise<void> {
+    for (const event of invitation.pullDomainEvents())
+      await this.audit.record(tx, scope, event.getEventName(), event.payload as Record<string, unknown>);
+  }
+
   private async queueEmail(
     tx: Tx,
     invitation: Invitation,
@@ -224,7 +220,7 @@ export class InvitationsService {
     organizationName: string,
     by: Member,
   ) {
-    const s = invitation.snapshot();
+    const s = invitation.toSnapshot();
     const payload: EmailRequestedPayload = {
       to: s.email,
       displayName: s.displayName,

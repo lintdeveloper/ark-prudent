@@ -1,27 +1,23 @@
-import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { ActorContext } from '@ark-prudent/auth';
 import { type AccessGrant, type CreateTransactionRequest, type Transaction } from '@ark-prudent/contracts';
 import { ApiException } from '../../infrastructure/api-exception';
 import { AuditTrailService } from '../audit/audit-trail.service';
-import { PRUDENT_OPERATORS, type Member } from '../organizations/membership';
+import { requirePrudentOperator } from '../organizations/domain/membership';
 import { MembershipService } from '../organizations/membership.service';
 import { iso, readTransactions, toTransactionWire } from './transaction-read';
+import { Transaction as TransactionAggregate } from './domain/model';
+import { type ITransactionRepository, TRANSACTION_REPOSITORY } from './domain/repositories';
 import { visibleGrants } from './visibility';
 
 export const notFound = () => new ApiException('not_found', { message: 'Transaction not found.' });
-
-/** Writes need a Prudent operator acting for Prudent. The route guard checks the role too. */
-export function assertPrudentOperator(member: Member): void {
-  if (member.organization.type !== 'prudent' || !PRUDENT_OPERATORS.includes(member.role))
-    throw new ApiException('forbidden', { message: 'Only Prudent operators can do this.' });
-}
 
 @Injectable()
 export class TransactionsService {
   constructor(
     private readonly membership: MembershipService,
     private readonly audit: AuditTrailService,
+    @Inject(TRANSACTION_REPOSITORY) private readonly repository: ITransactionRepository,
   ) {}
 
   list(actor: ActorContext): Promise<Transaction[]> {
@@ -39,79 +35,45 @@ export class TransactionsService {
     });
   }
 
+  /**
+   * Open a transaction. The aggregate decides whether it may exist (parties, dates, amounts) and
+   * creates the investor's access with it; the repository writes both, and the audit entry goes in
+   * the same database transaction.
+   */
   create(actor: ActorContext, input: CreateTransactionRequest): Promise<Transaction> {
-    if (input.maturityDate < input.startDate)
-      throw new ApiException('validation_failed', {
-        message: '1 field needs attention.',
-        fields: [
-          {
-            field: 'maturityDate',
-            code: 'invalid_value',
-            message: 'The maturity date is before the start date.',
-          },
-        ],
-      });
     return this.membership.asMember(actor, async (tx, { member, scope }) => {
-      assertPrudentOperator(member);
-      const parties = await tx.$queryRaw<{ id: string; type: string; status: string }[]>`
-        SELECT id::text, type, status FROM organizations
-         WHERE id IN (${input.investeeOrganizationId}::uuid, ${input.investorOrganizationId}::uuid)`;
-      const party = (id: string, type: string) =>
-        parties.find((p) => p.id === id && p.type === type && p.status === 'active');
-      if (!party(input.investeeOrganizationId, 'investee'))
-        throw new ApiException('invalid_party', {
-          message: 'That organization is not an active investee.',
-          fields: [
-            { field: 'investeeOrganizationId', code: 'invalid_value', message: 'Not an active investee.' },
-          ],
-        });
-      if (!party(input.investorOrganizationId, 'investor'))
-        throw new ApiException('invalid_party', {
-          message: 'That organization is not an active investor.',
-          fields: [
-            { field: 'investorOrganizationId', code: 'invalid_value', message: 'Not an active investor.' },
-          ],
-        });
-      const id = randomUUID();
-      const grantId = randomUUID();
-      // ON CONFLICT on the unique (tenant, reference) key rather than a check before the insert, so two
-      // concurrent creates with one reference give one 201 and one 409, never a 500.
-      const inserted = await tx.$queryRaw<{ id: string }[]>`
-        INSERT INTO transactions (id, tenant_id, reference, investee_org_id, investor_org_id, commodity, unit, currency,
-          capital_deployed_kobo, expected_volume, procurement_price_kobo, projected_sale_price_kobo,
-          start_date, maturity_date, deviation_threshold_bps, created_by_user_id)
-        VALUES (${id}::uuid, ${scope.tenantId}::uuid, ${input.reference}, ${input.investeeOrganizationId}::uuid,
-          ${input.investorOrganizationId}::uuid, ${input.commodity}, ${input.unit}, ${input.currency},
-          ${BigInt(input.capitalDeployed)}, ${input.expectedVolume}::numeric, ${BigInt(input.procurementPrice)},
-          ${BigInt(input.projectedSalePrice)}, ${input.startDate}::date, ${input.maturityDate}::date,
-          ${input.deviationThresholdBps}, ${member.userId}::uuid)
-        ON CONFLICT (tenant_id, reference) DO NOTHING
-        RETURNING id::text AS id`;
-      if (inserted.length === 0)
+      requirePrudentOperator(member);
+      const parties = await this.repository.findParties(
+        [input.investeeOrganizationId, input.investorOrganizationId],
+        tx,
+      );
+      const transaction = TransactionAggregate.open({
+        tenantId: scope.tenantId,
+        reference: input.reference,
+        investee: parties.get(input.investeeOrganizationId),
+        investor: parties.get(input.investorOrganizationId),
+        commodity: input.commodity,
+        unit: input.unit,
+        currency: input.currency,
+        capitalDeployed: input.capitalDeployed,
+        expectedVolume: input.expectedVolume,
+        procurementPrice: input.procurementPrice,
+        projectedSalePrice: input.projectedSalePrice,
+        startDate: input.startDate,
+        maturityDate: input.maturityDate,
+        deviationThresholdBps: input.deviationThresholdBps,
+        agreementReference: input.agreementReference,
+        byUserId: member.userId,
+      });
+      if (!(await this.repository.createInTransaction(transaction, tx)))
         throw new ApiException('reference_taken', {
           message: `A transaction with reference ${input.reference} already exists.`,
           fields: [{ field: 'reference', code: 'invalid_value', message: 'This reference is already used.' }],
         });
-      // The financing investor's contractual access is created WITH the transaction and starts NOW,
-      // not at startDate: a transaction recorded ahead of its start date is still visible to its
-      // investor. There is no window in which it exists and the investor cannot see it.
-      await tx.$executeRaw`
-        INSERT INTO transaction_access_grants (id, tenant_id, transaction_id, investor_org_id, investee_org_id,
-          agreement_reference, effective_from, created_by_user_id)
-        VALUES (${grantId}::uuid, ${scope.tenantId}::uuid, ${id}::uuid, ${input.investorOrganizationId}::uuid,
-          ${input.investeeOrganizationId}::uuid, ${input.agreementReference}, now(),
-          ${member.userId}::uuid)`;
-      await this.audit.record(tx, scope, 'transaction.created', {
-        transactionId: id,
-        reference: input.reference,
-        investeeOrganizationId: input.investeeOrganizationId,
-        investorOrganizationId: input.investorOrganizationId,
-        capitalDeployed: input.capitalDeployed,
-        accessGrantId: grantId,
-        agreementReference: input.agreementReference,
-        byUserId: member.userId,
-      });
-      const [view] = await readTransactions(tx, member, id);
+      // The aggregate's events are the audit entries, written in the same database transaction.
+      for (const event of transaction.pullDomainEvents())
+        await this.audit.record(tx, scope, event.getEventName(), event.payload as Record<string, unknown>);
+      const [view] = await readTransactions(tx, member, transaction.id.value);
       return toTransactionWire(view!);
     });
   }

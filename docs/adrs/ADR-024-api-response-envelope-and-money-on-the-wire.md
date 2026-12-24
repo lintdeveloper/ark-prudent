@@ -1,6 +1,6 @@
 # ADR-024: API response envelope, errors and money on the wire
 
-**Status:** Accepted — built in S1/session-6; not merged or deployed yet
+**Status:** Accepted — built in S1/session-6; not deployed yet
 **Date:** 2026-12-24 · **Session:** S1/session-6
 **Supersedes / amends:** replaces the unrecorded RFC 9457 problem-details format in
 `packages/contracts/src/problem.ts` and the bare-resource success responses built in S1/session-1 to

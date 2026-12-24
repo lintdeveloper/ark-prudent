@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Member } from '../organizations/membership';
+import type { Member } from '../organizations/domain/membership';
 import { visibleGrants, visibleTransactions } from './visibility';
 
 const ORG = '0193f1a2-0000-7000-8000-000000000c01';

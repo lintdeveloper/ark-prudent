@@ -5,7 +5,7 @@ import { Prisma } from '@ark-prudent/database';
 import { ApiException } from '../../infrastructure/api-exception';
 import { iso } from '../transactions/transaction-read';
 import { visibleTransactions } from '../transactions/visibility';
-import type { Member } from './membership';
+import type { Member } from './domain/membership';
 import { MembershipService } from './membership.service';
 
 const orgNotFound = () => new ApiException('not_found', { message: 'Organization not found.' });

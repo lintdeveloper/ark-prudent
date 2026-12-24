@@ -1,6 +1,6 @@
 # ADR-013: Authentication is Better Auth inside the API, with server-side sessions
 
-**Status:** Accepted — built in S1/session-6; not merged or deployed yet
+**Status:** Accepted — built in S1/session-6; not deployed yet
 **Date:** 2026-12-24 · **Session:** S1/session-1 (verifier), S1/session-6 (decision)
 **Supersedes / amends:** replaces this ADR's earlier open question (which provider) and the S1/session-6
 Auth0 draft. Amends ADR-023: route roles come from the membership, and `role_mismatch` is retired.
