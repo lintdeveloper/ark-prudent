@@ -1,20 +1,31 @@
 import { z } from 'zod';
 
 /**
- * Prudent Monitoring wire contracts (ADR-023). Money crosses the wire as a string of integer kobo,
- * never a JSON number: a number loses precision above 2^53 and invites floating-point arithmetic.
+ * Prudent Monitoring wire contracts (ADR-023, ADR-024).
+ *
+ * MONEY: every amount is an integer in the currency's smallest unit (kobo for NGN), sent as a
+ * string of digits, with `currency` in the same object. Inside the system it is a bigint (Postgres
+ * BIGINT, TypeScript bigint); JSON has no bigint type and its numbers are exact only to 2^53, so the
+ * string is how a bigint travels. Field names carry no unit suffix.
  */
-export const KoboSchema = z.string().regex(/^\d{1,19}$/, 'an integer amount in kobo, as a string');
-export const DecimalSchema = z.string().regex(/^\d{1,15}(\.\d{1,3})?$/, 'a decimal with up to 3 places');
-export const IsoDateSchema = z.iso.date();
-
+const AMOUNT_PATTERN = /^[0-9]{1,19}$/;
 /** The largest value a PostgreSQL bigint column holds. */
 const BIGINT_MAX = 9_223_372_036_854_775_807n;
-/** A money INPUT: a positive integer amount in kobo that the database can store. */
-export const PositiveKoboSchema = KoboSchema.refine(
-  (v) => BigInt(v) > 0n && BigInt(v) <= BIGINT_MAX,
-  'must be greater than zero and at most 9223372036854775807 kobo',
-);
+const INVALID_AMOUNT = { params: { fieldCode: 'invalid_amount' } } as const;
+
+/** A money amount on the wire: kobo, as a string of digits. JSON numbers are refused. */
+export const MoneySchema = z.custom<string>((v) => typeof v === 'string' && AMOUNT_PATTERN.test(v), {
+  message: 'must be a whole number of kobo, sent as a string of digits',
+  ...INVALID_AMOUNT,
+});
+/** A money INPUT: a positive amount the database can store. */
+export const PositiveMoneySchema = MoneySchema.refine((v) => BigInt(v) > 0n && BigInt(v) <= BIGINT_MAX, {
+  message: 'must be greater than zero and at most 9223372036854775807 kobo',
+  ...INVALID_AMOUNT,
+});
+export const DecimalSchema = z.string().regex(/^\d{1,15}(\.\d{1,3})?$/, 'a decimal with up to 3 places');
+export const IsoDateSchema = z.iso.date();
+export const TimestampSchema = z.string();
 /** A quantity INPUT: a positive decimal with up to 3 places. */
 export const PositiveDecimalSchema = DecimalSchema.refine((v) => Number(v) > 0, 'must be greater than zero');
 
@@ -26,6 +37,7 @@ export const OrganizationSchema = z.object({
   kind: z.enum(ORGANIZATION_KINDS),
   name: z.string(),
   status: z.enum(['active', 'suspended']),
+  createdAt: TimestampSchema,
 });
 export type Organization = z.infer<typeof OrganizationSchema>;
 
@@ -42,12 +54,12 @@ export type Me = z.infer<typeof MeSchema>;
 export const MembershipSchema = z.object({
   id: z.uuid(),
   userId: z.uuid(),
-  externalId: z.string(),
+  email: z.string().nullable(),
   displayName: z.string(),
   role: z.string(),
   status: z.enum(['active', 'suspended', 'ended']),
-  effectiveFrom: z.string(),
-  effectiveTo: z.string().nullable(),
+  effectiveFrom: TimestampSchema,
+  effectiveTo: TimestampSchema.nullable(),
 });
 
 export const TransactionSchema = z.object({
@@ -59,15 +71,17 @@ export const TransactionSchema = z.object({
   commodity: z.string(),
   unit: z.string(),
   currency: z.string(),
-  capitalDeployedKobo: KoboSchema,
-  principalRepaidKobo: KoboSchema,
-  outstandingPrincipalKobo: KoboSchema,
+  capitalDeployed: MoneySchema,
+  principalRepaid: MoneySchema,
+  outstandingPrincipal: MoneySchema,
   expectedVolume: DecimalSchema,
-  procurementPriceKobo: KoboSchema,
-  projectedSalePriceKobo: KoboSchema,
+  procurementPrice: MoneySchema,
+  projectedSalePrice: MoneySchema,
   startDate: IsoDateSchema,
   maturityDate: IsoDateSchema,
   deviationThresholdBps: z.number().int(),
+  createdAt: TimestampSchema,
+  updatedAt: TimestampSchema,
 });
 export type Transaction = z.infer<typeof TransactionSchema>;
 
@@ -80,10 +94,10 @@ export const CreateTransactionRequestSchema = z
     unit: z.string().trim().min(1).max(20).default('tonne'),
     /** NGN only in this release, so no total ever adds naira to another currency. */
     currency: z.literal('NGN').default('NGN'),
-    capitalDeployedKobo: PositiveKoboSchema,
+    capitalDeployed: PositiveMoneySchema,
     expectedVolume: PositiveDecimalSchema,
-    procurementPriceKobo: PositiveKoboSchema,
-    projectedSalePriceKobo: PositiveKoboSchema,
+    procurementPrice: PositiveMoneySchema,
+    projectedSalePrice: PositiveMoneySchema,
     startDate: IsoDateSchema,
     maturityDate: IsoDateSchema,
     deviationThresholdBps: z.number().int().min(0).max(10_000),
@@ -102,22 +116,25 @@ export const AccessGrantSchema = z.object({
   effectiveTo: z.string().nullable(),
   endedAt: z.string().nullable(),
   endReason: z.string().nullable(),
+  createdAt: TimestampSchema,
 });
 export type AccessGrant = z.infer<typeof AccessGrantSchema>;
 
 export const RepaymentSchema = z.object({
   id: z.uuid(),
   transactionId: z.uuid(),
-  amountKobo: KoboSchema,
+  amount: MoneySchema,
+  currency: z.string(),
   receivedOn: IsoDateSchema,
   reference: z.string(),
-  recordedAt: z.string(),
+  /** Repayments are append-only, so a repayment has no updatedAt. */
+  createdAt: TimestampSchema,
 });
 export type Repayment = z.infer<typeof RepaymentSchema>;
 
 export const RecordRepaymentRequestSchema = z
   .object({
-    amountKobo: PositiveKoboSchema,
+    amount: PositiveMoneySchema,
     receivedOn: IsoDateSchema,
     /** The receipt or bank reference. Re-sending the same reference returns the original entry. */
     reference: z.string().trim().min(1).max(80),
@@ -125,18 +142,23 @@ export const RecordRepaymentRequestSchema = z
   .strict();
 export type RecordRepaymentRequest = z.infer<typeof RecordRepaymentRequestSchema>;
 
-export const RecordRepaymentResponseSchema = z.object({
-  repayment: RepaymentSchema,
-  replayed: z.boolean(),
-  outstandingPrincipalKobo: KoboSchema,
+/** POST /v1/transactions/:id/repayments: the repayment, with its effect on the transaction nested. */
+export const RecordedRepaymentSchema = RepaymentSchema.extend({
+  transaction: z.object({
+    id: z.uuid(),
+    reference: z.string(),
+    outstandingPrincipal: MoneySchema,
+    currency: z.string(),
+  }),
 });
+export type RecordedRepayment = z.infer<typeof RecordedRepaymentSchema>;
 
 export const ExposureTotalsSchema = z.object({
   currency: z.string(),
   transactionCount: z.number().int(),
-  capitalDeployedKobo: KoboSchema,
-  principalRepaidKobo: KoboSchema,
-  outstandingPrincipalKobo: KoboSchema,
+  capitalDeployed: MoneySchema,
+  principalRepaid: MoneySchema,
+  outstandingPrincipal: MoneySchema,
 });
 
 /** GET /v1/portfolio/exposure: an investor's (or investee's) own book. */
@@ -144,7 +166,12 @@ export const PortfolioExposureSchema = z.object({
   organization: OrganizationRefSchema,
   totals: ExposureTotalsSchema,
   transactions: z.array(
-    z.object({ id: z.uuid(), reference: z.string(), outstandingPrincipalKobo: KoboSchema }),
+    z.object({
+      id: z.uuid(),
+      reference: z.string(),
+      outstandingPrincipal: MoneySchema,
+      currency: z.string(),
+    }),
   ),
 });
 

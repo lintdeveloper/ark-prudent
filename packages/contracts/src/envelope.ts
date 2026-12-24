@@ -1,0 +1,131 @@
+import { z } from 'zod';
+
+/**
+ * Every response, success or failure, has the same top level (ADR-024, Paystack style):
+ *
+ *   success  { status: true,  message, data, meta? }
+ *   failure  { status: false, message, code, fields?, meta?, retryable?, requestId }
+ *
+ * Clients branch on `code`, never on `message`: messages are for people and may be reworded.
+ */
+
+/** Cursor paging, carried in `meta` on every list. `nextCursor: null` means the last page. */
+export const PageMetaSchema = z.object({
+  perPage: z.number().int().positive(),
+  nextCursor: z.string().nullable(),
+});
+export type PageMeta = z.infer<typeof PageMetaSchema>;
+
+export const DEFAULT_PER_PAGE = 50;
+export const MAX_PER_PAGE = 100;
+
+/** `?perPage=&cursor=` on list endpoints. */
+export const PageQuerySchema = z.object({
+  perPage: z.coerce.number().int().min(1).max(MAX_PER_PAGE).default(DEFAULT_PER_PAGE),
+  cursor: z.string().min(1).max(200).optional(),
+});
+export type PageQuery = z.infer<typeof PageQuerySchema>;
+
+export function successSchema<T extends z.ZodType>(data: T) {
+  return z.object({ status: z.literal(true), message: z.string(), data });
+}
+
+export function listSchema<T extends z.ZodType>(item: T) {
+  return z.object({
+    status: z.literal(true),
+    message: z.string(),
+    data: z.array(item),
+    meta: PageMetaSchema,
+  });
+}
+
+/** Why one field was refused. `field` is the path in the request body, dotted for nesting. */
+export const FieldErrorSchema = z.object({
+  field: z.string(),
+  code: z.string(),
+  message: z.string(),
+});
+export type FieldError = z.infer<typeof FieldErrorSchema>;
+
+export const ApiErrorSchema = z.object({
+  status: z.literal(false),
+  message: z.string(),
+  code: z.string(),
+  fields: z.array(FieldErrorSchema).optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
+  retryable: z.literal(true).optional(),
+  requestId: z.string(),
+});
+export type ApiError = z.infer<typeof ApiErrorSchema>;
+
+/** Header set (to "true") when an idempotent request was a replay of an earlier one. */
+export const IDEMPOTENT_REPLAYED_HEADER = 'idempotent-replayed';
+
+/**
+ * The catalogue of error codes: one place for each code's HTTP status, default message and whether
+ * repeating the same request can succeed. Adding a code is additive; renaming one is a breaking
+ * change for every client that branches on it.
+ */
+export const ERROR_CATALOGUE = {
+  validation_failed: { status: 400, message: 'Some fields need attention.' },
+  unauthenticated: { status: 401, message: 'Your session has ended. Please sign in again.' },
+  invalid_credentials: { status: 401, message: 'Email or password is incorrect.' },
+  forbidden: { status: 403, message: 'You are not allowed to do this.' },
+  membership_required: {
+    status: 403,
+    message: 'Your account is not a member of any organization in this workspace.',
+  },
+  membership_inactive: {
+    status: 403,
+    message: "Your organization's access is not active. Contact Prudent.",
+  },
+  not_found: { status: 404, message: 'Not found.' },
+  reference_taken: { status: 409, message: 'That reference is already used.' },
+  idempotency_key_reused: { status: 409, message: 'That reference was already used with different details.' },
+  idempotency_in_progress: {
+    status: 409,
+    message: 'This request is still being processed. Try again shortly.',
+    retryable: true,
+  },
+  already_member: { status: 409, message: 'This person is already a member of this workspace.' },
+  invitation_pending: { status: 409, message: 'This email already has a pending invitation.' },
+  invitation_not_pending: { status: 409, message: 'This invitation is no longer pending.' },
+  invitation_unavailable: {
+    status: 410,
+    message: 'This invitation can no longer be used. Ask Prudent to send a new one.',
+  },
+  reset_link_unavailable: {
+    status: 410,
+    message: 'This reset link can no longer be used. Request a new one.',
+  },
+  invalid_party: { status: 422, message: 'An organization given for this transaction is not valid.' },
+  role_mismatch_kind: { status: 422, message: "That role does not fit the organization's kind." },
+  repayment_exceeds_outstanding: {
+    status: 422,
+    message: 'The repayment is more than the principal still outstanding.',
+  },
+  too_many_requests: { status: 429, message: 'Too many attempts. Try again shortly.', retryable: true },
+  internal_error: {
+    status: 500,
+    message: 'Something went wrong. Please try again, and quote the request ID if it continues.',
+    retryable: true,
+  },
+} as const satisfies Record<string, { status: number; message: string; retryable?: true }>;
+
+export type ErrorCode = keyof typeof ERROR_CATALOGUE;
+export const ERROR_CODES = Object.keys(ERROR_CATALOGUE) as ErrorCode[];
+
+/** Field-level codes in `fields[].code`. */
+export const FIELD_ERROR_CODES = [
+  'required',
+  'not_allowed',
+  'invalid_type',
+  'invalid_format',
+  'invalid_amount',
+  'invalid_value',
+  'too_small',
+  'too_big',
+  'too_short',
+  'too_long',
+] as const;
+export type FieldErrorCode = (typeof FIELD_ERROR_CODES)[number];

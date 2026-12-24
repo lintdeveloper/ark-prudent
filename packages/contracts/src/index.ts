@@ -3,4 +3,5 @@ export * from './events';
 export * from './health';
 export * from './http';
 export * from './monitoring';
-export * from './problem';
+export * from './envelope';
+export * from './auth';
