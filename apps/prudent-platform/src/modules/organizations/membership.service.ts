@@ -44,7 +44,7 @@ export class MembershipService {
         SELECT u.id::text AS "userId", u.display_name AS "displayName", u.status AS "userStatus",
                m.id::text AS "membershipId", m.status AS "membershipStatus", m.role,
                m.effective_from AS "effectiveFrom", m.effective_to AS "effectiveTo",
-               o.id::text AS "organizationId", o.kind AS "organizationKind", o.name AS "organizationName",
+               o.id::text AS "organizationId", o.type AS "organizationType", o.name AS "organizationName",
                o.status AS "organizationStatus", o.created_at AS "organizationCreatedAt"
           FROM users u
           LEFT JOIN organization_memberships m ON m.user_id = u.id

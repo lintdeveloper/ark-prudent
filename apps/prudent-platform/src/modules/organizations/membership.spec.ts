@@ -12,7 +12,7 @@ const row = (over: Partial<MembershipRow> = {}): MembershipRow => ({
   effectiveFrom: new Date('2026-01-01T00:00:00Z'),
   effectiveTo: null,
   organizationId: '0193f1a2-0000-7000-8000-000000000c01',
-  organizationKind: 'INVESTOR',
+  organizationType: 'investor',
   organizationName: 'Investor A',
   organizationStatus: 'active',
   ...over,
@@ -29,7 +29,7 @@ describe('evaluateMembership', () => {
       ok: true,
       member: {
         role: 'investor',
-        organization: { id: '0193f1a2-0000-7000-8000-000000000c01', kind: 'INVESTOR' },
+        organization: { id: '0193f1a2-0000-7000-8000-000000000c01', type: 'investor' },
       },
     });
   });
@@ -37,7 +37,7 @@ describe('evaluateMembership', () => {
   it('refuses an unknown user and a user with no membership', () => {
     expect(codeOf(undefined)).toBe('membership_required');
     expect(
-      codeOf(row({ membershipId: null, organizationId: null, role: null, organizationKind: null })),
+      codeOf(row({ membershipId: null, organizationId: null, role: null, organizationType: null })),
     ).toBe('membership_required');
   });
 
@@ -57,12 +57,12 @@ describe('evaluateMembership', () => {
   it('takes the role from the membership: a session carries none, so nothing can claim another', () => {
     const v = evaluateMembership(
       'investor-a',
-      row({ role: 'prudent_admin', organizationKind: 'PRUDENT' }),
+      row({ role: 'prudent_admin', organizationType: 'prudent' }),
       NOW,
     );
     expect(v).toMatchObject({
       ok: true,
-      member: { role: 'prudent_admin', organization: { kind: 'PRUDENT' } },
+      member: { role: 'prudent_admin', organization: { type: 'prudent' } },
     });
   });
 });

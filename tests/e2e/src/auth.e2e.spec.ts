@@ -106,7 +106,7 @@ describe('sessions', () => {
     const me = await client.send('/v1/me', {}, session.token);
     expect(MeSchema.parse(me.body)).toMatchObject({
       role: 'prudent_admin',
-      organization: { kind: 'PRUDENT' },
+      organization: { type: 'prudent' },
     });
     expect((await post('/v1/auth/sign-out', {}, session.token)).status).toBe(200);
     const after = await client.send('/v1/me', {}, session.token);
@@ -250,7 +250,7 @@ describe('invitations', () => {
     );
     expect(analyst.status).toBe(403);
     const wrongRole = await invite({ role: 'prudent_admin' });
-    expect([wrongRole.status, wrongRole.body.code]).toEqual([422, 'role_mismatch_kind']);
+    expect([wrongRole.status, wrongRole.body.code]).toEqual([422, 'role_mismatch_type']);
     const existing = await invite({ email: sampleUserEmail(T, 'investor-b') });
     expect([existing.status, existing.body.code]).toEqual([409, 'already_member']);
   });

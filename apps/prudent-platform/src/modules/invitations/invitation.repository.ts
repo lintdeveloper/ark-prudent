@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Role } from '@ark-prudent/auth';
-import type { OrganizationKind } from '@ark-prudent/contracts';
+import type { OrganizationType } from '@ark-prudent/contracts';
 import { Prisma, type Tx } from '@ark-prudent/database';
 import { Invitation, type InvitationState, type StoredStatus } from './domain/invitation';
 
@@ -10,7 +10,7 @@ type Row = {
   email: string;
   display_name: string;
   organization_id: string;
-  organization_kind: OrganizationKind;
+  organization_type: OrganizationType;
   role: Role;
   token_hash: string;
   status: StoredStatus;
@@ -24,7 +24,7 @@ type Row = {
   updated_at: Date;
 };
 
-const COLUMNS = Prisma.sql`id::text, tenant_id::text, email, display_name, organization_id::text, organization_kind,
+const COLUMNS = Prisma.sql`id::text, tenant_id::text, email, display_name, organization_id::text, organization_type,
   role, token_hash, status, expires_at, invited_by_user_id::text, accepted_user_id::text, accepted_at,
   revoked_by_user_id::text, revoked_at, created_at, updated_at`;
 
@@ -34,7 +34,7 @@ const toState = (r: Row): InvitationState => ({
   email: r.email,
   displayName: r.display_name,
   organizationId: r.organization_id,
-  organizationKind: r.organization_kind,
+  organizationType: r.organization_type,
   role: r.role,
   tokenHash: r.token_hash,
   status: r.status,
@@ -70,10 +70,10 @@ export class InvitationRepository {
   async insert(tx: Tx, invitation: Invitation): Promise<boolean> {
     const s = invitation.snapshot();
     const rows = await tx.$queryRaw<unknown[]>`
-      INSERT INTO invitations (id, tenant_id, email, display_name, organization_id, organization_kind, role,
+      INSERT INTO invitations (id, tenant_id, email, display_name, organization_id, organization_type, role,
                                token_hash, status, expires_at, invited_by_user_id, created_at, updated_at)
       VALUES (${s.id}::uuid, ${s.tenantId}::uuid, ${s.email}, ${s.displayName}, ${s.organizationId}::uuid,
-              ${s.organizationKind}, ${s.role}, ${s.tokenHash}, ${s.status}, ${s.expiresAt},
+              ${s.organizationType}, ${s.role}, ${s.tokenHash}, ${s.status}, ${s.expiresAt},
               ${s.invitedByUserId}::uuid, ${s.createdAt}, ${s.updatedAt})
       ON CONFLICT (tenant_id, email) WHERE status = 'pending' DO NOTHING
       RETURNING id`;

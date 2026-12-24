@@ -19,12 +19,12 @@ const NAIRA = 100n; // kobo per naira
 export const naira = (n: number | bigint): bigint => BigInt(n) * NAIRA;
 
 export const SAMPLE_ORGANIZATIONS = [
-  { key: 'prudent', kind: 'PRUDENT', name: 'Prudent Monitoring' },
-  { key: 'investor-a', kind: 'INVESTOR', name: 'Investor A' },
-  { key: 'investor-b', kind: 'INVESTOR', name: 'Investor B' },
-  { key: 'alpha', kind: 'INVESTEE', name: 'Alpha Commodities' },
-  { key: 'horizon', kind: 'INVESTEE', name: 'Horizon Trading' },
-  { key: 'meridian', kind: 'INVESTEE', name: 'Meridian Minerals' },
+  { key: 'prudent', type: 'prudent', name: 'Prudent Monitoring' },
+  { key: 'investor-a', type: 'investor', name: 'Investor A' },
+  { key: 'investor-b', type: 'investor', name: 'Investor B' },
+  { key: 'alpha', type: 'investee', name: 'Alpha Commodities' },
+  { key: 'horizon', type: 'investee', name: 'Horizon Trading' },
+  { key: 'meridian', type: 'investee', name: 'Meridian Minerals' },
 ] as const;
 type OrgKey = (typeof SAMPLE_ORGANIZATIONS)[number]['key'];
 
@@ -164,15 +164,15 @@ export async function seedSampleData(
     await tx.$executeRaw`INSERT INTO tenants (id, name) VALUES (${tenantId}::uuid, ${tenantName}) ON CONFLICT (id) DO NOTHING`;
     for (const o of SAMPLE_ORGANIZATIONS) {
       await tx.$executeRaw`
-        INSERT INTO organizations (id, tenant_id, kind, name)
-        VALUES (${sampleOrgId(tenantId, o.key)}::uuid, ${tenantId}::uuid, ${o.kind}, ${o.name})
+        INSERT INTO organizations (id, tenant_id, type, name)
+        VALUES (${sampleOrgId(tenantId, o.key)}::uuid, ${tenantId}::uuid, ${o.type}, ${o.name})
         ON CONFLICT (id) DO NOTHING`;
     }
     for (const u of SAMPLE_USERS) {
       const userId = sampleUserId(tenantId, u.key);
       const authUserId = sampleAuthUserId(tenantId, u.key);
       const email = sampleUserEmail(tenantId, u.key, domain);
-      const kind = SAMPLE_ORGANIZATIONS.find((o) => o.key === u.org)!.kind;
+      const type = SAMPLE_ORGANIZATIONS.find((o) => o.key === u.org)!.type;
       await tx.$executeRaw`
         INSERT INTO auth_user (id, tenant_id, name, email, email_verified)
         VALUES (${authUserId}::uuid, ${tenantId}::uuid, ${u.name}, ${email}, true)
@@ -189,9 +189,9 @@ export async function seedSampleData(
         VALUES (${userId}::uuid, ${tenantId}::uuid, ${authUserId}, ${u.name}, ${email})
         ON CONFLICT (id) DO UPDATE SET external_id = EXCLUDED.external_id, email = EXCLUDED.email`;
       await tx.$executeRaw`
-        INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_kind, role, effective_from)
+        INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_type, role, effective_from)
         VALUES (${sampleId(tenantId, `membership:${u.key}`)}::uuid, ${tenantId}::uuid, ${userId}::uuid,
-                ${sampleOrgId(tenantId, u.org)}::uuid, ${kind}, ${u.role}, '2026-01-01T00:00:00Z')
+                ${sampleOrgId(tenantId, u.org)}::uuid, ${type}, ${u.role}, '2026-01-01T00:00:00Z')
         ON CONFLICT (id) DO NOTHING`;
     }
     const admin = sampleUserId(tenantId, 'prudent-admin');

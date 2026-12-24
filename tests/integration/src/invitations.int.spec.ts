@@ -47,15 +47,15 @@ async function seedInvitation(over: Record<string, unknown> = {}) {
     id: randomUUID(),
     email: `p.${randomUUID().slice(0, 8)}@x.test`,
     org: sampleOrgId(t, 'investor-a'),
-    kind: 'INVESTOR',
+    type: 'investor',
     role: 'investor',
     expiresInSeconds: 3600,
     ...over,
-  } as { id: string; email: string; org: string; kind: string; role: string; expiresInSeconds: number };
+  } as { id: string; email: string; org: string; type: string; role: string; expiresInSeconds: number };
   await ownerDb.$executeRaw`
-    INSERT INTO invitations (id, tenant_id, email, display_name, organization_id, organization_kind, role,
+    INSERT INTO invitations (id, tenant_id, email, display_name, organization_id, organization_type, role,
                              token_hash, expires_at, invited_by_user_id)
-    VALUES (${row.id}::uuid, ${t}::uuid, ${row.email}, 'Invitee', ${row.org}::uuid, ${row.kind}, ${row.role},
+    VALUES (${row.id}::uuid, ${t}::uuid, ${row.email}, 'Invitee', ${row.org}::uuid, ${row.type}, ${row.role},
             ${hash(token)}, now() + make_interval(secs => ${row.expiresInSeconds}), ${sampleUserId(t, 'prudent-admin')}::uuid)`;
   return { ...row, token };
 }
@@ -63,10 +63,10 @@ const insertAs = (org: Org, role = 'investor') =>
   as(
     org,
     (tx) => tx.$executeRaw`
-    INSERT INTO invitations (id, tenant_id, email, display_name, organization_id, organization_kind, role,
+    INSERT INTO invitations (id, tenant_id, email, display_name, organization_id, organization_type, role,
                              token_hash, expires_at, invited_by_user_id)
     VALUES (${randomUUID()}::uuid, ${t}::uuid, ${`w.${randomUUID().slice(0, 8)}@x.test`}, 'W',
-            ${sampleOrgId(t, 'investor-a')}::uuid, 'INVESTOR', ${role}, ${hash(randomUUID())},
+            ${sampleOrgId(t, 'investor-a')}::uuid, 'investor', ${role}, ${hash(randomUUID())},
             now() + interval '1 hour', ${sampleUserId(t, 'prudent-admin')}::uuid)`,
   );
 
@@ -94,8 +94,8 @@ describe('who may write invitations (RLS)', () => {
 });
 
 describe('what an invitation row may contain (CHECKs)', () => {
-  it('refuses a role that does not fit the organization kind', async () => {
-    await expect(seedInvitation({ role: 'prudent_admin' })).rejects.toThrow(/invitations_role_fits_kind/);
+  it('refuses a role that does not fit the organization type', async () => {
+    await expect(seedInvitation({ role: 'prudent_admin' })).rejects.toThrow(/invitations_role_fits_type/);
   });
 
   it('refuses a status without its who and when', async () => {

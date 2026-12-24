@@ -10,7 +10,7 @@ const issue = (over: Partial<Parameters<typeof Invitation.issue>[0]> = {}) =>
     tenantId: '0193f1a2-0000-7000-8000-00000000e002',
     email: '  Ada@Example.COM ',
     displayName: ' Ada ',
-    organization: { id: '0193f1a2-0000-7000-8000-00000000e003', kind: 'INVESTOR' },
+    organization: { id: '0193f1a2-0000-7000-8000-00000000e003', type: 'investor' },
     role: 'investor',
     tokenHash: 'a'.repeat(64),
     invitedByUserId: '0193f1a2-0000-7000-8000-00000000e004',
@@ -33,13 +33,13 @@ describe('Invitation', () => {
     expect(s.expiresAt).toEqual(later(72));
   });
 
-  it('refuses a role that does not fit the organization kind', () => {
-    expect(codeOf(() => issue({ role: 'prudent_admin' }))).toBe('role_mismatch_kind');
-    expect(codeOf(() => issue({ organization: { id: 'x', kind: 'PRUDENT' }, role: 'investee' }))).toBe(
-      'role_mismatch_kind',
+  it('refuses a role that does not fit the organization type', () => {
+    expect(codeOf(() => issue({ role: 'prudent_admin' }))).toBe('role_mismatch_type');
+    expect(codeOf(() => issue({ organization: { id: 'x', type: 'prudent' }, role: 'investee' }))).toBe(
+      'role_mismatch_type',
     );
     expect(
-      codeOf(() => issue({ organization: { id: 'x', kind: 'PRUDENT' }, role: 'prudent_verifier' })),
+      codeOf(() => issue({ organization: { id: 'x', type: 'prudent' }, role: 'prudent_verifier' })),
     ).toBe('ok');
   });
 

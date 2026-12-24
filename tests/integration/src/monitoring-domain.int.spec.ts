@@ -265,15 +265,25 @@ describe('the repayment ledger (database arbiter)', () => {
 });
 
 describe('structural invariants', () => {
+  it('knows an organization by a lowercase type, and refuses the old uppercase kind', async () => {
+    const [row] = await ownerDb.$queryRaw<{ type: string }[]>`
+      SELECT type FROM organizations WHERE id = ${sampleOrgId(t1, 'investor-a')}::uuid`;
+    expect(row?.type).toBe('investor');
+    await expect(
+      ownerDb.$executeRaw`INSERT INTO organizations (id, tenant_id, type, name)
+        VALUES (gen_random_uuid(), ${t1}::uuid, 'INVESTOR', 'Old style')`,
+    ).rejects.toThrow(/organizations_type_check/);
+  });
+
   it('refuses a Prudent staff role inside an investor organization', async () => {
     await expect(
       ownerDb.$executeRaw`INSERT INTO users (id, tenant_id, external_id, display_name) VALUES (gen_random_uuid(), ${t1}::uuid, 'mixed-role', 'x')`.then(
         () =>
-          ownerDb.$executeRaw`INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_kind, role)
-            SELECT gen_random_uuid(), ${t1}::uuid, u.id, ${sampleOrgId(t1, 'investor-a')}::uuid, 'INVESTOR', 'prudent_admin'
+          ownerDb.$executeRaw`INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_type, role)
+            SELECT gen_random_uuid(), ${t1}::uuid, u.id, ${sampleOrgId(t1, 'investor-a')}::uuid, 'investor', 'prudent_admin'
               FROM users u WHERE u.tenant_id = ${t1}::uuid AND u.external_id = 'mixed-role'`,
       ),
-    ).rejects.toThrow(/organization_memberships_role_fits_kind/);
+    ).rejects.toThrow(/organization_memberships_role_fits_type/);
   });
 
   it('refuses moving a transaction to a different investor (which would silently move access)', async () => {
@@ -308,7 +318,7 @@ describe('review hardening (S1/session-5)', () => {
       'alpha',
       (tx) =>
         tx.$executeRaw`UPDATE organization_memberships SET organization_id = ${sampleOrgId(tenant, 'prudent')}::uuid,
-                       organization_kind = 'PRUDENT', role = 'prudent_admin'
+                       organization_type = 'prudent', role = 'prudent_admin'
                      WHERE user_id = ${sampleUserId(tenant, 'alpha-user')}::uuid`,
     );
     const suspended = await as(

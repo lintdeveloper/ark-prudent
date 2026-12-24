@@ -17,12 +17,12 @@ export function visibleTransactions(member: Member): Prisma.Sql {
 
 function transactionPredicate(member: Member): Prisma.Sql {
   const org = member.organization.id;
-  switch (member.organization.kind) {
-    case 'PRUDENT':
+  switch (member.organization.type) {
+    case 'prudent':
       return Prisma.sql`TRUE`;
-    case 'INVESTEE':
+    case 'investee':
       return Prisma.sql`t.investee_org_id = ${org}::uuid`;
-    case 'INVESTOR':
+    case 'investor':
       return Prisma.sql`EXISTS (
         SELECT 1 FROM transaction_access_grants g
          WHERE g.transaction_id = t.id AND g.investor_org_id = ${org}::uuid AND g.status = 'active'
@@ -37,12 +37,12 @@ export function visibleGrants(member: Member): Prisma.Sql {
 
 function grantPredicate(member: Member): Prisma.Sql {
   const org = member.organization.id;
-  switch (member.organization.kind) {
-    case 'PRUDENT':
+  switch (member.organization.type) {
+    case 'prudent':
       return Prisma.sql`TRUE`;
-    case 'INVESTEE':
+    case 'investee':
       return Prisma.sql`g.investee_org_id = ${org}::uuid`;
-    case 'INVESTOR':
+    case 'investor':
       return Prisma.sql`g.investor_org_id = ${org}::uuid`;
   }
 }
