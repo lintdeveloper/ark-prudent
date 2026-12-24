@@ -10,8 +10,8 @@ export type ActorKind = 'user' | 'service';
  */
 export type ActorContext = {
   readonly kind: ActorKind;
-  /** Stable subject identifier from the issuer (`sub`). */
-  readonly subject: string;
+  /** The identity provider's permanent id for this actor: the token's `sub` claim. */
+  readonly externalId: string;
   /** Tenant the credential was issued for. Taken from the token, never from the request. */
   readonly tenantId: string;
   readonly roles: readonly Role[];

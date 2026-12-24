@@ -9,9 +9,11 @@ import { HealthController } from './health/health.controller';
 import { DatabaseModule } from './infrastructure/database.module';
 import { ProblemDetailsFilter } from './infrastructure/problem-details.filter';
 import { AuthorizationModule } from './modules/authorization/authorization.module';
-import { EvidenceModule } from './modules/evidence/evidence.module';
+import { AuditTrailModule } from './modules/audit/audit-trail.module';
 import { IdentityModule } from './modules/identity/identity.module';
+import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
+import { TransactionsModule } from './modules/transactions/transactions.module';
 
 /** A client-supplied correlation id is accepted only if it is short and printable; otherwise we mint one. */
 const SAFE_CORRELATION_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -47,7 +49,9 @@ export class AppModule {
         IdentityModule.forRoot(config),
         AuthorizationModule,
         TenancyModule,
-        EvidenceModule,
+        AuditTrailModule,
+        OrganizationsModule,
+        TransactionsModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],

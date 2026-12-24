@@ -15,9 +15,10 @@ dedicated portal.
 holds the requirements, the sample data, the eight-step workflow and the acceptance checks (A1–A10).
 Build what it asks for. Do not add general-purpose machinery it does not ask for.
 
-The repository is at the **foundation** stage: platform plumbing is built and tested. The monitoring
-domain (transactions, monitoring reports, evidence uploads, repayments, risk alerts, commodity
-prices) is **not built yet**. Do not describe it as existing.
+Built: platform plumbing, plus organizations, memberships, transactions, investor access grants,
+principal repayments and exposure (S1/session-5, ADR-023). **Not built:** monitoring reports,
+evidence uploads, risk alerts, recommendations, commodity prices and portal screens. Do not
+describe them as existing. Local sample data: `pnpm db:seed` (dev tenant, the assessment's book).
 
 | Read                                   | For                                                                                         |
 | -------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -77,7 +78,7 @@ pnpm --filter @ark-prudent/database db:drift   # schema.prisma vs the migrated d
 | The tenant comes **only** from the verified token (`ActorContext.tenantId`), never a header, body or query                                                        | `AuthenticationGuard`, `TenancyService.scopeOf`                   | A tenant chosen by the caller is a cross-tenant read                                   |
 | Tenant data is touched only inside `withTenantTx` / `TenancyService.inTenant`                                                                                     | Postgres row-level security (`app.tenant_id` set per transaction) | Without it, RLS matches **zero rows**; that fails closed, but it is still a bug        |
 | Runtime roles stay unprivileged: the API is `prudent_app`, the worker is `prudent_worker`, and neither owns tables or bypasses RLS. Only migrations use the owner | `infrastructure/docker/postgres/init-roles.sh`, migration grants  | The owner bypasses RLS                                                                 |
-| Audit entries are appended **in the same transaction** as the change they record, never updated or deleted                                                        | `EvidenceService.record(tx, …)`, triggers on `evidence_events`    | An audit entry written after commit can be lost; one that can be edited proves nothing |
+| Audit entries are appended **in the same transaction** as the change they record, never updated or deleted                                                        | `AuditTrailService.record(tx, …)`, triggers on `audit_events`     | An audit entry written after commit can be lost; one that can be edited proves nothing |
 | Events are enqueued **in the business transaction** (`enqueueOutboxEvent(tx, …)`); consumers are idempotent through the inbox                                     | `packages/database/src/outbox.ts`, `inbox.ts`                     | Dual writes lose or invent events                                                      |
 | Routes are **default-deny**: every route declares `@Public()`, `@AnyAuthenticated()` or `@RequireRoles(…)`                                                        | `AuthorizationGuard`                                              | An undeclared route must refuse, not allow                                             |
 | No app imports another app; backend code never imports `ui`, `api-client`, React or Next                                                                          | dependency-cruiser                                                | Independent deployability                                                              |
@@ -99,8 +100,12 @@ From the assessment; each needs a test that fails without it once its feature is
   procurement deviation, alerts. Money is integer kobo, never floating point.
 - **Published history is traceable:** created, verified, published and amended, by whom and when.
 - **Naming:** "evidence" means monitoring evidence (documents, photos, inspection reports). The
-  `evidence_*` tables are the audit trail and are due to be renamed `audit_*` (ADR-010) before the
-  monitoring-evidence model is added.
+  audit trail is `audit_*` / `AuditTrailService` (renamed in S1/session-5, ADR-010).
+- **Organization comes from the membership, never the request.** Resolve it with
+  `MembershipService.asMember(actor, …)`; never read an organization id from a header, query or body
+  to scope a query. Every query over transactions, grants or repayments filters with
+  `visibleTransactions(member)` / `visibleGrants(member)` (record-level RLS is underneath, ADR-023).
+  A record the caller cannot see is a 404.
 
 ## Traps already paid for
 

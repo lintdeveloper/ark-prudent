@@ -9,7 +9,7 @@ export const DEV_TOKEN_ISSUER = 'urn:ark-prudent:dev-issuer';
 
 export type DevTokenRequest = {
   tenantId: string;
-  subject: string;
+  externalId: string;
   actorKind: ActorKind;
   roles: readonly Role[];
   audience: string;
@@ -51,7 +51,7 @@ export async function createDevTokenIssuer(): Promise<DevTokenIssuer> {
         .setProtectedHeader({ alg: 'EdDSA', kid, typ: 'JWT' })
         .setIssuer(DEV_TOKEN_ISSUER)
         .setAudience(r.audience)
-        .setSubject(r.subject)
+        .setSubject(r.externalId)
         .setIssuedAt()
         .setExpirationTime(`${r.expiresInSeconds}s`)
         .sign(privateKey),

@@ -15,7 +15,7 @@ export const owner = (): DatabaseClient =>
     applicationName: 'it-owner',
   });
 
-/** Every test gets fresh tenants, so no cleanup is needed (and evidence cannot be deleted anyway). */
+/** Every test gets fresh tenants, so no cleanup is needed (and audit entries cannot be deleted anyway). */
 export async function newTenant(ownerDb: DatabaseClient, name = 'it'): Promise<string> {
   const id = randomUUID();
   await ownerDb.$executeRaw`INSERT INTO tenants (id, name) VALUES (${id}::uuid, ${`${name}-${id.slice(0, 8)}`})`;

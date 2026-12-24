@@ -30,7 +30,12 @@ describe('createAccessTokenVerifier', () => {
     const actor = await verify(
       await sign({ sub: 'user-ada', tenant_id: TENANT, actor_kind: 'user', roles: ['investor'] }),
     );
-    expect(actor).toMatchObject({ kind: 'user', subject: 'user-ada', tenantId: TENANT, roles: ['investor'] });
+    expect(actor).toMatchObject({
+      kind: 'user',
+      externalId: 'user-ada',
+      tenantId: TENANT,
+      roles: ['investor'],
+    });
     expect(Object.isFrozen(actor)).toBe(true);
   });
 

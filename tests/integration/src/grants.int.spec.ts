@@ -22,12 +22,12 @@ describe('least-privilege runtime roles', () => {
     );
   });
 
-  it('the worker role cannot read idempotency records or write evidence', async () => {
+  it('the worker role cannot read idempotency records or write the audit trail', async () => {
     await expect(workerDb.$queryRaw`SELECT key FROM idempotency_records LIMIT 1`).rejects.toThrow(
       /permission denied/,
     );
     await expect(
-      workerDb.$executeRaw`INSERT INTO evidence_events (tenant_id, seq, id, event_type, payload, prev_hash, hash, recorded_at)
+      workerDb.$executeRaw`INSERT INTO audit_events (tenant_id, seq, id, event_type, payload, prev_hash, hash, recorded_at)
                            VALUES (gen_random_uuid(), 1, gen_random_uuid(), 'x', '{}', 'p', 'h', now())`,
     ).rejects.toThrow(/permission denied/);
   });

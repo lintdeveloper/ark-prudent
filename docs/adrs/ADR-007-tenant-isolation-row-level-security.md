@@ -1,6 +1,6 @@
 # ADR-007: Tenant isolation is row-level security, separate roles and a transaction-local tenant
 
-**Status:** Accepted — built in S1/session-1
+**Status:** Accepted — built in S1/session-1; amended by ADR-023
 **Date:** 2026-12-24 · **Session:** S1/session-1
 
 - **Decision:**
@@ -9,3 +9,4 @@
   - `TenantScope` is a branded type obtained only from an authenticated actor.
 - **Evidence:** 6 isolation tests and 4 grant tests. Disabling RLS fails 4 tests [E].
 - **Trade-offs:** Every tenant query runs in a transaction. Superusers still bypass RLS, which is why the runtime roles are not superusers.
+- **Amended by ADR-023:** inside a tenant, transactions, access grants and repayments carry a second, record-level RLS layer keyed on `app.organization_id`. The tenant layer described here is unchanged.

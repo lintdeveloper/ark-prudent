@@ -1,10 +1,10 @@
 import { digestOf } from '@ark-prudent/contracts';
 import type { TenantScope, Tx } from './tenant-scope';
 
-export const EVIDENCE_GENESIS_HASH = `sha256:${'0'.repeat(64)}`;
+export const AUDIT_GENESIS_HASH = `sha256:${'0'.repeat(64)}`;
 const RECORD_VERSION = 1;
 
-export type EvidenceRecord = {
+export type AuditRecord = {
   tenantId: string;
   seq: bigint;
   id: string;
@@ -16,7 +16,7 @@ export type EvidenceRecord = {
 };
 
 /** The hash that links a record to its predecessor. Pure, so a verifier can recompute it offline. */
-export function computeEvidenceHash(r: Omit<EvidenceRecord, 'hash'>): string {
+export function computeAuditHash(r: Omit<AuditRecord, 'hash'>): string {
   return digestOf({
     v: RECORD_VERSION,
     tenantId: r.tenantId,
@@ -32,13 +32,13 @@ export function computeEvidenceHash(r: Omit<EvidenceRecord, 'hash'>): string {
 export type ChainVerification = { ok: true; length: number } | { ok: false; seq: bigint; reason: string };
 
 /** Verify a tenant's records in seq order: contiguous from 1, each linked and each hash recomputable. */
-export function verifyEvidenceChain(records: readonly EvidenceRecord[]): ChainVerification {
-  let expectedPrev = EVIDENCE_GENESIS_HASH;
+export function verifyAuditTrail(records: readonly AuditRecord[]): ChainVerification {
+  let expectedPrev = AUDIT_GENESIS_HASH;
   let expectedSeq = 1n;
   for (const r of records) {
     if (r.seq !== expectedSeq) return { ok: false, seq: r.seq, reason: `gap: expected seq ${expectedSeq}` };
     if (r.prevHash !== expectedPrev) return { ok: false, seq: r.seq, reason: 'prev_hash does not link' };
-    if (computeEvidenceHash(r) !== r.hash)
+    if (computeAuditHash(r) !== r.hash)
       return { ok: false, seq: r.seq, reason: 'hash does not match content' };
     expectedPrev = r.hash;
     expectedSeq += 1n;
@@ -47,25 +47,25 @@ export function verifyEvidenceChain(records: readonly EvidenceRecord[]): ChainVe
 }
 
 /**
- * Append an evidence record to the tenant's hash chain, inside the caller's transaction, so the
- * evidence commits or rolls back WITH the state change it describes. Never written after commit,
- * never through the outbox: evidence that can be lost is not evidence.
+ * Append an audit record to the tenant's hash chain, inside the caller's transaction, so the
+ * entry commits or rolls back WITH the state change it describes. Never written after commit,
+ * never through the outbox: an audit trail that can lose entries proves nothing.
  *
  * The chain head row is locked FOR UPDATE, which serialises appends per tenant and keeps `seq`
  * gap-free. Other tenants are unaffected.
  */
-export async function appendEvidence(
+export async function appendAuditEvent(
   tx: Tx,
   scope: TenantScope,
   input: { id: string; eventType: string; payload: Record<string, unknown>; recordedAt?: Date },
-): Promise<EvidenceRecord> {
+): Promise<AuditRecord> {
   await tx.$executeRaw`
-    INSERT INTO evidence_chain_heads (tenant_id, last_seq, last_hash)
-    VALUES (${scope.tenantId}::uuid, 0, ${EVIDENCE_GENESIS_HASH})
+    INSERT INTO audit_chain_heads (tenant_id, last_seq, last_hash)
+    VALUES (${scope.tenantId}::uuid, 0, ${AUDIT_GENESIS_HASH})
     ON CONFLICT (tenant_id) DO NOTHING`;
   const [head] = await tx.$queryRaw<{ last_seq: bigint; last_hash: string }[]>`
-    SELECT last_seq, last_hash FROM evidence_chain_heads WHERE tenant_id = ${scope.tenantId}::uuid FOR UPDATE`;
-  if (!head) throw new Error('evidence chain head not visible: is the transaction tenant-scoped?');
+    SELECT last_seq, last_hash FROM audit_chain_heads WHERE tenant_id = ${scope.tenantId}::uuid FOR UPDATE`;
+  if (!head) throw new Error('audit chain head not visible: is the transaction tenant-scoped?');
 
   // Millisecond precision: what JavaScript holds is exactly what timestamptz stores and returns,
   // so the hash recomputed from the stored row matches.
@@ -78,20 +78,20 @@ export async function appendEvidence(
     recordedAt: new Date(Math.floor((input.recordedAt ?? new Date()).getTime())),
     prevHash: head.last_hash,
   };
-  const record: EvidenceRecord = { ...unhashed, hash: computeEvidenceHash(unhashed) };
+  const record: AuditRecord = { ...unhashed, hash: computeAuditHash(unhashed) };
 
   await tx.$executeRaw`
-    INSERT INTO evidence_events (tenant_id, seq, id, event_type, payload, prev_hash, hash, recorded_at)
+    INSERT INTO audit_events (tenant_id, seq, id, event_type, payload, prev_hash, hash, recorded_at)
     VALUES (${record.tenantId}::uuid, ${record.seq}, ${record.id}::uuid, ${record.eventType},
             ${JSON.stringify(record.payload)}::jsonb, ${record.prevHash}, ${record.hash}, ${record.recordedAt})`;
   await tx.$executeRaw`
-    UPDATE evidence_chain_heads SET last_seq = ${record.seq}, last_hash = ${record.hash}, updated_at = now()
+    UPDATE audit_chain_heads SET last_seq = ${record.seq}, last_hash = ${record.hash}, updated_at = now()
      WHERE tenant_id = ${scope.tenantId}::uuid`;
   return record;
 }
 
 /** Read a tenant's chain in order (for verification and export). */
-export async function readEvidenceChain(tx: Tx, scope: TenantScope): Promise<EvidenceRecord[]> {
+export async function readAuditTrail(tx: Tx, scope: TenantScope): Promise<AuditRecord[]> {
   const rows = await tx.$queryRaw<
     {
       tenant_id: string;
@@ -105,7 +105,7 @@ export async function readEvidenceChain(tx: Tx, scope: TenantScope): Promise<Evi
     }[]
   >`
     SELECT tenant_id::text, seq, id::text, event_type, payload, prev_hash, hash, recorded_at
-      FROM evidence_events WHERE tenant_id = ${scope.tenantId}::uuid ORDER BY seq`;
+      FROM audit_events WHERE tenant_id = ${scope.tenantId}::uuid ORDER BY seq`;
   return rows.map((r) => ({
     tenantId: r.tenant_id,
     seq: BigInt(r.seq),

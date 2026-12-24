@@ -45,7 +45,7 @@ describe('development token issuer (built artefact)', () => {
   it('mints a token the API then resolves to exactly the requested actor', async () => {
     const res = await mint({
       tenantId: TENANT,
-      subject: 'ada',
+      externalId: 'ada',
       actorKind: 'user',
       roles: ['investor'],
     });
@@ -63,7 +63,7 @@ describe('development token issuer (built artefact)', () => {
     // toEqual, not toMatchObject: the resolved actor carries exactly these fields and no others.
     expect(await who.json()).toEqual({
       kind: 'user',
-      subject: 'ada',
+      externalId: 'ada',
       tenantId: TENANT,
       roles: ['investor'],
     });
@@ -73,7 +73,7 @@ describe('development token issuer (built artefact)', () => {
     const { accessToken } = (await (await mint({})).json()) as { accessToken: string };
     expect(await (await me(DEV, accessToken)).json()).toMatchObject({
       kind: 'user',
-      subject: 'dev-user',
+      externalId: 'dev-user',
       roles: ['prudent_admin'],
     });
   });

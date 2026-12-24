@@ -5,7 +5,7 @@ import { AuthenticationError, createAccessTokenVerifier } from './verify';
 const TENANT = '0193f1a2-0000-7000-8000-0000000000d1';
 const request = {
   tenantId: TENANT,
-  subject: 'dev-ada',
+  externalId: 'dev-ada',
   actorKind: 'service' as const,
   roles: ['prudent_verifier' as const],
   audience: 'prudent-platform',
@@ -22,7 +22,7 @@ describe('createDevTokenIssuer', () => {
     });
     expect(await verify(await issuer.issue(request))).toMatchObject({
       kind: 'service',
-      subject: 'dev-ada',
+      externalId: 'dev-ada',
       tenantId: TENANT,
       roles: ['prudent_verifier'],
     });

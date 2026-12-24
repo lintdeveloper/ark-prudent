@@ -1,7 +1,8 @@
-// Foundation schema: tenancy and the reliability primitives the monitoring domain builds on.
-// Business tables (transactions, monitoring reports, repayments, risk alerts...) are not built yet.
+// Tenancy, the reliability primitives, and the Prudent Monitoring domain (ADR-023): organizations,
+// users and memberships, transactions, investor access grants and principal repayments.
+// Monitoring reports, evidence, risk alerts and commodity prices are not built yet.
 //
-// RLS policies, role grants and the evidence append-only triggers live in the migration SQL,
+// RLS policies, role grants and the audit-trail append-only triggers live in the migration SQL,
 // because Prisma's schema language cannot express them. `pnpm --filter @ark-prudent/database
 // db:drift` compares this file with the live database so the two cannot silently diverge.
 
@@ -23,8 +24,14 @@ model Tenant {
 
   idempotencyRecords IdempotencyRecord[]
   outboxEvents       OutboxEvent[]
-  evidenceHead       EvidenceChainHead?
-  evidenceEvents     EvidenceEvent[]
+  auditHead          AuditChainHead?
+  auditEvents        AuditEvent[]
+  organizations      Organization[]
+  users              User[]
+  memberships        OrganizationMembership[]
+  transactions       Transaction[]
+  accessGrants       TransactionAccessGrant[]
+  repayments         PrincipalRepayment[]
 
   @@map("tenants")
 }
@@ -76,7 +83,7 @@ model InboxReceipt {
   @@map("inbox_receipts")
 }
 
-model EvidenceChainHead {
+model AuditChainHead {
   tenantId  String   @id @map("tenant_id") @db.Uuid
   lastSeq   BigInt   @map("last_seq")
   lastHash  String   @map("last_hash") @db.VarChar(80)
@@ -84,10 +91,10 @@ model EvidenceChainHead {
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
-  @@map("evidence_chain_heads")
+  @@map("audit_chain_heads")
 }
 
-model EvidenceEvent {
+model AuditEvent {
   tenantId   String   @map("tenant_id") @db.Uuid
   seq        BigInt
   id         String   @unique @db.Uuid
@@ -100,5 +107,157 @@ model EvidenceEvent {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@id([tenantId, seq])
-  @@map("evidence_events")
+  @@map("audit_events")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Prudent Monitoring domain (ADR-023). Money is integer kobo (BigInt), never floating point.
+// Record-level RLS, CHECKs and the repayment/grant guards live in the migration SQL.
+// ---------------------------------------------------------------------------------------------
+
+/// A business taking part in monitoring: Prudent itself, an investor, or an investee.
+model Organization {
+  id                 String   @id @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  kind               String   @db.VarChar(10)
+  name               String   @db.VarChar(200)
+  registrationNumber String?  @map("registration_number") @db.VarChar(60)
+  country            String   @default("NG") @db.Char(2)
+  status             String   @default("active") @db.VarChar(20)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant               Tenant                   @relation(fields: [tenantId], references: [id])
+  memberships          OrganizationMembership[]
+  investeeTransactions Transaction[]            @relation("TransactionInvestee")
+  investorTransactions Transaction[]            @relation("TransactionInvestor")
+
+  @@unique([tenantId, name])
+  @@unique([id, kind])
+  @@map("organizations")
+}
+
+/// A person who signs in. `externalId` is the identity provider's id for them (the token's `sub` claim).
+model User {
+  id          String   @id @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  externalId  String   @map("external_id") @db.VarChar(128)
+  displayName String   @map("display_name") @db.VarChar(120)
+  email       String?  @db.VarChar(254)
+  status      String   @default("active") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant              Tenant                   @relation(fields: [tenantId], references: [id])
+  membership          OrganizationMembership?
+  createdTransactions Transaction[]
+  createdGrants       TransactionAccessGrant[] @relation("GrantCreatedBy")
+  endedGrants         TransactionAccessGrant[] @relation("GrantEndedBy")
+  recordedRepayments  PrincipalRepayment[]
+
+  @@unique([tenantId, externalId])
+  @@map("users")
+}
+
+/// Puts a user in an organization with one role. One membership per user (MVP).
+model OrganizationMembership {
+  id               String    @id @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  userId           String    @unique @map("user_id") @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  organizationKind String    @map("organization_kind") @db.VarChar(10)
+  role             String    @db.VarChar(30)
+  status           String    @default("active") @db.VarChar(20)
+  effectiveFrom    DateTime  @default(now()) @map("effective_from") @db.Timestamptz(6)
+  effectiveTo      DateTime? @map("effective_to") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+  organization Organization @relation(fields: [organizationId, organizationKind], references: [id, kind])
+
+  @@index([organizationId])
+  @@map("organization_memberships")
+}
+
+/// A financed commercial transaction. Owned by the investee; financed by one investor.
+model Transaction {
+  id                     String   @id @db.Uuid
+  tenantId               String   @map("tenant_id") @db.Uuid
+  reference              String   @db.VarChar(40)
+  investeeOrgId          String   @map("investee_org_id") @db.Uuid
+  investeeOrgKind        String   @default("INVESTEE") @map("investee_org_kind") @db.VarChar(10)
+  investorOrgId          String   @map("investor_org_id") @db.Uuid
+  investorOrgKind        String   @default("INVESTOR") @map("investor_org_kind") @db.VarChar(10)
+  commodity              String   @db.VarChar(60)
+  unit                   String   @default("tonne") @db.VarChar(20)
+  currency               String   @default("NGN") @db.Char(3)
+  capitalDeployedKobo    BigInt   @map("capital_deployed_kobo")
+  expectedVolume         Decimal  @map("expected_volume") @db.Decimal(18, 3)
+  procurementPriceKobo   BigInt   @map("procurement_price_kobo")
+  projectedSalePriceKobo BigInt   @map("projected_sale_price_kobo")
+  startDate              DateTime @map("start_date") @db.Date
+  maturityDate           DateTime @map("maturity_date") @db.Date
+  deviationThresholdBps  Int      @map("deviation_threshold_bps")
+  status                 String   @default("active") @db.VarChar(20)
+  createdByUserId        String   @map("created_by_user_id") @db.Uuid
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  tenant       Tenant                   @relation(fields: [tenantId], references: [id])
+  investee     Organization             @relation("TransactionInvestee", fields: [investeeOrgId, investeeOrgKind], references: [id, kind])
+  investor     Organization             @relation("TransactionInvestor", fields: [investorOrgId, investorOrgKind], references: [id, kind])
+  createdBy    User                     @relation(fields: [createdByUserId], references: [id])
+  accessGrants TransactionAccessGrant[]
+  repayments   PrincipalRepayment[]
+
+  @@unique([tenantId, reference])
+  @@unique([id, investorOrgId, investeeOrgId])
+  @@index([investeeOrgId])
+  @@index([investorOrgId])
+  @@map("transactions")
+}
+
+/// An investor's contractual access to one transaction (assessment section 3D).
+model TransactionAccessGrant {
+  id                 String    @id @db.Uuid
+  tenantId           String    @map("tenant_id") @db.Uuid
+  transactionId      String    @map("transaction_id") @db.Uuid
+  investorOrgId      String    @map("investor_org_id") @db.Uuid
+  investeeOrgId      String    @map("investee_org_id") @db.Uuid
+  agreementReference String    @map("agreement_reference") @db.VarChar(80)
+  effectiveFrom      DateTime  @map("effective_from") @db.Timestamptz(6)
+  effectiveTo        DateTime? @map("effective_to") @db.Timestamptz(6)
+  status             String    @default("active") @db.VarChar(20)
+  createdByUserId    String    @map("created_by_user_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  endedByUserId      String?   @map("ended_by_user_id") @db.Uuid
+  endedAt            DateTime? @map("ended_at") @db.Timestamptz(6)
+  endReason          String?   @map("end_reason") @db.VarChar(500)
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  transaction Transaction @relation(fields: [transactionId, investorOrgId, investeeOrgId], references: [id, investorOrgId, investeeOrgId])
+  createdBy   User        @relation("GrantCreatedBy", fields: [createdByUserId], references: [id])
+  endedBy     User?       @relation("GrantEndedBy", fields: [endedByUserId], references: [id])
+
+  @@unique([transactionId, investorOrgId])
+  @@index([investorOrgId])
+  @@map("transaction_access_grants")
+}
+
+/// Append-only ledger of principal repayments. Outstanding = deployed - SUM(amount_kobo).
+model PrincipalRepayment {
+  id               String   @id @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  transactionId    String   @map("transaction_id") @db.Uuid
+  amountKobo       BigInt   @map("amount_kobo")
+  receivedOn       DateTime @map("received_on") @db.Date
+  reference        String   @db.VarChar(80)
+  recordedByUserId String   @map("recorded_by_user_id") @db.Uuid
+  recordedAt       DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+  recordedBy  User        @relation(fields: [recordedByUserId], references: [id])
+
+  @@unique([transactionId, reference])
+  @@map("principal_repayments")
 }

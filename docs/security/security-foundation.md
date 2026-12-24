@@ -26,7 +26,7 @@ What is **implemented and tested** today, and what is not. The data-access rules
 
 ## Not implemented (gaps, in priority order)
 
-1. **Investor and investee record-level access.** Tenant isolation is built; the rule that an investor sees only the transactions they finance, and an investee only its own, arrives with the transaction model. It must be enforced in the query (and ideally by RLS), not only in the portal.
+1. **Record-level access beyond transactions.** Built for transactions, access grants and repayments (ADR-023: query predicate plus RLS). Monitoring reports, evidence and alerts must reuse the same rule when they are added. RLS here defends against query bugs, not a compromised API process, because the API sets the organization context itself.
 2. **Maker-checker on monitoring reports.** The person who verifies and publishes a report must differ from the person who prepared it, and drafts must never reach investors or published metrics.
 3. **Portal authentication and sessions** (ADR-018) and real test accounts for all three user types (ADR-013). Portals show no data until this exists.
 4. **Evidence file uploads** (documents, photographs, inspection reports): storage, size and type limits, and access through the same record-level rules.

@@ -52,7 +52,7 @@ export function createAccessTokenVerifier(options: AccessTokenVerifierOptions) {
     const c = claims.data;
     return brandActor({
       kind: c.actor_kind,
-      subject: c.sub,
+      externalId: c.sub,
       tenantId: c.tenant_id,
       roles: c.roles,
       audience: options.audience,
