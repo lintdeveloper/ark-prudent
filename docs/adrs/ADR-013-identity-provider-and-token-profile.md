@@ -110,7 +110,7 @@ both:
 
 ### 7. Invitations are ours, not the organization plugin's
 
-- `invitations` table: tenant, email, display name, organization, role (the same role-fits-kind rule as
+- `invitations` table: tenant, email, display name, organization, role (the same role-fits-type rule as
   memberships), **SHA-256 of a 32-byte random token**, expiry (72 h), status
   (pending, accepted, revoked, expired), invited by, accepted at.
 - Accepting an invitation is **one database transaction** (changed during the build) [E]:
@@ -135,7 +135,7 @@ both:
 - The email is queued through the outbox, not sent inline, so response timing does not reveal
   anything [R].
 - The link is built from **configured** portal origins, never from the request's `Host` header. Each
-  user gets the link for their own organization kind's portal.
+  user gets the link for their own organization type's portal.
 
 ### 9. Rate limiting: ours, in the database
 
@@ -211,7 +211,7 @@ What was built and run in S1/session-6. ✓ = a test exists and passes; ○ = pl
 
 - ✓ Argon2id parameters (`packages/auth/src/password.spec.ts`).
 - ✓ Invitation aggregate: 72 h expiry, `expired` derived not stored, resend revives with a new link,
-  no resend or revoke once accepted or revoked, role-fits-kind (`invitation.spec.ts`).
+  no resend or revoke once accepted or revoked, role-fits-type (`invitation.spec.ts`).
 - ✓ The absolute-timeout rule (`session-age.spec.ts`).
 - ✓ The trusted-IP rule: `x-forwarded-for` believed only with a portal key; IPv6 counted per /64
   (`client-ip.spec.ts`).
@@ -225,7 +225,7 @@ What was built and run in S1/session-6. ✓ = a test exists and passes; ○ = pl
 
 - ✓ Only a Prudent context can create invitations; an investor context cannot change one; tenants
   stay apart.
-- ✓ CHECKs: role fits kind, status carries its who and when, one pending invitation per email.
+- ✓ CHECKs: role fits type, status carries its who and when, one pending invitation per email.
 - ✓ Preview and accept: accepted once, creating one user and membership; refused when expired, for a
   different email, for an unknown token, or for a suspended organization.
 - ✓ The worker role cannot read any `auth_*` table or `invitations`.

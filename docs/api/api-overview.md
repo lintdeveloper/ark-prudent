@@ -14,7 +14,7 @@ Every `/v1` business route resolves the caller as **session → login (`auth_use
 | `POST /v1/auth/sign-out`                 | any valid session (even a suspended member) | Ends this session now                                                                                                | 200 · 401                                                                                                                                     |
 | `POST /v1/auth/password-reset`           | public, rate-limited                        | Emails a reset link; the same answer for any email                                                                   | 200 · 400 · 429                                                                                                                               |
 | `POST /v1/auth/password-reset/confirm`   | public, rate-limited                        | Sets the new password and **ends every session**                                                                     | 200 · 400 · 410 `reset_link_unavailable` · 429                                                                                                |
-| `POST /v1/invitations`                   | `prudent_admin`                             | Invite a person to an organization with a role; the worker emails the link                                           | 201 `Invitation` · 400 · 404 · 409 `already_member`, `invitation_pending` · 422 `role_mismatch_kind`, `invalid_party`                         |
+| `POST /v1/invitations`                   | `prudent_admin`                             | Invite a person to an organization with a role; the worker emails the link                                           | 201 `Invitation` · 400 · 404 · 409 `already_member`, `invitation_pending` · 422 `role_mismatch_type`, `invalid_party`                         |
 | `GET /v1/invitations?status=`            | `prudent_admin`                             | Invitations, newest first, paged; `status` = pending, accepted, revoked, expired                                     | 200 `Invitation[]`                                                                                                                            |
 | `POST /v1/invitations/:id/resend`        | `prudent_admin`                             | New link and 72 h; the old link dies. Also revives an expired invitation                                             | 200 `Invitation` · 404 · 409 `invitation_not_pending`                                                                                         |
 | `POST /v1/invitations/:id/revoke`        | `prudent_admin`                             | The link dies                                                                                                        | 200 `Invitation` · 404 · 409 `invitation_not_pending`                                                                                         |
@@ -124,13 +124,13 @@ Re-sending the same `reference` with the same amount and date returns the origin
 
 `AccessGrant`: `{id, transactionId, investor {id, name}, agreementReference, status: active|ended, effectiveFrom, effectiveTo, endedAt, endReason}`. There is no route that ends a grant yet. In the database, only active Prudent staff of the workspace can end one (by status, never by shortening its window), and only once outstanding principal is zero. A grant takes effect when the transaction is created, not at its start date.
 
-`Me`: `{user {id, displayName}, organization {id, kind, name, status, createdAt}, role}`.
+`Me`: `{user {id, displayName}, organization {id, type, name, status, createdAt}, role}`.
 
 `Session`: `{token, expiresAt, user {email, displayName}}`. Send it as `Authorization: Bearer <token>`.
 
-`Invitation`: `{id, email, displayName, organization {id, name, kind}, role, status, expiresAt, invitedBy {id, displayName}, acceptedAt, revokedAt, createdAt, updatedAt}`. It never contains the token.
+`Invitation`: `{id, email, displayName, organization {id, name, type}, role, status, expiresAt, invitedBy {id, displayName}, acceptedAt, revokedAt, createdAt, updatedAt}`. It never contains the token.
 
-`InvitationPreview`: `{email, displayName, organization {name, kind}, role, expiresAt}`.
+`InvitationPreview`: `{email, displayName, organization {name, type}, role, expiresAt}`.
 
 `PortfolioExposure`: `{organization {id, name}, totals, transactions [{id, reference, outstandingPrincipal}]}`.
 
@@ -191,8 +191,8 @@ Every response except `/health/*`:
 | `invitation_not_pending`        | 409    | Resend or revoke on an accepted or revoked invitation               |
 | `invitation_unavailable`        | 410    | The invitation link is used, revoked, expired or unknown            |
 | `reset_link_unavailable`        | 410    | The reset link is used, expired or unknown                          |
-| `invalid_party`                 | 422    | An organization id is not an active organization of the right kind  |
-| `role_mismatch_kind`            | 422    | The role does not fit the organization's kind                       |
+| `invalid_party`                 | 422    | An organization id is not an active organization of the right type  |
+| `role_mismatch_type`            | 422    | The role does not fit the organization's type                       |
 | `repayment_exceeds_outstanding` | 422    | The repayment is larger than the outstanding principal (see `meta`) |
 | `too_many_requests`             | 429    | Rate limited; `Retry-After` header and `meta.retryAfterSeconds`     |
 | `internal_error`                | 500    | Unexpected failure; the detail is never sent to the client          |

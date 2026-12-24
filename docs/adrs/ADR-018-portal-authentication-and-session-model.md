@@ -29,15 +29,15 @@ Browser ──__session cookie──► Portal server (Next.js) ──Bearer <si
 - Portal server calls carry `x-portal-key` (one per portal, held server-side). When that key is valid,
   the API trusts the forwarded client IP for rate limiting (ADR-013 §9).
 
-### 2. Admission: each portal admits only its own kind
+### 2. Admission: each portal admits only its own type
 
 After sign-in, and on each page load, the portal calls `GET /v1/me`:
 
 | Portal   | Admits                        | Otherwise                                    |
 | -------- | ----------------------------- | -------------------------------------------- |
-| admin    | `organization.kind = PRUDENT` | 403 page: "This portal is for Prudent staff" |
-| investor | `INVESTOR`                    | 403 page: "This portal is for investors"     |
-| investee | `INVESTEE`                    | 403 page: "This portal is for investees"     |
+| admin    | `organization.type = prudent` | 403 page: "This portal is for Prudent staff" |
+| investor | `investor`                    | 403 page: "This portal is for investors"     |
+| investee | `investee`                    | 403 page: "This portal is for investees"     |
 
 - The API stays the authority on data. Admission only decides which screens a person reaches.
 - A 401 from the API clears the cookie and redirects to `/sign-in?returnTo=…`. `returnTo` must be a
@@ -67,7 +67,7 @@ As built in S1/session-6. Every response uses the envelope (ADR-024). Better Aut
 | `POST /v1/auth/sign-out`                       | any valid session    | 200 `Signed out` · `null`                         | 401                                                                                                               |
 | `POST /v1/auth/password-reset`                 | public, rate-limited | 200, the same body for any email                  | 400 · 429                                                                                                         |
 | `POST /v1/auth/password-reset/confirm`         | public, rate-limited | 200 · every session of the account ended          | 400 weak password · 410 `reset_link_unavailable` · 429                                                            |
-| `POST /v1/invitations`                         | `prudent_admin`      | 201 `Invitation sent` · Invitation                | 400 · 404 organization · 409 `already_member` / `invitation_pending` · 422 `role_mismatch_kind` / `invalid_party` |
+| `POST /v1/invitations`                         | `prudent_admin`      | 201 `Invitation sent` · Invitation                | 400 · 404 organization · 409 `already_member` / `invitation_pending` · 422 `role_mismatch_type` / `invalid_party` |
 | `GET /v1/invitations?status=&perPage=&cursor=` | `prudent_admin`      | 200, paged                                        | 400                                                                                                               |
 | `POST /v1/invitations/:id/resend`              | `prudent_admin`      | 200 · new link, old one dead                      | 404 · 409 `invitation_not_pending`                                                                                |
 | `POST /v1/invitations/:id/revoke`              | `prudent_admin`      | 200                                               | 404 · 409 `invitation_not_pending`                                                                                |
@@ -101,7 +101,7 @@ POST https://investor.arkprudent.app/sign-in  (email, password; Origin checked)
                     "user": { "email": "investor.a@demo.arkprudent.app", "displayName": "Investor A User" } } }
   → GET /v1/me   Authorization: Bearer Wm9…sig
   ← 200 { "status": true, "message": "Profile retrieved",
-          "data": { "organization": { "kind": "INVESTOR", "name": "Investor A", … }, "role": "investor", … } }
+          "data": { "organization": { "type": "investor", "name": "Investor A", … }, "role": "investor", … } }
 ← 303 /    Set-Cookie: __session=<encrypted>; HttpOnly; Secure; SameSite=Lax; Path=/
 ```
 
@@ -115,7 +115,7 @@ A wrong password, or an unknown email, gets the same response:
 ### W2. Wrong portal
 
 Alpha Agro's user signs in at `investor.arkprudent.app`. The API accepts the password, but `/v1/me`
-returns `kind: INVESTEE`. The portal revokes that session and shows "This portal is for investors —
+returns `type: investee`. The portal revokes that session and shows "This portal is for investors —
 sign in at investee.arkprudent.app".
 
 ### W3. Invite, then accept
@@ -126,7 +126,7 @@ POST /v1/invitations          (Prudent admin's session)
   "organizationId": "1a6f71bb-…", "role": "investor" }
 ← 201 { "status": true, "message": "Invitation sent",
         "data": { "id": "0194…c7", "email": "ngozi@investor-a.example", "displayName": "Ngozi Okafor",
-                  "organization": { "id": "1a6f71bb-…", "name": "Investor A", "kind": "INVESTOR" },
+                  "organization": { "id": "1a6f71bb-…", "name": "Investor A", "type": "investor" },
                   "role": "investor", "status": "pending", "expiresAt": "2026-12-27T16:00:00.000Z",
                   "invitedBy": { "id": "…", "displayName": "Prudent Administrator" },
                   "acceptedAt": null, "revokedAt": null,
@@ -141,7 +141,7 @@ The response never contains the token. The worker sends the email through the ou
 POST /v1/invitations/lookup   { "token": "Xk3…" }
 ← 200 { "status": true, "message": "Invitation found",
         "data": { "email": "ngozi@investor-a.example", "displayName": "Ngozi Okafor",
-                  "organization": { "name": "Investor A", "kind": "INVESTOR" }, "role": "investor",
+                  "organization": { "name": "Investor A", "type": "investor" }, "role": "investor",
                   "expiresAt": "2026-12-27T16:00:00.000Z" } }
 
 POST /v1/invitations/accept   { "token": "Xk3…", "password": "••••••••••••" }
@@ -242,7 +242,7 @@ A Prudent admin suspends Investor A's membership.
 
 - Cookie encryption round-trips. A tampered cookie gives a redirect, not an error.
 - `returnTo` accepts relative paths only.
-- The admission table, for each portal and organization kind.
+- The admission table, for each portal and organization type.
 - The `Origin` check refuses a foreign origin.
 
 **E2E tests (built API and portals):**
