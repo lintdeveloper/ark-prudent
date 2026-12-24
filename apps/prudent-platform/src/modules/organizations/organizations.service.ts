@@ -27,11 +27,13 @@ export class OrganizationsService {
   constructor(private readonly membership: MembershipService) {}
 
   me(actor: ActorContext): Promise<Me> {
-    return this.membership.asMember(actor, async (_tx, { member }) => ({
-      user: { id: member.userId, subject: member.subject, displayName: member.displayName },
-      organization: member.organization,
-      role: member.role,
-    }));
+    return this.membership.asMember(actor, (_tx, { member }) =>
+      Promise.resolve({
+        user: { id: member.userId, subject: member.subject, displayName: member.displayName },
+        organization: member.organization,
+        role: member.role,
+      }),
+    );
   }
 
   list(actor: ActorContext, id?: string): Promise<Organization[]> {

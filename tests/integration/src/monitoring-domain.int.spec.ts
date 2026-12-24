@@ -33,16 +33,13 @@ afterAll(async () => {
 });
 
 type OrgKey = Parameters<typeof sampleOrgId>[1];
-const as = <T>(tenant: string, org: OrgKey | string, fn: Parameters<typeof withOrganizationTx<T>>[2]) =>
-  withOrganizationTx(
-    appDb,
-    organizationScope(
-      tenantScope(tenant),
-      org.includes('-') && org.length === 36 ? org : sampleOrgId(tenant, org as OrgKey),
-    ),
-    fn,
-  );
-const references = (tenant: string, org: OrgKey | string) =>
+/** A sample organization key, or `{ id }` for a raw organization id (e.g. one from another tenant). */
+type OrgRef = OrgKey | { id: string };
+const orgIdOf = (tenant: string, org: OrgRef) =>
+  typeof org === 'string' ? sampleOrgId(tenant, org) : org.id;
+const as = <T>(tenant: string, org: OrgRef, fn: Parameters<typeof withOrganizationTx<T>>[2]) =>
+  withOrganizationTx(appDb, organizationScope(tenantScope(tenant), orgIdOf(tenant, org)), fn);
+const references = (tenant: string, org: OrgRef) =>
   as(tenant, org, (tx) =>
     tx.$queryRaw<{ reference: string }[]>`SELECT reference FROM transactions ORDER BY reference`.then((r) =>
       r.map((x) => x.reference),
@@ -104,7 +101,7 @@ describe('record-level RLS on transactions (prudent_app, no WHERE clause)', () =
   });
 
   it('keeps tenants apart: an organization id from tenant 2 opens nothing in tenant 1', async () => {
-    expect(await references(t1, sampleOrgId(t2, 'prudent'))).toEqual([]);
+    expect(await references(t1, { id: sampleOrgId(t2, 'prudent') })).toEqual([]);
     expect(await references(t2, 'investor-a')).toEqual(['TX-ALPHA-SESAME', 'TX-HORIZON-SOYBEANS']);
     const crossIds = await as(
       t2,

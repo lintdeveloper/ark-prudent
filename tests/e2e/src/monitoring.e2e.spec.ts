@@ -45,7 +45,7 @@ const ROLE_OF: Record<string, string> = {
 const tokens = new Map<string, string>();
 async function token(
   subject: string,
-  tenantId = T1,
+  tenantId: string = T1,
   roles = [ROLE_OF[subject] ?? 'investor'],
 ): Promise<string> {
   const key = `${tenantId}|${subject}|${roles.join(',')}`;
@@ -72,7 +72,7 @@ async function call(
       ...(init.headers ?? {}),
     },
   });
-  return { status: res.status, body: (await res.json()) as unknown };
+  return { status: res.status, body: await res.json() };
 }
 const refs = (body: unknown) =>
   TransactionSchema.array()
