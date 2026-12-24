@@ -26,9 +26,8 @@ export class DevAuthController {
       properties: {
         tenantId: { type: 'string', format: 'uuid', default: DEV_DEFAULT_TENANT_ID },
         subject: { type: 'string', default: 'dev-user' },
-        actorKind: { type: 'string', enum: ['user', 'service', 'agent'], default: 'user' },
-        roles: { type: 'array', items: { type: 'string' }, default: ['platform_admin'] },
-        actingAgent: { type: 'string' },
+        actorKind: { type: 'string', enum: ['user', 'service'], default: 'user' },
+        roles: { type: 'array', items: { type: 'string' }, default: ['prudent_admin'] },
         expiresInSeconds: { type: 'integer', minimum: 60, maximum: 86400, default: 3600 },
       },
     },
@@ -50,7 +49,6 @@ export class DevAuthController {
       subject: r.subject,
       actorKind: r.actorKind,
       roles: r.roles,
-      ...(r.actingAgent ? { actingAgent: r.actingAgent } : {}),
       audience: 'prudent-platform',
       expiresInSeconds: r.expiresInSeconds,
     });
@@ -64,7 +62,6 @@ export class DevAuthController {
         tenant_id: r.tenantId,
         actor_kind: r.actorKind,
         roles: r.roles,
-        act: r.actingAgent ? { sub: r.actingAgent } : null,
       },
     };
   }

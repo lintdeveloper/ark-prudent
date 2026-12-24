@@ -7,7 +7,7 @@ describe('evaluateRouteAccess', () => {
   });
 
   it('refuses a protected route that forgot to declare roles (default-deny)', () => {
-    expect(evaluateRouteAccess({ isPublic: false, requiredRoles: undefined }, ['platform_admin'])).toBe(
+    expect(evaluateRouteAccess({ isPublic: false, requiredRoles: undefined }, ['prudent_admin'])).toBe(
       'deny_undeclared',
     );
   });

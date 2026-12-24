@@ -15,9 +15,8 @@ export type AccessTokenVerifierOptions = {
 const ClaimsSchema = z.object({
   sub: z.string().min(1),
   tenant_id: z.uuid(),
-  actor_kind: z.enum(['user', 'service', 'agent']),
+  actor_kind: z.enum(['user', 'service']),
   roles: z.array(z.enum(ROLES)).default([]),
-  act: z.object({ sub: z.string().min(1) }).optional(),
   auth_time: z.number().int().optional(),
 });
 
@@ -57,7 +56,6 @@ export function createAccessTokenVerifier(options: AccessTokenVerifierOptions) {
       tenantId: c.tenant_id,
       roles: c.roles,
       audience: options.audience,
-      ...(c.act ? { actingAgent: c.act.sub } : {}),
       ...(c.auth_time ? { authenticatedAt: new Date(c.auth_time * 1000) } : {}),
     });
   };

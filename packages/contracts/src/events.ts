@@ -12,7 +12,7 @@ export const EventEnvelopeSchema = z.object({
   occurredAt: z.iso.datetime(),
   correlationId: z.string().min(1).max(128),
   causationId: z.string().max(128).optional(),
-  actor: z.object({ kind: z.enum(['user', 'service', 'agent', 'system']), id: z.string() }).optional(),
+  actor: z.object({ kind: z.enum(['user', 'service', 'system']), id: z.string() }).optional(),
   payload: z.record(z.string(), z.unknown()),
 });
 

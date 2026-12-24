@@ -46,9 +46,8 @@ describe('development token issuer (built artefact)', () => {
     const res = await mint({
       tenantId: TENANT,
       subject: 'ada',
-      actorKind: 'agent',
-      roles: ['investor', 'approver'],
-      actingAgent: 'agt-payouts',
+      actorKind: 'user',
+      roles: ['investor'],
     });
     expect(res.status).toBe(200);
     const { accessToken, tokenType, expiresIn } = (await res.json()) as {
@@ -61,22 +60,21 @@ describe('development token issuer (built artefact)', () => {
 
     const who = await me(DEV, accessToken);
     expect(who.status).toBe(200);
+    // toEqual, not toMatchObject: the resolved actor carries exactly these fields and no others.
     expect(await who.json()).toEqual({
-      kind: 'agent',
+      kind: 'user',
       subject: 'ada',
       tenantId: TENANT,
-      roles: ['investor', 'approver'],
-      actingAgent: 'agt-payouts',
+      roles: ['investor'],
     });
   });
 
-  it('defaults to a platform admin in the fixed dev tenant when the body is empty', async () => {
+  it('defaults to a Prudent admin in the fixed dev tenant when the body is empty', async () => {
     const { accessToken } = (await (await mint({})).json()) as { accessToken: string };
     expect(await (await me(DEV, accessToken)).json()).toMatchObject({
       kind: 'user',
       subject: 'dev-user',
-      roles: ['platform_admin'],
-      actingAgent: null,
+      roles: ['prudent_admin'],
     });
   });
 
@@ -87,6 +85,12 @@ describe('development token issuer (built artefact)', () => {
     claims.tenant_id = '0193f1a2-0000-7000-8000-0000000000ff';
     const forged = `${h}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.${s}`;
     expect((await me(DEV, forged)).status).toBe(401);
+  });
+
+  it('refuses an actor kind outside the vocabulary', async () => {
+    const res = await mint({ actorKind: 'agent' });
+    expect(res.status).toBe(400);
+    expect(ProblemDetailsSchema.parse(await res.json()).code).toBe('validation_failed');
   });
 
   it('refuses an unknown role with a validation problem', async () => {

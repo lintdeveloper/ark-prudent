@@ -12,8 +12,6 @@ export type DevTokenRequest = {
   subject: string;
   actorKind: ActorKind;
   roles: readonly Role[];
-  /** RFC 8693 `act.sub`: the agent acting on the subject's behalf. */
-  actingAgent?: string;
   audience: string;
   expiresInSeconds: number;
 };
@@ -49,7 +47,6 @@ export async function createDevTokenIssuer(): Promise<DevTokenIssuer> {
         tenant_id: r.tenantId,
         actor_kind: r.actorKind,
         roles: [...r.roles],
-        ...(r.actingAgent ? { act: { sub: r.actingAgent } } : {}),
       })
         .setProtectedHeader({ alg: 'EdDSA', kid, typ: 'JWT' })
         .setIssuer(DEV_TOKEN_ISSUER)

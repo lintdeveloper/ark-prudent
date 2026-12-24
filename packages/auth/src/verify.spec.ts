@@ -34,11 +34,9 @@ describe('createAccessTokenVerifier', () => {
     expect(Object.isFrozen(actor)).toBe(true);
   });
 
-  it('records the acting agent for delegated tokens', async () => {
-    const actor = await verify(
-      await sign({ sub: 'user-ada', tenant_id: TENANT, actor_kind: 'agent', act: { sub: 'agt-ap' } }),
-    );
-    expect(actor.actingAgent).toBe('agt-ap');
+  it('refuses an actor kind outside the vocabulary (only user and service exist)', async () => {
+    const token = await sign({ sub: 'u', tenant_id: TENANT, actor_kind: 'agent' });
+    await expect(verify(token)).rejects.toMatchObject({ reason: 'invalid_claims' });
   });
 
   it('refuses a token minted for another portal', async () => {
