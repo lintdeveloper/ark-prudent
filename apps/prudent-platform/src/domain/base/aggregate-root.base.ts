@@ -13,8 +13,9 @@ export abstract class AggregateRoot<TId> extends Entity<TId> {
     return this._id;
   }
 
+  /** A copy: the buffer itself changes only through `addDomainEvent` and `pullDomainEvents`. */
   get domainEvents(): ReadonlyArray<DomainEvent<TId, unknown>> {
-    return this._domainEvents;
+    return this._domainEvents.slice();
   }
 
   protected addDomainEvent(event: DomainEvent<TId, unknown>): void {
