@@ -1,272 +1,237 @@
-# ADR-018: Portal authentication and session model
+# ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Requires approval — nothing built; portals show no tenant data; decision written in S1/session-6
+**Status:** Accepted — chosen in S1/session-6 with ADR-013; not built yet
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
-**Supersedes / amends:** — (paired with ADR-013, which chooses the provider and the token)
-
-Evidence labels: [V] verified from a primary source, [E] executed here, [R] recommendation,
-[A] assumption to confirm during the build.
+**Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
+chooses Better Auth and fixes session lifetimes, passwords and rate limits.
 
 ## Context
 
-- There are three portals, each a separately deployed Next.js app (ADR-002): `prudent-admin-portal`,
-  `investor-portal` and `investee-portal`. Today they call only the public health endpoint.
-- The API accepts a bearer access token and decides everything else from the database (ADR-013,
-  ADR-023).
-- Investor and investee data is confidential between organizations. A token readable by browser
-  JavaScript can be stolen by any script injection on the page; a cookie marked `HttpOnly` cannot be
-  read by scripts at all.
+There are three portals: admin (Prudent staff), investor and investee. Each is a separately deployed
+Next.js application with its own server side. The API holds the data. Every sign-in, set-password and
+reset screen and every email must use our own design system. People join **only by invitation** from a
+Prudent administrator.
 
 ## Decision
 
-### 1. Each portal's server holds the session (backend for frontend) [R]
+### 1. The portal server holds the session; the browser never sees a token
 
-- Each portal is its own Auth0 **Regular Web Application**: a confidential client with its own client
-  id and secret, using the authorization code flow with PKCE. Three applications, because there are
-  three separately deployed apps with three callback URLs.
-- The portal's server keeps the session in an **encrypted cookie**: `HttpOnly`, `Secure`,
-  `SameSite=Lax`, scoped to that portal's own host. The cookie holds the Auth0 session, the refresh
-  token and the current access token. **The browser never sees a token.**
-- Every API call is made by the portal's **server** (server components, server actions, route
-  handlers) with `Authorization: Bearer <access token>`. The browser talks only to its own portal.
-- Library: Auth0's Next.js SDK (`@auth0/nextjs-auth0`, v4) [R]. Community reports describe trouble
-  obtaining access tokens in some App Router contexts [V: community.auth0.com]. The build verifies
-  the token path first; the fallback is a small OIDC client (`openid-client`) behind the same
-  interface, with the same cookie and the same routes.
-
-### 2. Session lifetime [R]
-
-| Setting          | Value                                             | Why                                                          |
-| ---------------- | ------------------------------------------------- | ------------------------------------------------------------ |
-| Access token     | 10 minutes                                        | Bearer credential; short (ADR-013)                           |
-| Refresh          | rotating refresh token, used by the portal server | The user is not sent back to the login page every 10 minutes |
-| Idle timeout     | 30 minutes                                        | Financial data on shared machines                            |
-| Absolute timeout | 12 hours                                          | One working day; then the user signs in again                |
-
-Suspending a user takes effect on their **next API request**, because the API re-reads the membership
-on every request (ADR-023). There is no need to wait for a session to expire.
-
-### 3. Each portal admits only its own kind of organization
-
-After login, the portal server calls `GET /v1/me` and admits the user only if the organization kind
-matches the portal:
-
-| Portal                 | Admits     | Anyone else sees                                                 |
-| ---------------------- | ---------- | ---------------------------------------------------------------- |
-| `prudent-admin-portal` | `PRUDENT`  | "This portal is for Prudent staff", with a sign-out button       |
-| `investor-portal`      | `INVESTOR` | "This portal is for investors", with a sign-out button           |
-| `investee-portal`      | `INVESTEE` | "This portal is for investee businesses", with a sign-out button |
-
-This is a usability rule, not the security boundary. The API still enforces every record and route
-rule whichever portal a request comes from.
-
-### 4. Portal routes (resources)
-
-| Route                  | Who                        | What it does                                                                                  |
-| ---------------------- | -------------------------- | --------------------------------------------------------------------------------------------- |
-| `GET /auth/login`      | anyone                     | Starts login: redirects to Auth0 with PKCE, `state` and the API audience                      |
-| `GET /auth/callback`   | Auth0 redirect             | Exchanges the code for tokens on the server; sets the session cookie; redirects to `returnTo` |
-| `GET /auth/logout`     | signed in                  | Clears the cookie; redirects to Auth0 logout, then back to the portal's sign-in page          |
-| `GET /` and every page | signed in **and** admitted | Rendered on the server from API data                                                          |
-| any page, signed out   | —                          | Redirects to `/auth/login?returnTo=<page>`                                                    |
-
-The route names are the SDK's defaults [A]; the build confirms them. No portal exposes a route that
-returns a token to the browser.
-
-### 5. Writes from the browser
-
-Forms submit to **server actions** or route handlers on the portal's own origin. They are protected by
-`SameSite=Lax` cookies plus an `Origin` check on every non-GET request, refused when the origin is not
-the portal's own [R]. The portal server then calls the API with the user's token.
-
-### 6. Development and tests do not need Auth0
-
-- Each portal reads `AUTH_MODE`: `oidc` (Auth0) or `dev`. `dev` is refused at boot unless `APP_ENV` is
-  `development` or `test`, the same rule as the API's development issuer.
-- In `dev` mode, `/auth/login` shows the seeded users. Choosing one makes the portal server mint a
-  token from the API's development issuer and store it in the **same session cookie, through the same
-  code**. Everything after login (admission, data fetching, logout) runs the production path.
-
-## Workflows, with sample requests and responses
-
-Sample data: the sandbox workspace `01940000-0000-7000-8000-00000000de01`, seeded as in
-`docs/api/api-overview.md`, and the eight accounts below. Auth0 user ids are illustrative; real ones
-are assigned at provisioning.
-
-| Person                | Email (sandbox)                  | Portal   | Organization (role)                     |
-| --------------------- | -------------------------------- | -------- | --------------------------------------- |
-| Prudent Administrator | `admin@demo.arkprudent.app`      | admin    | Prudent Monitoring (`prudent_admin`)    |
-| Prudent Analyst       | `analyst@demo.arkprudent.app`    | admin    | Prudent Monitoring (`prudent_analyst`)  |
-| Prudent Verifier      | `verifier@demo.arkprudent.app`   | admin    | Prudent Monitoring (`prudent_verifier`) |
-| Investor A User       | `investor.a@demo.arkprudent.app` | investor | Investor A (`investor`)                 |
-| Investor B User       | `investor.b@demo.arkprudent.app` | investor | Investor B (`investor`)                 |
-| Alpha User            | `alpha@demo.arkprudent.app`      | investee | Alpha Commodities (`investee`)          |
-| Horizon User          | `horizon@demo.arkprudent.app`    | investee | Horizon Trading (`investee`)            |
-| Meridian User         | `meridian@demo.arkprudent.app`   | investee | Meridian Minerals (`investee`)          |
-
-The domain is a placeholder: the address only needs to be unique, because no email is ever sent [A].
-Passwords are generated at provisioning and never committed.
-
-### W1. Sign in (Investor A, investor portal)
-
-```http
-GET https://investor.arkprudent.app/                    (no session cookie)
-→ 307 Location: /auth/login?returnTo=%2F
-
-GET https://investor.arkprudent.app/auth/login?returnTo=%2F
-→ 302 Location: https://ark-prudent-sandbox.eu.auth0.com/authorize
-      ?response_type=code
-      &client_id=<investor-portal client id>
-      &redirect_uri=https%3A%2F%2Finvestor.arkprudent.app%2Fauth%2Fcallback
-      &scope=openid%20profile%20email%20offline_access
-      &audience=prudent-platform
-      &code_challenge=<S256 of verifier>&code_challenge_method=S256
-      &state=<random>&nonce=<random>
-  Set-Cookie: <transaction cookie holding the PKCE verifier, state and returnTo>; HttpOnly; Secure; SameSite=Lax
-
-(Auth0's hosted page: investor.a@demo.arkprudent.app / ********)
-
-GET https://investor.arkprudent.app/auth/callback?code=<code>&state=<random>
-  portal server → POST https://ark-prudent-sandbox.eu.auth0.com/oauth/token
-                  grant_type=authorization_code, code, code_verifier, client_id, client_secret, redirect_uri
-               ← { "access_token": "eyJ…", "refresh_token": "v1.M…", "id_token": "eyJ…",
-                   "token_type": "Bearer", "expires_in": 600 }
-→ 302 Location: /
-  Set-Cookie: __session=<encrypted session>; Path=/; HttpOnly; Secure; SameSite=Lax
+```
+Browser ──__session cookie──► Portal server (Next.js) ──Bearer <signed session token>──► API
 ```
 
-Decoded access token (header `alg: RS256`):
+- `__session` is an encrypted, `HttpOnly`, `Secure`, `SameSite=Lax` cookie. It is scoped to that
+  portal's host and holds the signed session token, encrypted with a per-portal key.
+- The portal's server components and route handlers add `Authorization: Bearer` to their API calls.
+  Client-side code never calls the API with credentials.
+- Form posts (`/sign-in`, `/sign-out`, `/invite`, `/reset`) check `Origin` against the portal's own
+  origin as well as relying on `SameSite`.
+- Portal server calls carry `x-portal-key` (one per portal, held server-side). When that key is valid,
+  the API trusts the forwarded client IP for rate limiting (ADR-013 §9).
+
+### 2. Admission: each portal admits only its own kind
+
+After sign-in, and on each page load, the portal calls `GET /v1/me`:
+
+| Portal   | Admits                        | Otherwise                                    |
+| -------- | ----------------------------- | -------------------------------------------- |
+| admin    | `organization.kind = PRUDENT` | 403 page: "This portal is for Prudent staff" |
+| investor | `INVESTOR`                    | 403 page: "This portal is for investors"     |
+| investee | `INVESTEE`                    | 403 page: "This portal is for investees"     |
+
+- The API stays the authority on data. Admission only decides which screens a person reaches.
+- A 401 from the API clears the cookie and redirects to `/sign-in?returnTo=…`. `returnTo` must be a
+  relative path, or it is ignored.
+- A 403 `membership_inactive` shows the "access suspended" page.
+
+### 3. Screens (our design system), each in all three portals
+
+| Route              | Purpose                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------ |
+| `/sign-in`         | Email and password                                                                         |
+| `/invite?token=…`  | Shows "Join Investor A as an investor" and sets a password. `Referrer-Policy: no-referrer` |
+| `/forgot-password` | Request a reset link. Always shows "If an account exists, we sent a link"                  |
+| `/reset?token=…`   | Set a new password. `Referrer-Policy: no-referrer`                                         |
+| `/sign-out` (POST) | Revokes the session at the API, then clears the cookie                                     |
+
+The admin portal also has **Team and invitations**: invite, list pending, resend and revoke.
+
+## Resources (API)
+
+Better Auth's routes, under `/v1/auth` (ADR-013):
+
+| Method and path                        | Use                                                               |
+| -------------------------------------- | ----------------------------------------------------------------- |
+| `POST /v1/auth/sign-in/email`          | Sign in. Returns the session token in the `set-auth-token` header |
+| `POST /v1/auth/sign-out`               | Revoke the current session                                        |
+| `POST /v1/auth/request-password-reset` | Send a reset link. The same answer for any email                  |
+| `POST /v1/auth/reset-password`         | Set a new password with the token. Revokes all sessions           |
+| `POST /v1/auth/sign-up/email`          | **Disabled** (`disableSignUp`)                                    |
+
+Ours:
+
+| Method and path                     | Who                  | Responses                                                                                        |
+| ----------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------ |
+| `POST /v1/invitations`              | `prudent_admin`      | 201 · 400 invalid body · 409 `already_member` or `invitation_pending` · 422 `role_mismatch_kind` |
+| `GET /v1/invitations?status=`       | Prudent staff        | 200, paged                                                                                       |
+| `POST /v1/invitations/:id/resend`   | `prudent_admin`      | 200 (new token; old one dead) · 409 not pending                                                  |
+| `POST /v1/invitations/:id/revoke`   | `prudent_admin`      | 200 · 409 not pending                                                                            |
+| `GET /v1/invitations/lookup?token=` | public, rate-limited | 200 · 410 `invitation_unavailable`                                                               |
+| `POST /v1/invitations/accept`       | public, rate-limited | 201 with a session · 400 weak password · 410                                                     |
+| `GET /v1/me`                        | any signed-in user   | 200 (unchanged shape)                                                                            |
+
+## Workflows, with sample data
+
+The seeded workspace has Prudent staff, Investor A, Investor B, Alpha Agro, Horizon Foods and Meridian.
+
+### W1. Sign in (Investor A)
+
+```http
+GET https://investor.arkprudent.app/                       → 307 /sign-in?returnTo=%2F
+POST https://investor.arkprudent.app/sign-in  (email, password; Origin checked)
+  → POST /v1/auth/sign-in/email
+    { "email": "investor.a@demo.arkprudent.app", "password": "••••••••••••" }
+  ← 200  set-auth-token: Wm9…sig
+         { "user": { "id": "0194…a1", "email": "investor.a@demo.arkprudent.app", "name": "Investor A User" } }
+  → GET /v1/me   Authorization: Bearer Wm9…sig
+  ← 200 { "organization": { "kind": "INVESTOR", "name": "Investor A" }, "role": "investor", … }
+← 303 /    Set-Cookie: __session=<encrypted>; HttpOnly; Secure; SameSite=Lax; Path=/
+```
+
+A wrong password, or an unknown email, gets the same response:
 
 ```json
-{
-  "iss": "https://ark-prudent-sandbox.eu.auth0.com/",
-  "sub": "auth0|676a1f0c9e2b4c0012ab34cd",
-  "aud": ["prudent-platform", "https://ark-prudent-sandbox.eu.auth0.com/userinfo"],
-  "iat": 1766592000,
-  "exp": 1766592600,
-  "azp": "<investor-portal client id>",
-  "scope": "openid profile email offline_access",
-  "https://prudent.ark/tenant_id": "01940000-0000-7000-8000-00000000de01"
-}
+401 { "type": "about:blank", "code": "invalid_credentials", "title": "Email or password is incorrect" }
 ```
 
-There is no role and no organization in the token: both come from the membership.
+### W2. Wrong portal
 
-### W2. Admission check, then the dashboard
+Alpha Agro's user signs in at `investor.arkprudent.app`. The API accepts the password, but `/v1/me`
+returns `kind: INVESTEE`. The portal revokes that session and shows "This portal is for investors —
+sign in at investee.arkprudent.app".
+
+### W3. Invite, then accept
 
 ```http
-GET https://investor.arkprudent.app/                    Cookie: __session=…
-  portal server → GET https://api.arkprudent.app/v1/me   Authorization: Bearer eyJ…
-               ← 200 { "user": { "id": "dbc40a7a-…", "displayName": "Investor A User" },
-                       "organization": { "id": "1a6f71bb-…", "kind": "INVESTOR", "name": "Investor A", "status": "active" },
-                       "role": "investor" }
-  kind is INVESTOR, so admitted
-  portal server → GET https://api.arkprudent.app/v1/portfolio/exposure   Authorization: Bearer eyJ…
-               ← 200 { "totals": { "outstandingPrincipalKobo": "13000000000", … }, … }
-→ 200 text/html  (dashboard: outstanding ₦130,000,000 across 2 transactions)
+POST /v1/invitations          (Prudent admin's session)
+{ "email": "ngozi@investor-a.example", "displayName": "Ngozi Okafor",
+  "organizationId": "1a6f71bb-…", "role": "investor" }
+← 201 { "id": "0194…c7", "status": "pending", "expiresAt": "2026-12-27T16:00:00Z",
+        "organization": { "kind": "INVESTOR", "name": "Investor A" }, "role": "investor" }
 ```
 
-### W3. Wrong portal (Alpha's user opens the investor portal)
+The response never contains the token. The worker sends the email through the outbox:
+"Prudent Administrator invited you to join Investor A", with a link to
+`https://investor.arkprudent.app/invite?token=Xk3…`.
 
 ```http
-portal server → GET /v1/me ← 200 { …, "organization": { "kind": "INVESTEE", "name": "Alpha Commodities", … } }
-→ 403 text/html  "This portal is for investors. You are signed in as Alpha User (Alpha Commodities)."  [Sign out]
+GET /v1/invitations/lookup?token=Xk3…
+← 200 { "email": "ngozi@investor-a.example", "displayName": "Ngozi Okafor",
+        "organization": { "name": "Investor A", "kind": "INVESTOR" }, "role": "investor",
+        "expiresAt": "2026-12-27T16:00:00Z" }
+
+POST /v1/invitations/accept   { "token": "Xk3…", "password": "••••••••••••" }
+← 201  set-auth-token: Qp2…sig
+       { "user": { "id": "…", "displayName": "Ngozi Okafor" },
+         "organization": { "kind": "INVESTOR", "name": "Investor A" }, "role": "investor" }
 ```
 
-### W4. Access token expires mid-session
+Using the same link again, or an expired or revoked one, gives one answer:
+
+```json
+410 { "code": "invitation_unavailable", "title": "This invitation can no longer be used",
+      "detail": "Ask Prudent to send a new invitation." }
+```
+
+### W4. Forgotten password
 
 ```http
-GET https://investor.arkprudent.app/transactions        (access token is 11 minutes old)
-  portal server → POST /oauth/token  grant_type=refresh_token, refresh_token=v1.M…
-               ← { "access_token": "eyJ…(new)", "refresh_token": "v1.N…(rotated)", "expires_in": 600 }
-  Set-Cookie: __session=<re-encrypted>
-  portal server → GET /v1/transactions  Authorization: Bearer eyJ…(new)  ← 200 […]
-→ 200 text/html
+POST /v1/auth/request-password-reset
+{ "email": "investor.a@demo.arkprudent.app", "redirectTo": "/reset" }
+← 200 { "status": true }          (the same body for an unknown email)
 ```
 
-If the refresh fails (idle or absolute timeout, or a revoked refresh token), the portal clears the
-cookie and redirects to `/auth/login?returnTo=/transactions`.
-
-### W5. Prudent suspends a user (takes effect at once)
+The worker emails `https://investor.arkprudent.app/reset?token=Rt9…`. The token works once and expires
+after one hour.
 
 ```http
-(Prudent sets Investor B User's membership to suspended)
-
-GET https://investor.arkprudent.app/                    (Investor B's token is still valid for 7 minutes)
-  portal server → GET /v1/me
-               ← 403 { "code": "membership_inactive", "title": "Not allowed to act", … }
-→ 403 text/html  "Your access to this workspace is suspended. Contact Prudent."  [Sign out]
+POST /v1/auth/reset-password   { "token": "Rt9…", "newPassword": "••••••••••••" }
+← 200 { "status": true }
 ```
 
-### W6. Sign out
+This revokes all of the user's sessions, and they sign in again (W1).
+
+### W5. Sign out
 
 ```http
-GET https://investor.arkprudent.app/auth/logout
-→ 302 Location: https://ark-prudent-sandbox.eu.auth0.com/v2/logout?client_id=…&returnTo=https%3A%2F%2Finvestor.arkprudent.app%2F
-  Set-Cookie: __session=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax
+POST https://investor.arkprudent.app/sign-out
+  → POST /v1/auth/sign-out   Authorization: Bearer Wm9…sig   ← 200
+← 303 /sign-in    Set-Cookie: __session=; Max-Age=0
+GET /v1/me   Authorization: Bearer Wm9…sig                    ← 401 unauthenticated
 ```
 
-### W7. What the API refuses (unchanged API behaviour, now via real tokens)
+### W6. Suspension
 
-| Request                                                       | Response                  |
-| ------------------------------------------------------------- | ------------------------- |
-| No `Authorization` header                                     | `401 unauthenticated`     |
-| Expired token                                                 | `401 unauthenticated`     |
-| A token from another Auth0 tenant (wrong `iss`)               | `401 unauthenticated`     |
-| A token for another API (wrong `aud`)                         | `401 unauthenticated`     |
-| A valid token whose user has no row in `users`                | `403 membership_required` |
-| Investor B's valid token, `GET /v1/transactions/<Alpha's id>` | `404 not_found`           |
+A Prudent admin suspends Investor A's membership.
 
-## Alternatives
+- Their next page load: `/v1/me` returns 403 `membership_inactive`, and the portal shows the
+  "access suspended" page.
+- The admin can also revoke all of the user's sessions.
 
-| Option                                                                                                                       | Why it was not chosen                                                                                                                                                                              |
-| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tokens in the browser** (a single-page app storing the access token in memory or `localStorage`, calling the API directly) | Any injected script can read and send the token. It also needs CORS on the API and exposes the API's origin to every browser                                                                       |
-| **One portal app with three sections**                                                                                       | Contradicts ADR-002 (separately deployed apps). It would also put investor and investee screens behind one cookie and one origin                                                                   |
-| **Our own session store** (a server-side session table in Postgres, with the cookie holding only a session id)               | Allows instant session revocation, but is one more table and job to build. With the membership checked on every request (W5), the encrypted cookie is enough for now. Recorded as a production gap |
-| **Clerk's browser-session model**                                                                                            | See ADR-013                                                                                                                                                                                        |
+### W7. Session expiry
+
+- **Idle for 30 minutes:** the API answers 401, and the portal redirects to `/sign-in?returnTo=…`.
+- **8 hours after sign-in:** the same, even if the user stayed active.
+
+## Demo accounts (development and sandbox)
+
+| Portal   | Account                          | Organization and role       |
+| -------- | -------------------------------- | --------------------------- |
+| admin    | `admin@demo.arkprudent.app`      | Prudent, `prudent_admin`    |
+| admin    | `analyst@demo.arkprudent.app`    | Prudent, `prudent_analyst`  |
+| admin    | `verifier@demo.arkprudent.app`   | Prudent, `prudent_verifier` |
+| investor | `investor.a@demo.arkprudent.app` | Investor A, `investor`      |
+| investor | `investor.b@demo.arkprudent.app` | Investor B, `investor`      |
+| investee | `alpha@demo.arkprudent.app`      | Alpha Agro, `investee`      |
+| investee | `horizon@demo.arkprudent.app`    | Horizon Foods, `investee`   |
+| investee | `meridian@demo.arkprudent.app`   | Meridian, `investee`        |
+
+- The seed sets these passwords from environment variables. They are never committed.
+- The sandbox passwords go to the reviewers on the submission form.
+- `demo.arkprudent.app` is a placeholder until the domain is chosen (ADR-019).
+
+## Email
+
+- **Development and test:** emails go to **Mailpit**, a local mail catcher in Docker Compose. E2E
+  tests read the invitation and reset links from its API.
+- **Production:** a transactional provider (Resend or Postmark) on a domain we own, with SPF, DKIM
+  and DMARC set up. **This needs an account and a domain from the owner.**
+- **Until that exists:** the admin portal shows "copy invitation link" once, right after inviting, and
+  the demo accounts are seeded.
 
 ## Consequences
 
-- No token reaches browser JavaScript, and no portal needs CORS on the API.
-- Each portal needs three secrets: the Auth0 client secret, the cookie-encryption secret and the API
-  base URL. They are set in the host's environment, never committed (ADR-019).
-- **Build changes** (S1/session-6, after approval):
-  - a shared `packages/portal-auth`: session helpers, the admission rule, the `AUTH_MODE` switch and the
-    development login;
-  - in each portal: middleware that requires a session, an admission check on `/v1/me`, the
-    wrong-portal and suspended pages, and a header showing who is signed in, with sign-out;
-  - API: the ADR-013 changes (roles from the membership, the new claim name).
-- **Production gaps, recorded:**
-  - a server-side session store for instant revocation;
-  - MFA for Prudent staff;
-  - Content Security Policy headers on the portals;
-  - rate limiting on `/auth/*`.
-- **Deliberately not built:** sign-up, invitations, password change inside the portal (Auth0's hosted
-  reset page is used), and "remember me".
+- One session design for all three portals. A shared package, `packages/portal-auth`, provides the
+  cookie, the admission check and the form handling.
+- Revocation is immediate, because the API looks the session up on every call (ADR-013 §3).
+- There is no development-only shortcut in the portals: they sign in the same way in development, in
+  tests and in production.
+- **Deliberately not built:** two-factor login, "remember me", per-device session lists, and
+  self-service email change.
 
 ## Verification
 
-Unit tests (no network):
+**Unit tests (`packages/portal-auth`):**
 
-- admission: each portal admits exactly its kind, and refuses the other two kinds, a suspended
-  membership (`membership_inactive`) and an unknown user (`membership_required`);
-- `AUTH_MODE=dev` refused at boot when `APP_ENV` is `sandbox` or `production`;
-- the `Origin` check refuses a cross-origin POST and allows a same-origin one;
-- session cookie attributes: `HttpOnly`, `Secure` (outside local http), `SameSite=Lax`, the portal's
-  own path.
+- Cookie encryption round-trips. A tampered cookie gives a redirect, not an error.
+- `returnTo` accepts relative paths only.
+- The admission table, for each portal and organization kind.
+- The `Origin` check refuses a foreign origin.
 
-End-to-end tests (built portals and API as processes, `AUTH_MODE=dev`):
+**E2E tests (built API and portals):**
 
-- signed out, `/` redirects to `/auth/login?returnTo=%2F`;
-- signing in as Investor A shows ₦130,000,000; as Investor B, ₦50,000,000; Alpha's dashboard shows
-  only Alpha's transaction;
-- Alpha's user on the investor portal gets the wrong-portal page (403), and the response contains no
-  investor data;
-- suspending Investor B's membership in the database makes the next page load show the suspended page;
-- after sign-out, `/` redirects to login again, and the old cookie value no longer works;
-- no response body or `Set-Cookie` ever contains the raw access token: the test searches every
-  response for the token string it minted.
-
-Sandbox smoke check (manual, recorded in the session notes): each of the eight accounts signs in to its
-portal through Auth0, sees the right figures, and is refused by the other two portals.
+- W1 to W7 as written, including that the old token gets 401 after sign-out.
+- Wrong-portal admission refuses for all three portals.
+- The full invitation path reads its link from Mailpit.
+- Reset revokes the old sessions.
+- The browser never receives the API token: no response body or non-HttpOnly cookie contains it.
