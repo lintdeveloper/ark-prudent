@@ -69,31 +69,38 @@ A portal started without the API still loads, and shows the platform as unreacha
 
 ### `apps/prudent-platform/.env`
 
-| Variable                       | Required                      | Default         | Notes                                                                                                         |
-| ------------------------------ | ----------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`                      | **yes**                       | none, by design | `development` · `test` · `staging` · `production`                                                             |
-| `PORT`                         | **yes**                       | —               | 3100 locally                                                                                                  |
-| `DATABASE_URL`                 | **yes**                       | —               | Must be the `prudent_app` role, never the owner                                                               |
-| `LOG_LEVEL`                    | no                            | `info`          |                                                                                                               |
-| `DB_POOL_MAX`                  | no                            | 10              |                                                                                                               |
-| `OPENAPI_ENABLED`              | no                            | `false`         | Literal `true`/`false`. Refused in production                                                                 |
-| `CORS_ORIGINS`                 | no                            | none            | Comma-separated portal origins                                                                                |
-| `AUTH_ISSUER`, `AUTH_JWKS_URL` | **in staging and production** | —               | Set both or neither. Without them every protected route answers 401                                           |
-| `DEV_AUTH_ENABLED`             | no                            | `false`         | Development token issuer. `true` only in development/test, and never with `AUTH_ISSUER` (boot refuses either) |
+| Variable                                       | Required                                          | Default                                   | Notes                                                                                                     |
+| ---------------------------------------------- | ------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                                      | **yes**                                           | none, by design                           | `development` · `test` · `staging` · `production`                                                         |
+| `PORT`                                         | **yes**                                           | —                                         | 3100 locally                                                                                              |
+| `DATABASE_URL`                                 | **yes**                                           | —                                         | Must be the `prudent_app` role, never the owner                                                           |
+| `LOG_LEVEL`                                    | no                                                | `info`                                    |                                                                                                           |
+| `DB_POOL_MAX`                                  | no                                                | 10                                        |                                                                                                           |
+| `OPENAPI_ENABLED`                              | no                                                | `false`                                   | Literal `true`/`false`. Refused in production                                                             |
+| `CORS_ORIGINS`                                 | no                                                | none                                      | Comma-separated portal origins                                                                            |
+| `AUTH_SECRET`                                  | **yes**                                           | —                                         | At least 32 characters. Signs session tokens (ADR-013). Generate one: `openssl rand -base64 48`           |
+| `API_PUBLIC_URL`                               | no                                                | `http://localhost:3100`                   | Better Auth's base URL                                                                                    |
+| `PORTAL_URL_ADMIN` / `_INVESTOR` / `_INVESTEE` | no (https **required** in staging and production) | `http://localhost:3101` / `3102` / `3103` | Where invitation and reset links point; never taken from the request                                      |
+| `PORTAL_KEYS`                                  | **in staging and production**                     | —                                         | Comma-separated, each ≥ 32 characters. A request carrying one as `x-portal-key` may set `x-forwarded-for` |
+| `SESSION_IDLE_MINUTES`                         | no                                                | 30                                        | Sliding expiry                                                                                            |
+| `SESSION_ABSOLUTE_HOURS`                       | no                                                | 8                                         | Sessions older than this are refused and deleted                                                          |
+| `AUTH_RATE_LIMIT_PER_IP`                       | no                                                | 30                                        | Sign-in attempts per IP per minute (the per-account limit is fixed at 10 per 15 minutes)                  |
 
 ### `apps/prudent-worker/.env`
 
-| Variable                  | Required                        | Default                         |
-| ------------------------- | ------------------------------- | ------------------------------- |
-| `APP_ENV`                 | **yes**                         | —                               |
-| `DATABASE_URL`            | **yes** (`prudent_worker` role) | —                               |
-| `OUTBOX_POLL_INTERVAL_MS` | no                              | 1000                            |
-| `OUTBOX_BATCH_SIZE`       | no                              | 50                              |
-| `OUTBOX_LEASE_MS`         | no                              | 30000                           |
-| `OUTBOX_MAX_ATTEMPTS`     | no                              | 8                               |
-| `SHUTDOWN_GRACE_MS`       | no                              | 20000                           |
-| `WORKER_ID`               | no                              | `hostname:pid`                  |
-| `WORKER_HEARTBEAT_FILE`   | no                              | `/tmp/prudent-worker.heartbeat` |
+| Variable                  | Required                        | Default                                                   |
+| ------------------------- | ------------------------------- | --------------------------------------------------------- |
+| `APP_ENV`                 | **yes**                         | —                                                         |
+| `DATABASE_URL`            | **yes** (`prudent_worker` role) | —                                                         |
+| `OUTBOX_POLL_INTERVAL_MS` | no                              | 1000                                                      |
+| `OUTBOX_BATCH_SIZE`       | no                              | 50                                                        |
+| `OUTBOX_LEASE_MS`         | no                              | 30000                                                     |
+| `OUTBOX_MAX_ATTEMPTS`     | no                              | 8                                                         |
+| `SHUTDOWN_GRACE_MS`       | no                              | 20000                                                     |
+| `WORKER_ID`               | no                              | `hostname:pid`                                            |
+| `WORKER_HEARTBEAT_FILE`   | no                              | `/tmp/prudent-worker.heartbeat`                           |
+| `SMTP_URL`                | **in staging and production**   | `smtp://127.0.0.1:1025` (Mailpit) in development and test |
+| `MAIL_FROM`               | no                              | `Ark Prudent <no-reply@demo.arkprudent.app>`              |
 
 ### `apps/<portal>/.env.local`
 
@@ -105,43 +112,38 @@ A portal started without the API still loads, and shows the platform as unreacha
 
 A configuration error stops the process at boot and names the **key** and the rule it broke. It never prints the value, because these files hold credentials.
 
-## Calling protected routes locally
+## Signing in locally
 
-Until an identity provider is chosen (ADR-013), use the development token issuer (`DEV_AUTH_ENABLED=true` in `apps/prudent-platform/.env`):
+Accounts exist only through invitations or the seed; there is no sign-up and no development token.
 
 ```bash
-# Every field is optional. Roles: prudent_admin, prudent_analyst, prudent_verifier, investor, investee.
-# actorKind: user (default) or service. The default is a prudent_admin user.
-TOKEN=$(curl -s -X POST localhost:3100/dev/auth/token -H 'content-type: application/json' \
-  -d '{"externalId":"ada","roles":["investor"],"tenantId":"0193f1a2-0000-7000-8000-000000000001"}' \
-  | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')
-
-curl -s localhost:3100/v1/identity/me -H "authorization: Bearer $TOKEN"
+# root .env: SEED_PASSWORD (≥ 12 characters, never committed); SEED_EMAIL_DOMAIN is optional
+pnpm db:seed     # development/test only; idempotent; loads the assessment's book and eight logins
 ```
 
-Tokens stop working when the API restarts (including a `--watch` reload after a code edit): the signing key exists only in that process's memory. Mint a new one.
-
-In Swagger (`/docs`), call `POST /dev/auth/token`, then paste `accessToken` into **Authorize**.
-
-## Sample data
-
-```bash
-pnpm db:seed     # development/test only; idempotent; loads the assessment's book into the dev tenant
-```
-
-Then mint a token for a seeded user's external id with the dev issuer (`DEV_AUTH_ENABLED=true`). The token's role must match the user's membership role:
-
-| External id                                            | Role                                                   | Organization                                          |
-| ------------------------------------------------------ | ------------------------------------------------------ | ----------------------------------------------------- |
-| `prudent-admin`, `prudent-analyst`, `prudent-verifier` | `prudent_admin`, `prudent_analyst`, `prudent_verifier` | Prudent Monitoring                                    |
-| `investor-a`, `investor-b`                             | `investor`                                             | Investor A, Investor B                                |
-| `alpha-user`, `horizon-user`, `meridian-user`          | `investee`                                             | Alpha Commodities, Horizon Trading, Meridian Minerals |
+| Sign-in email (`SEED_EMAIL_DOMAIN`, default `demo.arkprudent.app`) | Role                                                   | Organization                                          |
+| ------------------------------------------------------------------ | ------------------------------------------------------ | ----------------------------------------------------- |
+| `admin@…`, `analyst@…`, `verifier@…`                               | `prudent_admin`, `prudent_analyst`, `prudent_verifier` | Prudent Monitoring                                    |
+| `investor.a@…`, `investor.b@…`                                     | `investor`                                             | Investor A, Investor B                                |
+| `alpha@…`, `horizon@…`, `meridian@…`                               | `investee`                                             | Alpha Commodities, Horizon Trading, Meridian Minerals |
 
 ```bash
-TOKEN=$(curl -s -X POST localhost:3100/dev/auth/token -H 'content-type: application/json' \
-  -d '{"externalId":"investor-a","roles":["investor"]}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')
+TOKEN=$(curl -s -X POST localhost:3100/v1/auth/sign-in -H 'content-type: application/json' \
+  -d "{\"email\":\"investor.a@demo.arkprudent.app\",\"password\":\"$SEED_PASSWORD\"}" \
+  | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.token')
+
+curl -s localhost:3100/v1/me -H "authorization: Bearer $TOKEN"
 curl -s localhost:3100/v1/portfolio/exposure -H "authorization: Bearer $TOKEN"
 ```
+
+A session ends after 30 idle minutes or 8 hours, or at `POST /v1/auth/sign-out`. In Swagger (`/docs`),
+call `POST /v1/auth/sign-in`, then paste `data.token` into **Authorize**.
+
+### Email (invitations and password reset)
+
+`pnpm infra:up` also starts **Mailpit**. Run the worker (`pnpm dev:worker`) and
+every email it sends appears at http://localhost:8025. The API only queues the email in the outbox; if
+the worker is not running, nothing is sent.
 
 ## Tests
 

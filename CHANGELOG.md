@@ -6,6 +6,35 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-6: authentication, invitations and the response envelope
+
+- **Breaking — every response is enveloped (ADR-024):** `{status: true, message, data, meta?}` or
+  `{status: false, message, code, fields?, meta?, retryable?, requestId}`. RFC 9457 problem details are
+  gone. One error catalogue in `@ark-prudent/contracts`; field-level validation codes; framework
+  messages never reach the client. `/health/*` is unchanged.
+- **Breaking — money fields lose the `Kobo` suffix** (`capitalDeployed`, `amount`, …); still bigint
+  digit strings. A JSON number is refused as `invalid_amount`.
+- **Breaking — repayment replay:** status 200 with `Idempotent-Replayed: true`; the body is the
+  repayment with its transaction nested, and the `replayed` field is gone.
+- **Lists are paged** (`perPage`, `cursor`, `meta.nextCursor`); unknown query parameters are refused.
+- **Authentication (ADR-013):** Better Auth 1.7.32 called from our own controllers (its handler is not
+  mounted). `POST /v1/auth/sign-in`, `/sign-out`, `/password-reset`, `/password-reset/confirm`. Server
+  sessions in Postgres: 30 min idle, 8 h absolute. Argon2id. No sign-up.
+- **Invitations (ADR-018):** create, list, resend, revoke, lookup and accept. One-transaction accept
+  under a row lock. The worker emails the link (SMTP; Mailpit locally) and then deletes it from the
+  stored event. Password reset emails the same way and ends every session.
+- **Rate limits:** Postgres fixed window per IP and per account; `x-forwarded-for` trusted only with a
+  portal key (`PORTAL_KEYS`).
+- **Removed:** the development token issuer (`POST /dev/auth/token`, `DEV_AUTH_ENABLED`), the JOSE
+  verifier, `GET /v1/identity/me`, `AUTH_ISSUER`/`AUTH_JWKS_URL`, and the `role_mismatch` check.
+- **New configuration:** `AUTH_SECRET` (required), `PORTAL_URL_*`, `PORTAL_KEYS`, `SESSION_*`,
+  `AUTH_RATE_LIMIT_PER_IP`; worker `SMTP_URL`, `MAIL_FROM`; seed `SEED_PASSWORD`, `SEED_EMAIL_DOMAIN`.
+- **Migration** `20261226090000_authentication`: `auth_user`, `auth_session`, `auth_account`,
+  `auth_verification`, `invitations` (RLS, CHECKs, SECURITY DEFINER preview and accept functions),
+  `rate_limit_buckets`.
+- **Tests:** unit 62 → 78, integration 48 → 57, e2e 50 → 60; every e2e response is checked against the
+  envelope.
+
 ### S1/session-5: organizations, transactions, repayments and exposure
 
 - **Audit trail renamed** from `evidence_*` to `audit_*` by a new migration (the earlier ones are

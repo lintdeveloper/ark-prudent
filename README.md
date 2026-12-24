@@ -17,7 +17,7 @@ ark-prudent/
 │   ├── investor-portal/        Next.js
 │   └── investee-portal/        Next.js
 ├── packages/
-│   ├── contracts/              Wire contracts: health, problem details, event envelope, canonical JSON
+│   ├── contracts/              Wire contracts: health, response envelope and error codes, auth, event envelope, canonical JSON
 │   ├── api-client/             Typed client the portals use to call prudent-platform
 │   ├── auth/                   Token verification into a branded ActorContext; roles; audiences
 │   ├── validation/             Boot-time env validation (never echoes values); APP_ENV allowlist

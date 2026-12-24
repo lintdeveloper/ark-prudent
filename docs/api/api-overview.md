@@ -1,36 +1,44 @@
 # API overview (prudent-platform)
 
-**Status:** S1/session-5. Built: health, identity, the dev token issuer, and the first business milestone, which covers organizations, memberships, transactions, investor access grants, principal repayments and exposure. **Not built:** monitoring reports, evidence uploads, risk alerts, recommendations and commodity prices.
+**Status:** S1/session-6. Built: health; authentication (sign-in, sign-out, password reset, invitations); the response envelope; and the first business milestone, which covers organizations, memberships, transactions, investor access grants, principal repayments and exposure. **Not built:** monitoring reports, evidence uploads, risk alerts, recommendations and commodity prices.
 
 ## Resources
 
-Every `/v1` business route resolves the caller as **token `sub` (our `externalId`) → user → active membership → organization** from the database (ADR-023). No route accepts an organization id to scope by. A record the caller may not see is a **404**, not a 403, so its existence does not leak.
+Every `/v1` business route resolves the caller as **session → login (`auth_user`) → user → active membership → organization** from the database on every request (ADR-013, ADR-023). No route accepts an organization id to scope by. A record the caller may not see is a **404**, not a 403, so its existence does not leak.
 
-| Method and path                          | Roles                                                                              | Purpose                                                                                                              | Responses                                                                                                           |
-| ---------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `GET /health/live`                       | public                                                                             | The process is up. Never touches dependencies                                                                        | 200 `HealthStatus`                                                                                                  |
-| `GET /health/ready`                      | public                                                                             | The instance can serve traffic (PostgreSQL reachable within 2 s)                                                     | 200 or 503 `HealthStatus`                                                                                           |
-| `GET /v1/identity/me`                    | any authenticated                                                                  | How the token was read (no database)                                                                                 | 200 `{kind, externalId, tenantId, roles}` · 401                                                                     |
-| `GET /v1/me`                             | any authenticated                                                                  | The caller's user, organization and role, **from the database**                                                      | 200 `Me` · 403 `membership_required`, `membership_inactive`, `role_mismatch`                                        |
-| `GET /v1/organizations`                  | any authenticated                                                                  | Prudent: every organization. Others: their own plus counterparties on visible transactions                           | 200 `Organization[]`                                                                                                |
-| `GET /v1/organizations/:id`              | any authenticated                                                                  | One organization, same visibility                                                                                    | 200 `Organization` · 404                                                                                            |
-| `GET /v1/organizations/:id/memberships`  | Prudent staff                                                                      | Who belongs to an organization                                                                                       | 200 `Membership[]` · 403 · 404                                                                                      |
-| `POST /v1/transactions`                  | `prudent_admin`, `prudent_analyst`                                                 | Create a transaction **and** the financing investor's access grant, plus an audit entry, in one database transaction | 201 `Transaction` · 400 `validation_failed` · 409 `reference_taken` · 422 `invalid_party`                           |
-| `GET /v1/transactions`                   | all five roles                                                                     | Prudent: the whole book. Investor: transactions it holds an active grant for. Investee: its own                      | 200 `Transaction[]`                                                                                                 |
-| `GET /v1/transactions/:id`               | all five roles                                                                     | One transaction, same visibility                                                                                     | 200 `Transaction` · 404                                                                                             |
-| `GET /v1/transactions/:id/access-grants` | all five roles                                                                     | Who has contractual access. An investor sees only its own grant                                                      | 200 `AccessGrant[]` · 404                                                                                           |
-| `GET /v1/transactions/:id/repayments`    | all five roles                                                                     | The repayment ledger of a visible transaction                                                                        | 200 `Repayment[]` · 404                                                                                             |
-| `POST /v1/transactions/:id/repayments`   | `prudent_admin`, `prudent_analyst`                                                 | Record a principal repayment                                                                                         | 201 recorded · 200 replay of the same reference · 409 `reference_taken` · 422 `repayment_exceeds_outstanding` · 404 |
-| `GET /v1/portfolio/exposure`             | `investor`, `investee`                                                             | The caller's own exposure, per transaction and in total                                                              | 200 `PortfolioExposure`                                                                                             |
-| `GET /v1/book/exposure`                  | Prudent staff                                                                      | The whole book, in total and per investor                                                                            | 200 `BookExposure`                                                                                                  |
-| `POST /dev/auth/token`                   | public, **only when `DEV_AUTH_ENABLED=true` and `APP_ENV` is development or test** | Development token issuer                                                                                             | 200 `{accessToken, …}` · 400                                                                                        |
-| `GET /docs`, `GET /docs/openapi.json`    | public, only when `OPENAPI_ENABLED=true`                                           | Swagger UI and the OpenAPI document                                                                                  | 200                                                                                                                 |
+| Method and path                          | Roles                                       | Purpose                                                                                                              | Responses                                                                                                                                     |
+| ---------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health/live`                       | public                                      | The process is up. Never touches dependencies                                                                        | 200 `HealthStatus`                                                                                                                            |
+| `GET /health/ready`                      | public                                      | The instance can serve traffic (PostgreSQL reachable within 2 s)                                                     | 200 or 503 `HealthStatus`                                                                                                                     |
+| `POST /v1/auth/sign-in`                  | public, rate-limited                        | Email and password → a session token (`data.token`)                                                                  | 200 `Session` · 400 · 401 `invalid_credentials` · 429                                                                                         |
+| `POST /v1/auth/sign-out`                 | any valid session (even a suspended member) | Ends this session now                                                                                                | 200 · 401                                                                                                                                     |
+| `POST /v1/auth/password-reset`           | public, rate-limited                        | Emails a reset link; the same answer for any email                                                                   | 200 · 400 · 429                                                                                                                               |
+| `POST /v1/auth/password-reset/confirm`   | public, rate-limited                        | Sets the new password and **ends every session**                                                                     | 200 · 400 · 410 `reset_link_unavailable` · 429                                                                                                |
+| `POST /v1/invitations`                   | `prudent_admin`                             | Invite a person to an organization with a role; the worker emails the link                                           | 201 `Invitation` · 400 · 404 · 409 `already_member`, `invitation_pending` · 422 `role_mismatch_kind`, `invalid_party`                         |
+| `GET /v1/invitations?status=`            | `prudent_admin`                             | Invitations, newest first, paged; `status` = pending, accepted, revoked, expired                                     | 200 `Invitation[]`                                                                                                                            |
+| `POST /v1/invitations/:id/resend`        | `prudent_admin`                             | New link and 72 h; the old link dies. Also revives an expired invitation                                             | 200 `Invitation` · 404 · 409 `invitation_not_pending`                                                                                         |
+| `POST /v1/invitations/:id/revoke`        | `prudent_admin`                             | The link dies                                                                                                        | 200 `Invitation` · 404 · 409 `invitation_not_pending`                                                                                         |
+| `POST /v1/invitations/lookup`            | public, rate-limited                        | What the link is for (body `{token}`, never a URL)                                                                   | 200 `InvitationPreview` · 410 `invitation_unavailable`                                                                                        |
+| `POST /v1/invitations/accept`            | public, rate-limited                        | Set a password; creates the login, user and membership in one transaction, then signs in                             | 200 `Session` · 400 · 409 `already_member` · 410                                                                                              |
+| `GET /v1/me`                             | any authenticated                           | The caller's user, organization and role, **from the database**                                                      | 200 `Me` · 403 `membership_required`, `membership_inactive`                                                                                   |
+| `GET /v1/organizations`                  | any authenticated                           | Prudent: every organization. Others: their own plus counterparties on visible transactions                           | 200 `Organization[]`                                                                                                                          |
+| `GET /v1/organizations/:id`              | any authenticated                           | One organization, same visibility                                                                                    | 200 `Organization` · 404                                                                                                                      |
+| `GET /v1/organizations/:id/memberships`  | Prudent staff                               | Who belongs to an organization                                                                                       | 200 `Membership[]` · 403 · 404                                                                                                                |
+| `POST /v1/transactions`                  | `prudent_admin`, `prudent_analyst`          | Create a transaction **and** the financing investor's access grant, plus an audit entry, in one database transaction | 201 `Transaction` · 400 `validation_failed` · 409 `reference_taken` · 422 `invalid_party`                                                     |
+| `GET /v1/transactions`                   | all five roles                              | Prudent: the whole book. Investor: transactions it holds an active grant for. Investee: its own                      | 200 `Transaction[]`                                                                                                                           |
+| `GET /v1/transactions/:id`               | all five roles                              | One transaction, same visibility                                                                                     | 200 `Transaction` · 404                                                                                                                       |
+| `GET /v1/transactions/:id/access-grants` | all five roles                              | Who has contractual access. An investor sees only its own grant                                                      | 200 `AccessGrant[]` · 404                                                                                                                     |
+| `GET /v1/transactions/:id/repayments`    | all five roles                              | The repayment ledger of a visible transaction                                                                        | 200 `Repayment[]` · 404                                                                                                                       |
+| `POST /v1/transactions/:id/repayments`   | `prudent_admin`, `prudent_analyst`          | Record a principal repayment                                                                                         | 201 `RecordedRepayment` · 200 replay (header `Idempotent-Replayed: true`) · 409 `reference_taken` · 422 `repayment_exceeds_outstanding` · 404 |
+| `GET /v1/portfolio/exposure`             | `investor`, `investee`                      | The caller's own exposure, per transaction and in total                                                              | 200 `PortfolioExposure`                                                                                                                       |
+| `GET /v1/book/exposure`                  | Prudent staff                               | The whole book, in total and per investor                                                                            | 200 `BookExposure`                                                                                                                            |
+| `GET /docs`, `GET /docs/openapi.json`    | public, only when `OPENAPI_ENABLED=true`    | Swagger UI and the OpenAPI document                                                                                  | 200                                                                                                                                           |
 
 "Prudent staff" means `prudent_admin`, `prudent_analyst` and `prudent_verifier`. Verifiers can read everything but write nothing yet; their write path is report verification, which is not built.
 
 ## Money and dates
 
-- Money is **integer kobo, sent as a decimal string** (`"8000000000"` is ₦80,000,000.00). JSON numbers lose precision above 2^53, so they are never used for money.
+- Money is **an integer in the currency's smallest unit (kobo), sent as a string of digits** (`"8000000000"` is ₦80,000,000.00). Field names carry no unit suffix (ADR-024). JSON numbers lose precision above 2^53, so they are never used for money.
 - `currency` is `NGN` only in this release.
 - `expectedVolume` is a decimal string with up to three places (tonnes). Dates are `YYYY-MM-DD`; instants are ISO 8601 UTC.
 - Outstanding principal is **always computed** as capital deployed minus the sum of repayments. It is never stored.
@@ -49,12 +57,12 @@ Every `/v1` business route resolves the caller as **token `sub` (our `externalId
   "commodity": "Sesame",
   "unit": "tonne",
   "currency": "NGN",
-  "capitalDeployedKobo": "10000000000",
-  "principalRepaidKobo": "2000000000",
-  "outstandingPrincipalKobo": "8000000000",
+  "capitalDeployed": "10000000000",
+  "principalRepaid": "2000000000",
+  "outstandingPrincipal": "8000000000",
   "expectedVolume": "100.000",
-  "procurementPriceKobo": "100000000",
-  "projectedSalePriceKobo": "125000000",
+  "procurementPrice": "100000000",
+  "projectedSalePrice": "125000000",
   "startDate": "2026-10-01",
   "maturityDate": "2027-03-31",
   "deviationThresholdBps": 1000
@@ -71,10 +79,10 @@ Every `/v1` business route resolves the caller as **token `sub` (our `externalId
   "commodity": "Sesame",
   "unit": "tonne",
   "currency": "NGN",
-  "capitalDeployedKobo": "4000000000",
+  "capitalDeployed": "4000000000",
   "expectedVolume": "40.000",
-  "procurementPriceKobo": "100000000",
-  "projectedSalePriceKobo": "125000000",
+  "procurementPrice": "100000000",
+  "projectedSalePrice": "125000000",
   "startDate": "2026-12-01",
   "maturityDate": "2027-05-31",
   "deviationThresholdBps": 1000,
@@ -85,35 +93,48 @@ Every `/v1` business route resolves the caller as **token `sub` (our `externalId
 `POST /v1/transactions/:id/repayments` request and response:
 
 ```json
-{ "amountKobo": "500000000", "receivedOn": "2026-12-20", "reference": "RCPT-ALPHA-002" }
+{ "amount": "500000000", "receivedOn": "2026-12-20", "reference": "RCPT-ALPHA-002" }
 ```
 
 ```json
 {
-  "repayment": {
+  "status": true,
+  "message": "Repayment recorded",
+  "data": {
     "id": "…",
     "transactionId": "…",
-    "amountKobo": "500000000",
+    "amount": "500000000",
+    "currency": "NGN",
     "receivedOn": "2026-12-20",
     "reference": "RCPT-ALPHA-002",
-    "recordedAt": "2026-12-24T10:00:00.000Z"
-  },
-  "replayed": false,
-  "outstandingPrincipalKobo": "7500000000"
+    "createdAt": "2026-12-24T10:00:00.000Z",
+    "transaction": {
+      "id": "…",
+      "reference": "TX-ALPHA-SESAME",
+      "outstandingPrincipal": "7500000000",
+      "currency": "NGN"
+    }
+  }
 }
 ```
 
-Money inputs must be positive and fit a PostgreSQL `bigint` (at most 9223372036854775807 kobo); `"0"` or a larger value is a 400. Two concurrent creates with one transaction `reference` give one 201 and one 409.
+Money inputs must be **strings of digits** (a JSON number is a 400 `invalid_amount` on that field), positive and fit a PostgreSQL `bigint` (at most 9223372036854775807 kobo); `"0"` or a larger value is a 400. Two concurrent creates with one transaction `reference` give one 201 and one 409.
 
-Re-sending the same `reference` with the same amount and date returns the original with `replayed: true` and status 200; a different amount or date is a 409. Two concurrent repayments that together exceed the outstanding principal cannot both succeed: the transaction row is locked, and a database trigger refuses over-repayment from any writer.
+Re-sending the same `reference` with the same amount and date returns the original with status 200 and the header `Idempotent-Replayed: true`; a different amount or date is a 409. Two concurrent repayments that together exceed the outstanding principal cannot both succeed: the transaction row is locked, and a database trigger refuses over-repayment from any writer.
 
 `AccessGrant`: `{id, transactionId, investor {id, name}, agreementReference, status: active|ended, effectiveFrom, effectiveTo, endedAt, endReason}`. There is no route that ends a grant yet. In the database, only active Prudent staff of the workspace can end one (by status, never by shortening its window), and only once outstanding principal is zero. A grant takes effect when the transaction is created, not at its start date.
 
-`Me`: `{user {id, displayName}, organization {id, kind, name, status}, role}`.
+`Me`: `{user {id, displayName}, organization {id, kind, name, status, createdAt}, role}`.
 
-`PortfolioExposure`: `{organization {id, name}, totals, transactions [{id, reference, outstandingPrincipalKobo}]}`.
+`Session`: `{token, expiresAt, user {email, displayName}}`. Send it as `Authorization: Bearer <token>`.
 
-`BookExposure`: `{totals, byInvestor [{id, name, totals}]}`, where `totals` = `{currency, transactionCount, capitalDeployedKobo, principalRepaidKobo, outstandingPrincipalKobo}`.
+`Invitation`: `{id, email, displayName, organization {id, name, kind}, role, status, expiresAt, invitedBy {id, displayName}, acceptedAt, revokedAt, createdAt, updatedAt}`. It never contains the token.
+
+`InvitationPreview`: `{email, displayName, organization {name, kind}, role, expiresAt}`.
+
+`PortfolioExposure`: `{organization {id, name}, totals, transactions [{id, reference, outstandingPrincipal}]}`.
+
+`BookExposure`: `{totals, byInvestor [{id, name, totals}]}`, where `totals` = `{currency, transactionCount, capitalDeployed, principalRepaid, outstandingPrincipal}`.
 
 ## Workflows served (assessment §6)
 
@@ -132,45 +153,61 @@ Re-sending the same `reference` with the same amount and date returns the origin
 
 ## Conventions (implemented)
 
+**Response envelope (ADR-024)**
+
+Every response except `/health/*`:
+
+```json
+{ "status": true, "message": "Transactions retrieved", "data": [ … ], "meta": { "perPage": 50, "nextCursor": "…" } }
+{ "status": false, "message": "Some fields need attention.", "code": "validation_failed",
+  "fields": [ { "field": "amount", "code": "invalid_amount", "message": "…" } ], "requestId": "…" }
+```
+
+- Branch on **`code`**, never on `message`. `retryable: true` marks the errors worth repeating.
+- Field codes: `required`, `invalid_type`, `invalid_format`, `invalid_value`, `invalid_amount`, `too_short`, `too_long`, `too_small`, `too_big`, `not_allowed` (an unknown field or query parameter, one entry per key).
+- Lists take `?perPage=` (1–100, default 50) and `?cursor=`; `meta.nextCursor: null` is the last page.
+
 **Correlation**
 
 - Send `x-request-id`. It is honoured if it matches `[A-Za-z0-9._:-]{1,128}`; otherwise a UUID is minted.
-- It is returned on every response, logged on every line, and included in problem details.
+- It is returned on every response, logged on every line, and is the `requestId` of every error.
 
-**Errors**
+**Error codes**
 
-- Errors use RFC 9457 `application/problem+json`: `{type, title, status, code, detail?, instance, correlationId}`.
-- Branch on **`code`**. Titles are for humans and may change.
+| Code                            | Status | Meaning                                                             |
+| ------------------------------- | ------ | ------------------------------------------------------------------- |
+| `validation_failed`             | 400    | The request failed validation; see `fields`                         |
+| `unauthenticated`               | 401    | No session, or it is forged, expired or ended                       |
+| `invalid_credentials`           | 401    | Wrong email or password (one answer for both)                       |
+| `forbidden`                     | 403    | Signed in, but the role may not do this                             |
+| `membership_required`           | 403    | The login has no membership in this workspace                       |
+| `membership_inactive`           | 403    | The membership, user or organization is not active now              |
+| `not_found`                     | 404    | No such resource or route, or one the caller may not see            |
+| `reference_taken`               | 409    | The reference is already used (transaction or repayment)            |
+| `idempotency_key_reused`        | 409    | The reference was used with different details                       |
+| `idempotency_in_progress`       | 409    | The same request is still running (retryable)                       |
+| `already_member`                | 409    | The email already belongs to someone in this workspace              |
+| `invitation_pending`            | 409    | The email already has a pending invitation                          |
+| `invitation_not_pending`        | 409    | Resend or revoke on an accepted or revoked invitation               |
+| `invitation_unavailable`        | 410    | The invitation link is used, revoked, expired or unknown            |
+| `reset_link_unavailable`        | 410    | The reset link is used, expired or unknown                          |
+| `invalid_party`                 | 422    | An organization id is not an active organization of the right kind  |
+| `role_mismatch_kind`            | 422    | The role does not fit the organization's kind                       |
+| `repayment_exceeds_outstanding` | 422    | The repayment is larger than the outstanding principal (see `meta`) |
+| `too_many_requests`             | 429    | Rate limited; `Retry-After` header and `meta.retryAfterSeconds`     |
+| `internal_error`                | 500    | Unexpected failure; the detail is never sent to the client          |
 
-Current codes:
+**Authentication (ADR-013)**
 
-| Code                            | Meaning                                                    |
-| ------------------------------- | ---------------------------------------------------------- |
-| `validation_failed`             | The request failed validation                              |
-| `unauthenticated`               | Missing or invalid credential                              |
-| `forbidden`                     | Authenticated, but not allowed                             |
-| `not_found`                     | No such resource or route, or one the caller may not see   |
-| `membership_required`           | The token's user has no membership in this tenant          |
-| `membership_inactive`           | The membership, user or organization is not active now     |
-| `role_mismatch`                 | The token's roles do not include the membership's role     |
-| `invalid_party`                 | An organization id is not an active org of the right kind  |
-| `reference_taken`               | The reference is already used (transaction or repayment)   |
-| `repayment_exceeds_outstanding` | The repayment is larger than the outstanding principal     |
-| `idempotency_key_reused`        | The key was used for a different request                   |
-| `idempotency_in_progress`       | A request with this key is still running                   |
-| `internal_error`                | Unexpected failure; the detail is never sent to the client |
-
-**Authentication**
-
-- `Authorization: Bearer <JWT>` from the tenant's identity provider.
-- Checks: signature by JWKS, issuer, audience `prudent-platform`; asymmetric algorithms only.
-- Claims: `tenant_id` (UUID), `actor_kind` (`user` | `service`), `roles` (`prudent_admin`, `prudent_analyst`, `prudent_verifier`, `investor`, `investee`).
-- The tenant is taken **only** from the token.
+- `Authorization: Bearer <token>` from `POST /v1/auth/sign-in` or an accepted invitation. The token is an opaque, signed session id; the session lives in Postgres and is checked on every request.
+- A session ends after 30 idle minutes, 8 hours in total, sign-out, or a password reset.
+- There is no sign-up. People join by invitation from a Prudent administrator.
+- The tenant comes **only** from the session's login.
 
 **Authorization**
 
 - Routes are default-deny. A protected route must declare its roles.
-- Roles decide which routes a caller may use. Which records an investor or investee may see is decided by their organization's link to each transaction: an explicit predicate in every query, with record-level RLS underneath (ADR-023).
+- Roles come from the caller's membership in the database, read on every request. Which records an investor or investee may see is decided by their organization's link to each transaction: an explicit predicate in every query, with record-level RLS underneath (ADR-023).
 
 **Idempotency**
 
@@ -183,11 +220,11 @@ Current codes:
 
 Defined in `@ark-prudent/contracts` and shared by the API, worker, portals and tests:
 
-| Type                        | What it is                                                                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `HealthStatus`              | Health response body                                                                                                                       |
-| `ProblemDetails`            | RFC 9457 error body                                                                                                                        |
-| `EventEnvelope`             | Async event envelope: `id`, dotted `type`, `schemaVersion`, `tenantId`, `occurredAt`, `correlationId`, `causationId?`, `actor?`, `payload` |
-| `canonicalJson`, `digestOf` | JCS-style canonical serialisation and `sha256:` digests, with a golden-vector test                                                         |
+| Type                                                         | What it is                                                                                                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `HealthStatus`                                               | Health response body                                                                                                                       |
+| `ApiError`, `successSchema`, `listSchema`, `ERROR_CATALOGUE` | The envelope and every error code with its status and default message                                                                      |
+| `EventEnvelope`                                              | Async event envelope: `id`, dotted `type`, `schemaVersion`, `tenantId`, `occurredAt`, `correlationId`, `causationId?`, `actor?`, `payload` |
+| `canonicalJson`, `digestOf`                                  | JCS-style canonical serialisation and `sha256:` digests, with a golden-vector test                                                         |
 
 The OpenAPI document is generated from code (`@nestjs/swagger`). Whether to move to contract-first before partner-facing endpoints is decision **ADR-014**.
