@@ -28,13 +28,16 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-020](ADR-020-product-scope-prudent-monitoring.md)                  | Product scope is Prudent Monitoring, as defined by the Ark assessment                       | Accepted — resolved in S1/session-4                                                                                                                  |
 | [ADR-021](ADR-021-proof-over-assertion.md)                              | Engineering practices: proof over assertion                                                 | Accepted — applied since S1/session-1                                                                                                                |
 | [ADR-022](ADR-022-session-based-delivery-workflow.md)                   | Session-based delivery: branches, gradual commits, ADRs and a changelog                     | Accepted — adopted in S1/session-2                                                                                                                   |
-| [ADR-023](ADR-023-organizations-memberships-and-record-level-access.md) | Organizations, memberships and record-level access inside a tenant                          | Proposed — built in S1/session-5; awaiting owner acceptance                                                                                          |
+| [ADR-023](ADR-023-organizations-memberships-and-record-level-access.md) | Organizations, memberships and record-level access inside a tenant                          | Proposed — built in S1/session-5, amended in S1/session-7; awaiting owner acceptance                                                                 |
 | [ADR-024](ADR-024-api-response-envelope-and-money-on-the-wire.md)       | API response envelope, errors and money on the wire                                         | Accepted — built in S1/session-6; not merged or deployed yet                                                                                         |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-27 · S1/session-7 · ADR-023 amended: an organization's `kind` (`PRUDENT`, `INVESTOR`,
+  `INVESTEE`) is now `type` with lowercase values, in the database, the API and the error code
+  `role_mismatch_type` (was `role_mismatch_kind`). Status unchanged.
 - 2026-12-24 · S1/session-6 · ADR-013, ADR-024 built; ADR-018 built on the API side (portal screens
   not built). Better Auth is called by our own controllers and its HTTP handler is not mounted, so its
   limiter is off and ours (Postgres fixed window, per IP and per account) does the job. Invitation

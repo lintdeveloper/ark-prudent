@@ -16,7 +16,7 @@ const orgNotFound = () => new ApiException('not_found', { message: 'Organization
  * an investor the investees it finances), never an unrelated investor or investee.
  */
 function visibleOrganizations(member: Member): Prisma.Sql {
-  if (member.organization.kind === 'PRUDENT') return Prisma.sql`TRUE`;
+  if (member.organization.type === 'prudent') return Prisma.sql`TRUE`;
   return Prisma.sql`(o.id = ${member.organization.id}::uuid OR o.id IN (
       SELECT t.investee_org_id FROM transactions t WHERE ${visibleTransactions(member)}
       UNION SELECT t.investor_org_id FROM transactions t WHERE ${visibleTransactions(member)}))`;
@@ -40,9 +40,9 @@ export class OrganizationsService {
     return this.membership.asMember(actor, async (tx, { member }) => {
       const byId = id ? Prisma.sql`AND o.id = ${id}::uuid` : Prisma.empty;
       const rows = await tx.$queryRaw<(Omit<Organization, 'createdAt'> & { createdAt: Date })[]>`
-        SELECT o.id::text AS id, o.kind, o.name, o.status, o.created_at AS "createdAt" FROM organizations o
+        SELECT o.id::text AS id, o.type, o.name, o.status, o.created_at AS "createdAt" FROM organizations o
          WHERE ${visibleOrganizations(member)} ${byId}
-         ORDER BY o.kind DESC, o.name, o.id`;
+         ORDER BY CASE o.type WHEN 'prudent' THEN 0 WHEN 'investor' THEN 1 ELSE 2 END, o.name, o.id`;
       return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
     });
   }
@@ -56,7 +56,7 @@ export class OrganizationsService {
   /** Prudent staff only (the route guard and this check agree). */
   memberships(actor: ActorContext, organizationId: string) {
     return this.membership.asMember(actor, async (tx, { member }) => {
-      if (member.organization.kind !== 'PRUDENT')
+      if (member.organization.type !== 'prudent')
         throw new ApiException('forbidden', { message: 'Only Prudent staff can list memberships.' });
       const org = await tx.$queryRaw<
         unknown[]

@@ -19,7 +19,7 @@ export class ExposureService {
   portfolio(actor: ActorContext) {
     return this.membership.asMember(actor, async (tx, { member }) => {
       // Defence in depth: the route already requires an investor or investee membership.
-      if (member.organization.kind === 'PRUDENT')
+      if (member.organization.type === 'prudent')
         throw new ApiException('forbidden', { message: 'Prudent staff use the book exposure.' });
       const views = await readTransactions(tx, member);
       const positions = views.map((v) => ({ capitalDeployed: v.capital, principalRepaid: v.repaid }));
@@ -43,7 +43,7 @@ export class ExposureService {
   book(actor: ActorContext) {
     return this.membership.asMember(actor, async (tx, { member }) => {
       // Only a Prudent member's view IS the whole book (defence in depth behind the route's roles).
-      if (member.organization.kind !== 'PRUDENT')
+      if (member.organization.type !== 'prudent')
         throw new ApiException('forbidden', { message: 'Only Prudent staff can read the book.' });
       const views = await readTransactions(tx, member);
       const positions = views.map((v) => ({

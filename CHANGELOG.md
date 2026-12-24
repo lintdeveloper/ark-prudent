@@ -6,6 +6,16 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-7: an organization has a `type`
+
+- **Breaking:** `organization.kind` (`PRUDENT`, `INVESTOR`, `INVESTEE`) is now `organization.type`
+  (`prudent`, `investor`, `investee`) in every response, and the error code `role_mismatch_kind` is
+  now `role_mismatch_type`. `type` is how Stripe, Paystack and GitHub name a category; lowercase
+  matches the roles and error codes beside it.
+- **Migration** `20261227090000_organization_type`: renames the columns, rewrites the values, and
+  carries them into every CHECK, RLS policy and function body. It also revokes `PUBLIC`'s execute
+  right on the organization-type helper, which no other helper had.
+
 ### S1/session-6: authentication, invitations and the response envelope
 
 - **Breaking — every response is enveloped (ADR-024):** `{status: true, message, data, meta?}` or

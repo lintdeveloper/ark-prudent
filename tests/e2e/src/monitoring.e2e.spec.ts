@@ -179,8 +179,8 @@ describe('the caller cannot choose its own organization', () => {
     const userId = randomUUID();
     const email = `suspended.${randomUUID().slice(0, 8)}@x.test`;
     await createLogin(owner, T1, email, { id: userId, displayName: 'Suspended' });
-    await owner.$executeRaw`INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_kind, role, status)
-      VALUES (${randomUUID()}::uuid, ${T1}::uuid, ${userId}::uuid, ${sampleOrgId(T1, 'investor-a')}::uuid, 'INVESTOR', 'investor', 'suspended')`;
+    await owner.$executeRaw`INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_type, role, status)
+      VALUES (${randomUUID()}::uuid, ${T1}::uuid, ${userId}::uuid, ${sampleOrgId(T1, 'investor-a')}::uuid, 'investor', 'investor', 'suspended')`;
     const res = await client.asEmail(email, '/v1/transactions');
     expect([res.status, code(res.body)]).toEqual([403, 'membership_inactive']);
     expect((await client.asEmail(email, '/v1/auth/sign-out', { method: 'POST' })).status).toBe(200);
@@ -359,19 +359,19 @@ describe('creating a transaction (workflow step 1)', () => {
     expect(Number(audit[0]!.n)).toBe(1);
   });
 
-  it('refuses a duplicate reference, a party of the wrong kind, and unknown fields', async () => {
+  it('refuses a duplicate reference, a party of the wrong type, and unknown fields', async () => {
     const dup = await call('prudent-analyst', '/v1/transactions', {
       method: 'POST',
       body: body(),
       tenantId: T2,
     });
     expect([dup.status, code(dup.body)]).toEqual([409, 'reference_taken']);
-    const wrongKind = await call('prudent-analyst', '/v1/transactions', {
+    const wrongType = await call('prudent-analyst', '/v1/transactions', {
       method: 'POST',
       body: body({ reference: 'TX-BAD-1', investorOrganizationId: sampleOrgId(T2, 'horizon') }),
       tenantId: T2,
     });
-    expect([wrongKind.status, code(wrongKind.body)]).toEqual([422, 'invalid_party']);
+    expect([wrongType.status, code(wrongType.body)]).toEqual([422, 'invalid_party']);
     const extra = await call('prudent-analyst', '/v1/transactions', {
       method: 'POST',
       body: body({ reference: 'TX-BAD-2', organizationId: sampleOrgId(T2, 'prudent') }),

@@ -1,5 +1,5 @@
 import type { Role } from '@ark-prudent/auth';
-import type { OrganizationKind } from '@ark-prudent/contracts';
+import type { OrganizationType } from '@ark-prudent/contracts';
 
 /** What the database says about the caller: user, membership and organization in one row. */
 export type MembershipRow = {
@@ -12,7 +12,7 @@ export type MembershipRow = {
   effectiveFrom: Date | string | null;
   effectiveTo: Date | string | null;
   organizationId: string | null;
-  organizationKind: string | null;
+  organizationType: string | null;
   organizationName: string | null;
   organizationStatus: string | null;
   organizationCreatedAt?: Date | string | null;
@@ -23,7 +23,7 @@ export type Member = {
   externalId: string;
   displayName: string;
   role: Role;
-  organization: { id: string; kind: OrganizationKind; name: string; status: 'active'; createdAt: string };
+  organization: { id: string; type: OrganizationType; name: string; status: 'active'; createdAt: string };
 };
 
 export type MembershipVerdict =
@@ -40,7 +40,7 @@ export function evaluateMembership(
   row: MembershipRow | undefined,
   now: Date,
 ): MembershipVerdict {
-  if (!row || !row.membershipId || !row.organizationId || !row.role || !row.organizationKind)
+  if (!row || !row.membershipId || !row.organizationId || !row.role || !row.organizationType)
     return {
       ok: false,
       code: 'membership_required',
@@ -69,7 +69,7 @@ export function evaluateMembership(
       role: row.role as Role,
       organization: {
         id: row.organizationId,
-        kind: row.organizationKind as OrganizationKind,
+        type: row.organizationType as OrganizationType,
         name: row.organizationName ?? '',
         status: 'active',
         createdAt: row.organizationCreatedAt ? new Date(row.organizationCreatedAt).toISOString() : '',

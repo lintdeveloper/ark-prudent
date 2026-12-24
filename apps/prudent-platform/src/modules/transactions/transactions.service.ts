@@ -13,7 +13,7 @@ export const notFound = () => new ApiException('not_found', { message: 'Transact
 
 /** Writes need a Prudent operator acting for Prudent. The route guard checks the role too. */
 export function assertPrudentOperator(member: Member): void {
-  if (member.organization.kind !== 'PRUDENT' || !PRUDENT_OPERATORS.includes(member.role))
+  if (member.organization.type !== 'prudent' || !PRUDENT_OPERATORS.includes(member.role))
     throw new ApiException('forbidden', { message: 'Only Prudent operators can do this.' });
 }
 
@@ -53,19 +53,19 @@ export class TransactionsService {
       });
     return this.membership.asMember(actor, async (tx, { member, scope }) => {
       assertPrudentOperator(member);
-      const parties = await tx.$queryRaw<{ id: string; kind: string; status: string }[]>`
-        SELECT id::text, kind, status FROM organizations
+      const parties = await tx.$queryRaw<{ id: string; type: string; status: string }[]>`
+        SELECT id::text, type, status FROM organizations
          WHERE id IN (${input.investeeOrganizationId}::uuid, ${input.investorOrganizationId}::uuid)`;
-      const party = (id: string, kind: string) =>
-        parties.find((p) => p.id === id && p.kind === kind && p.status === 'active');
-      if (!party(input.investeeOrganizationId, 'INVESTEE'))
+      const party = (id: string, type: string) =>
+        parties.find((p) => p.id === id && p.type === type && p.status === 'active');
+      if (!party(input.investeeOrganizationId, 'investee'))
         throw new ApiException('invalid_party', {
           message: 'That organization is not an active investee.',
           fields: [
             { field: 'investeeOrganizationId', code: 'invalid_value', message: 'Not an active investee.' },
           ],
         });
-      if (!party(input.investorOrganizationId, 'INVESTOR'))
+      if (!party(input.investorOrganizationId, 'investor'))
         throw new ApiException('invalid_party', {
           message: 'That organization is not an active investor.',
           fields: [

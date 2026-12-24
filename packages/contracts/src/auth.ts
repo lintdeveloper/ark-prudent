@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ORGANIZATION_KINDS, TimestampSchema } from './monitoring';
+import { ORGANIZATION_TYPES, TimestampSchema } from './monitoring';
 
 /**
  * Authentication and invitation contracts (ADR-013, ADR-018). Passwords are 12-128 characters with
@@ -40,17 +40,17 @@ export const PasswordResetConfirmSchema = z
 export const INVITATION_STATUSES = ['pending', 'accepted', 'revoked', 'expired'] as const;
 export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
 
-const OrganizationWithKindSchema = z.object({
+const OrganizationWithTypeSchema = z.object({
   id: z.uuid(),
   name: z.string(),
-  kind: z.enum(ORGANIZATION_KINDS),
+  type: z.enum(ORGANIZATION_TYPES),
 });
 
 export const InvitationSchema = z.object({
   id: z.uuid(),
   email: z.string(),
   displayName: z.string(),
-  organization: OrganizationWithKindSchema,
+  organization: OrganizationWithTypeSchema,
   role: z.string(),
   /** `expired` is computed from `expiresAt`; it is never stored. */
   status: z.enum(INVITATION_STATUSES),
@@ -79,7 +79,7 @@ export const InvitationListQuerySchema = z.object({ status: z.enum(INVITATION_ST
 export const InvitationPreviewSchema = z.object({
   email: z.string(),
   displayName: z.string(),
-  organization: z.object({ name: z.string(), kind: z.enum(ORGANIZATION_KINDS) }),
+  organization: z.object({ name: z.string(), type: z.enum(ORGANIZATION_TYPES) }),
   role: z.string(),
   expiresAt: TimestampSchema,
 });

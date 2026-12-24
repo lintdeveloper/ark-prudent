@@ -99,7 +99,7 @@ export const ERROR_CATALOGUE = {
     message: 'This reset link can no longer be used. Request a new one.',
   },
   invalid_party: { status: 422, message: 'An organization given for this transaction is not valid.' },
-  role_mismatch_kind: { status: 422, message: "That role does not fit the organization's kind." },
+  role_mismatch_type: { status: 422, message: "That role does not fit the organization's type." },
   repayment_exceeds_outstanding: {
     status: 422,
     message: 'The repayment is more than the principal still outstanding.',

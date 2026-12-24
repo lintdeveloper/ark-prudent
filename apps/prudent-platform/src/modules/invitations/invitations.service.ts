@@ -8,7 +8,7 @@ import {
   type Invitation as InvitationView,
   type InvitationPreview,
   type InvitationStatus,
-  type OrganizationKind,
+  type OrganizationType,
   type Session,
 } from '@ark-prudent/contracts';
 import {
@@ -56,9 +56,9 @@ export class InvitationsService {
   create(actor: ActorContext, input: CreateInvitationRequest): Promise<InvitationView> {
     return this.memberships.asMember(actor, async (tx, { member, scope }) => {
       const [org] = await tx.$queryRaw<
-        { id: string; kind: OrganizationKind; name: string; status: string }[]
+        { id: string; type: OrganizationType; name: string; status: string }[]
       >`
-        SELECT id::text, kind, name, status FROM organizations WHERE id = ${input.organizationId}::uuid`;
+        SELECT id::text, type, name, status FROM organizations WHERE id = ${input.organizationId}::uuid`;
       if (!org) throw new ApiException('not_found', { message: 'Organization not found.' });
       if (org.status !== 'active')
         throw new ApiException('invalid_party', { message: 'That organization is suspended.' });
@@ -132,7 +132,7 @@ export class InvitationsService {
         email: string;
         display_name: string;
         organization_name: string;
-        organization_kind: OrganizationKind;
+        organization_type: OrganizationType;
         role: string;
         expires_at: Date;
       }[]
@@ -141,7 +141,7 @@ export class InvitationsService {
     return {
       email: row.email,
       displayName: row.display_name,
-      organization: { name: row.organization_name, kind: row.organization_kind },
+      organization: { name: row.organization_name, type: row.organization_type },
       role: row.role,
       expiresAt: row.expires_at.toISOString(),
     };
@@ -228,7 +228,7 @@ export class InvitationsService {
     const payload: EmailRequestedPayload = {
       to: s.email,
       displayName: s.displayName,
-      link: `${portalUrlFor(this.config, s.organizationKind)}/invite?token=${encodeURIComponent(token)}`,
+      link: `${portalUrlFor(this.config, s.organizationType)}/invite?token=${encodeURIComponent(token)}`,
       organizationName,
       invitedBy: by.displayName,
       expiresAt: s.expiresAt.toISOString(),
@@ -268,7 +268,7 @@ export class InvitationsService {
         display_name: string;
         org_id: string;
         org_name: string;
-        org_kind: OrganizationKind;
+        org_type: OrganizationType;
         role: string;
         status: InvitationStatus;
         expires_at: Date;
@@ -280,7 +280,7 @@ export class InvitationsService {
         updated_at: Date;
       }[]
     >`
-      SELECT i.id::text, i.email, i.display_name, o.id::text AS org_id, o.name AS org_name, o.kind AS org_kind,
+      SELECT i.id::text, i.email, i.display_name, o.id::text AS org_id, o.name AS org_name, o.type AS org_type,
              i.role, CASE WHEN i.status = 'pending' AND i.expires_at <= now() THEN 'expired' ELSE i.status END AS status,
              i.expires_at, u.id::text AS inviter_id, u.display_name AS inviter_name,
              i.accepted_at, i.revoked_at, i.created_at, i.updated_at
@@ -293,7 +293,7 @@ export class InvitationsService {
       id: r.id,
       email: r.email,
       displayName: r.display_name,
-      organization: { id: r.org_id, name: r.org_name, kind: r.org_kind },
+      organization: { id: r.org_id, name: r.org_name, type: r.org_type },
       role: r.role,
       status: r.status,
       expiresAt: r.expires_at.toISOString(),

@@ -29,12 +29,13 @@ export const TimestampSchema = z.string();
 /** A quantity INPUT: a positive decimal with up to 3 places. */
 export const PositiveDecimalSchema = DecimalSchema.refine((v) => Number(v) > 0, 'must be greater than zero');
 
-export const ORGANIZATION_KINDS = ['PRUDENT', 'INVESTOR', 'INVESTEE'] as const;
-export type OrganizationKind = (typeof ORGANIZATION_KINDS)[number];
+/** An organization's category. `type`, lowercase, as Stripe, Paystack and GitHub name a category. */
+export const ORGANIZATION_TYPES = ['prudent', 'investor', 'investee'] as const;
+export type OrganizationType = (typeof ORGANIZATION_TYPES)[number];
 
 export const OrganizationSchema = z.object({
   id: z.uuid(),
-  kind: z.enum(ORGANIZATION_KINDS),
+  type: z.enum(ORGANIZATION_TYPES),
   name: z.string(),
   status: z.enum(['active', 'suspended']),
   createdAt: TimestampSchema,
