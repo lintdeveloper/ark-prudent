@@ -107,7 +107,7 @@ Failures return uniform authentication errors to the caller, so there is no orac
 | Agents | n/a | Suspend (kill switch) | Same as delegations. Pending approvals are cancelled. Issued decision tokens are refused at redemption |
 | Upstream tokens | Owned by the IdP | Introspection, or OpenID Shared Signals/CAEP later (status unverified) | Phase 5+ |
 
-**Revocation reaches every derived artefact:** child delegations, pending approval requests, unredeemed decision tokens and cached entity slices. A test proves each one is affected (see [18](18-quality-and-acceptance.md), scenario S-05).
+**Revocation reaches every derived artefact:** child delegations, pending approval requests, unredeemed decision tokens and cached entity slices. A test proves each one is affected (see document 18 (never written), scenario S-05).
 
 ## 4.7 Separation of human and machine authority
 

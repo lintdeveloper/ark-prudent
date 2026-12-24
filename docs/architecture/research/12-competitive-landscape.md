@@ -71,7 +71,7 @@ Prudent's five capabilities are abbreviated in the tables below:
 
 ## 12.5 Commercial assumptions to test before the build scales
 
-These are carried to [20](20-final-review.md):
+These are carried to document 20 (never written):
 - Will SaaS vendors and banks put an external decision service on their hot path? What latency budget and failure mode will they accept?
 - Who is the primary buyer: risk and compliance (pulled by evidence) or platform engineering (pulled by the decision API)? The pilot needs one.
 - Will Okta, Microsoft and AWS bundles be "good enough" for customers who have standardised on a single vendor?

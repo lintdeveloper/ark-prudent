@@ -131,6 +131,6 @@ Healthcare, e-commerce and enterprise SaaS run on the same model ([14](14-case-s
 | 14 Four case studies | [14](14-case-studies.md) |
 | 15 Repository structure | [15](15-repository-structure.md) |
 | 16 Architecture Decision Records | [adr/](adr/README.md) |
-| 17 Implementation roadmap | [17](17-roadmap.md) |
-| 18 Quality and acceptance criteria | [18](18-quality-and-acceptance.md) |
-| Final review and decisions needed | [20](20-final-review.md) |
+| 17 Implementation roadmap | document 17 (never written) |
+| 18 Quality and acceptance criteria | document 18 (never written) |
+| Final review and decisions needed | document 20 (never written) |

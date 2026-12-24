@@ -1,6 +1,6 @@
 # 11. Threat model
 
-**Status:** Proposed. This is a design-time model. It must be revisited at every phase exit ([17](17-roadmap.md)).
+**Status:** Proposed. This is a design-time model. It must be revisited at every phase exit (document 17 (never written)).
 
 **Method:**
 - **STRIDE** applied per trust boundary (TB1–TB5, [02](02-system-context-and-components.md)).
@@ -92,7 +92,7 @@ The fields for each threat are:
 - **Surface:** the API, the database, caches, jobs, evidence export.
 - **Impact:** a data breach, and corrupted decisions.
 - **Prevent:** the eight layers in [05](05-tenant-isolation.md): tenant taken from the issuer, RLS with transaction-local settings, separate roles, the branded `TenantScope`, tenant-prefixed cache keys, jobs re-scoped from their rows, AAD-bound encryption, and the tier-0 cross-tenant forbid.
-- **Detect:** a fitness test and a continuous cross-tenant canary that tries to read another tenant's data and expects zero rows (F-04, [18](18-quality-and-acceptance.md)).
+- **Detect:** a fitness test and a continuous cross-tenant canary that tries to read another tenant's data and expects zero rows (F-04, document 18 (never written)).
 - **Recover:** incident process; per-tenant key rotation.
 
 **T7 Policy tampering** (SOC 2 CC8.1, ISO 42001 A.2)

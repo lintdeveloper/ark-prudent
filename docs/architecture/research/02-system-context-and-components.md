@@ -85,7 +85,7 @@ flowchart LR
 
 | Container | Responsibility | Why a separate deployable |
 |---|---|---|
-| `api` | Synchronous paths: decisions, execution reports, approvals, admin, evidence reads | Latency-sensitive and horizontally scaled. The decision path has an SLO ([18](18-quality-and-acceptance.md)) |
+| `api` | Synchronous paths: decisions, execution reports, approvals, admin, evidence reads | Latency-sensitive and horizontally scaled. The decision path has an SLO (document 18 (never written)) |
 | `worker` | Asynchronous and scheduled work | Isolates slow and outbound I/O from the decision path. The worker boots the same dependency-injection container as the API, not a hand-built composition root |
 | `console` | Web UI for approvers and policy authors | Phase 3. A separate app because it is a browser surface with different security headers and session model |
 | `verifier` | CLI and library that verify evidence bundles without Prudent | Phase 4. Released as open source so auditors need not trust Prudent |

@@ -91,7 +91,7 @@ The entity slice is the minimal set of Cedar entities for one decision:
 - counter values;
 - tenant attributes.
 
-It is assembled by `decisions` from Postgres. It is hashed (`entity_slice_hash`) and stored with the decision, so the evidence shows *what Prudent knew* when it decided. This matters for liability ([20](20-final-review.md)). Personal data in the slice is stored as salted commitments, not plaintext, by default ([09](09-audit-and-evidence.md)).
+It is assembled by `decisions` from Postgres. It is hashed (`entity_slice_hash`) and stored with the decision, so the evidence shows *what Prudent knew* when it decided. This matters for liability (document 20 (never written)). Personal data in the slice is stored as salted commitments, not plaintext, by default ([09](09-audit-and-evidence.md)).
 
 ## 6.6 Policy lifecycle and change control
 
