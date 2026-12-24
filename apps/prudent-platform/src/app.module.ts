@@ -11,7 +11,6 @@ import { ProblemDetailsFilter } from './infrastructure/problem-details.filter';
 import { AuthorizationModule } from './modules/authorization/authorization.module';
 import { EvidenceModule } from './modules/evidence/evidence.module';
 import { IdentityModule } from './modules/identity/identity.module';
-import { PolicyModule } from './modules/policy/policy.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
 
 /** A client-supplied correlation id is accepted only if it is short and printable; otherwise we mint one. */
@@ -48,7 +47,6 @@ export class AppModule {
         IdentityModule.forRoot(config),
         AuthorizationModule,
         TenancyModule,
-        PolicyModule,
         EvidenceModule,
       ],
       controllers: [HealthController],
