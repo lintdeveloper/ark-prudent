@@ -10,6 +10,7 @@
   },
   "dependencies": {},
   "devDependencies": {
+    "@ark-prudent/auth": "workspace:*",
     "@ark-prudent/contracts": "workspace:*",
     "@ark-prudent/database": "workspace:*",
     "@ark-prudent/eslint-config": "workspace:*",

@@ -4,11 +4,11 @@ import {
   BookExposureSchema,
   MeSchema,
   PortfolioExposureSchema,
-  ProblemDetailsSchema,
-  RecordRepaymentResponseSchema,
+  RecordedRepaymentSchema,
   TransactionSchema,
 } from '@ark-prudent/contracts';
 import {
+  type SampleUserKey,
   createDatabaseClient,
   naira,
   sampleOrgId,
@@ -16,11 +16,12 @@ import {
   seedSampleData,
 } from '@ark-prudent/database';
 import { type Started, httpOk, startProcess, waitFor } from './processes';
+import { apiClient, createLogin, fieldCodes, runPasswordHash } from './session';
 
 /**
  * The first business milestone, end to end: the BUILT API as a process, a freshly seeded sample
- * book per run, and only HTTP. Every assertion is on what a caller can see or what the ledger
- * holds, never on internals.
+ * book per run, and only HTTP. Every caller signs in with email and password, as a portal does.
+ * Every assertion is on what a caller can see or what the ledger holds, never on internals.
  */
 const PORT = 3194;
 const API = `http://127.0.0.1:${PORT}`;
@@ -31,66 +32,33 @@ const owner = createDatabaseClient({
 const T1 = randomUUID();
 const T2 = randomUUID();
 let api: Started;
+const client = apiClient(API);
 
-const ROLE_OF: Record<string, string> = {
-  'prudent-admin': 'prudent_admin',
-  'prudent-analyst': 'prudent_analyst',
-  'prudent-verifier': 'prudent_verifier',
-  'investor-a': 'investor',
-  'investor-b': 'investor',
-  'alpha-user': 'investee',
-  'horizon-user': 'investee',
-  'meridian-user': 'investee',
-};
-const tokens = new Map<string, string>();
-async function token(
-  externalId: string,
-  tenantId: string = T1,
-  roles = [ROLE_OF[externalId] ?? 'investor'],
-): Promise<string> {
-  const key = `${tenantId}|${externalId}|${roles.join(',')}`;
-  if (!tokens.has(key)) {
-    const res = await fetch(`${API}/dev/auth/token`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ externalId, tenantId, roles }),
-    });
-    tokens.set(key, ((await res.json()) as { accessToken: string }).accessToken);
-  }
-  return tokens.get(key)!;
-}
-async function call(
-  externalId: string,
-  path: string,
-  init: RequestInit & { tenantId?: string; roles?: string[] } = {},
-) {
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    headers: {
-      authorization: `Bearer ${await token(externalId, init.tenantId, init.roles)}`,
-      'content-type': 'application/json',
-      ...(init.headers ?? {}),
-    },
-  });
-  return { status: res.status, body: await res.json() };
+/** Call as a seeded sample user (T1 unless `tenantId` says otherwise). */
+function call(key: SampleUserKey, path: string, init: RequestInit & { tenantId?: string } = {}) {
+  const { tenantId = T1, ...rest } = init;
+  return client.as(tenantId, key, path, rest);
 }
 const refs = (body: unknown) =>
   TransactionSchema.array()
     .parse(body)
     .map((t) => t.reference);
-const code = (body: unknown) => ProblemDetailsSchema.parse(body).code;
+const code = (body: unknown) => (body as { code: string }).code;
 const txId = (ref: string, tenant = T1) => sampleTransactionId(tenant, ref);
 const kobo = (n: number) => naira(n).toString();
 
 beforeAll(async () => {
-  await seedSampleData(owner, T1, `e2e-book-${T1.slice(0, 8)}`);
-  await seedSampleData(owner, T2, `e2e-book-${T2.slice(0, 8)}`);
+  const passwordHash = await runPasswordHash();
+  await seedSampleData(owner, T1, `e2e-book-${T1.slice(0, 8)}`, { passwordHash });
+  await seedSampleData(owner, T2, `e2e-book-${T2.slice(0, 8)}`, { passwordHash });
   api = startProcess('apps/prudent-platform/dist/main.js', {
     APP_ENV: 'test',
     LOG_LEVEL: 'warn',
     PORT: String(PORT),
     DATABASE_URL: process.env.DATABASE_URL,
-    DEV_AUTH_ENABLED: 'true',
+    AUTH_SECRET: 'e2e-monitoring-secret-0123456789abcdefghijklmnop',
+    // Every test signs in from 127.0.0.1; the per-IP limit has its own e2e in auth.e2e.spec.ts.
+    AUTH_RATE_LIMIT_PER_IP: '10000',
   });
   await waitFor(httpOk(`${API}/health/live`), 'API');
 });
@@ -101,13 +69,13 @@ afterAll(async () => {
 
 describe('who sees which transactions', () => {
   it('1. Investor A sees exactly the transactions it finances', async () => {
-    const { status, body } = await call('investor-a', '/v1/transactions');
+    const { status, items } = await call('investor-a', '/v1/transactions');
     expect(status).toBe(200);
-    expect(refs(body)).toEqual(['TX-ALPHA-SESAME', 'TX-HORIZON-SOYBEANS']);
+    expect(refs(items)).toEqual(['TX-ALPHA-SESAME', 'TX-HORIZON-SOYBEANS']);
   });
 
   it('2. Investor B sees exactly the transaction it finances', async () => {
-    expect(refs((await call('investor-b', '/v1/transactions')).body)).toEqual(['TX-MERIDIAN-LITHIUM']);
+    expect(refs((await call('investor-b', '/v1/transactions')).items)).toEqual(['TX-MERIDIAN-LITHIUM']);
   });
 
   it('3. Investor B cannot read Alpha by id (404, so existence does not leak)', async () => {
@@ -127,10 +95,10 @@ describe('who sees which transactions', () => {
   });
 
   it('5. an investee sees only its own records, and which investors have access to them', async () => {
-    expect(refs((await call('alpha-user', '/v1/transactions')).body)).toEqual(['TX-ALPHA-SESAME']);
+    expect(refs((await call('alpha-user', '/v1/transactions')).items)).toEqual(['TX-ALPHA-SESAME']);
     expect((await call('alpha-user', `/v1/transactions/${txId('TX-HORIZON-SOYBEANS')}`)).status).toBe(404);
     const grants = await call('alpha-user', `/v1/transactions/${txId('TX-ALPHA-SESAME')}/access-grants`);
-    expect(grants.body).toMatchObject([
+    expect(grants.items).toMatchObject([
       { investor: { name: 'Investor A' }, agreementReference: 'IA-ALPHA-2026-001', status: 'active' },
     ]);
   });
@@ -141,13 +109,13 @@ describe('who sees which transactions', () => {
   });
 
   it('6. Prudent staff (admin, analyst and verifier) see the whole operational book', async () => {
-    for (const s of ['prudent-admin', 'prudent-analyst', 'prudent-verifier'])
-      expect(refs((await call(s, '/v1/transactions')).body)).toHaveLength(3);
+    for (const s of ['prudent-admin', 'prudent-analyst', 'prudent-verifier'] as const)
+      expect(refs((await call(s, '/v1/transactions')).items)).toHaveLength(3);
   });
 
   it('shows each party only the organizations it deals with', async () => {
-    const names = async (s: string) =>
-      ((await call(s, '/v1/organizations')).body as { name: string }[]).map((o) => o.name).sort();
+    const names = async (s: SampleUserKey) =>
+      (await call(s, '/v1/organizations')).items.map((o) => String(o.name)).sort();
     expect(await names('investor-a')).toEqual(['Alpha Commodities', 'Horizon Trading', 'Investor A']);
     expect(await names('alpha-user')).toEqual(['Alpha Commodities', 'Investor A']);
     expect(await names('prudent-admin')).toHaveLength(6);
@@ -156,7 +124,7 @@ describe('who sees which transactions', () => {
 });
 
 describe('the caller cannot choose its own organization', () => {
-  it('7. a forged organization id in the query, a header or the token roles gains nothing', async () => {
+  it('7. a forged organization id in the query, a header or the sign-in body gains nothing', async () => {
     const forged = sampleOrgId(T1, 'investor-b');
     const viaQuery = await call(
       'investor-a',
@@ -165,15 +133,31 @@ describe('the caller cannot choose its own organization', () => {
     const viaHeader = await call('investor-a', '/v1/transactions', {
       headers: { 'x-organization-id': forged },
     });
-    expect(refs(viaQuery.body)).toEqual(['TX-ALPHA-SESAME', 'TX-HORIZON-SOYBEANS']);
-    expect(refs(viaHeader.body)).toEqual(['TX-ALPHA-SESAME', 'TX-HORIZON-SOYBEANS']);
-    // Claiming a Prudent role in the token does not make an investor's membership Prudent.
-    const escalated = await call('investor-a', '/v1/book/exposure', { roles: ['prudent_admin'] });
-    expect(escalated.status).toBe(403);
-    expect(code(escalated.body)).toBe('role_mismatch');
+    // Unknown query parameters are refused outright, naming each one.
+    expect(viaQuery.status).toBe(400);
+    expect(fieldCodes(viaQuery)).toEqual([
+      ['organizationId', 'not_allowed'],
+      ['investorOrganizationId', 'not_allowed'],
+    ]);
+    expect(refs(viaHeader.items)).toEqual(['TX-ALPHA-SESAME', 'TX-HORIZON-SOYBEANS']);
+    // A session carries no organization and no role, and sign-in will not accept one.
+    const smuggled = await client.send('/v1/auth/sign-in', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: 'investor.a@x.test',
+        password: 'whatever-password',
+        tenantId: T2,
+        role: 'prudent_admin',
+      }),
+    });
+    expect(smuggled.status).toBe(400);
+    expect(fieldCodes(smuggled)).toEqual([
+      ['tenantId', 'not_allowed'],
+      ['role', 'not_allowed'],
+    ]);
     // /v1/me reports the organization from the database, and exposes our user id only, never the
-    // identity provider's id (externalId).
-    const me = (await call('investor-a', '/v1/me')).body as { user: Record<string, unknown> };
+    // login's id (externalId).
+    const me = MeSchema.parse((await call('investor-a', '/v1/me')).body);
     expect(Object.keys(me.user).sort()).toEqual(['displayName', 'id']);
     expect(MeSchema.parse((await call('investor-a', '/v1/me')).body).organization.id).toBe(
       sampleOrgId(T1, 'investor-a'),
@@ -181,25 +165,25 @@ describe('the caller cannot choose its own organization', () => {
   });
 
   it('8. a user with no membership is denied', async () => {
-    const stranger = await call('nobody-at-all', '/v1/transactions', { roles: ['investor'] });
-    expect(stranger.status).toBe(403);
-    expect(code(stranger.body)).toBe('membership_required');
-    await owner.$executeRaw`INSERT INTO users (id, tenant_id, external_id, display_name)
-      VALUES (${randomUUID()}::uuid, ${T1}::uuid, 'no-membership', 'No Membership')`;
-    const noMembership = await call('no-membership', '/v1/me', { roles: ['investor'] });
-    expect(noMembership.status).toBe(403);
-    expect(code(noMembership.body)).toBe('membership_required');
+    const stranger = `stranger.${randomUUID().slice(0, 8)}@x.test`;
+    await createLogin(owner, T1, stranger);
+    const res = await client.asEmail(stranger, '/v1/transactions');
+    expect([res.status, code(res.body)]).toEqual([403, 'membership_required']);
+    const noMembership = `no-membership.${randomUUID().slice(0, 8)}@x.test`;
+    await createLogin(owner, T1, noMembership, { id: randomUUID(), displayName: 'No Membership' });
+    const me = await client.asEmail(noMembership, '/v1/me');
+    expect([me.status, code(me.body)]).toEqual([403, 'membership_required']);
   });
 
-  it('9. a suspended membership is denied', async () => {
+  it('9. a suspended membership is denied, and the session can still sign itself out', async () => {
     const userId = randomUUID();
-    await owner.$executeRaw`INSERT INTO users (id, tenant_id, external_id, display_name)
-      VALUES (${userId}::uuid, ${T1}::uuid, 'suspended-investor', 'Suspended')`;
+    const email = `suspended.${randomUUID().slice(0, 8)}@x.test`;
+    await createLogin(owner, T1, email, { id: userId, displayName: 'Suspended' });
     await owner.$executeRaw`INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_kind, role, status)
       VALUES (${randomUUID()}::uuid, ${T1}::uuid, ${userId}::uuid, ${sampleOrgId(T1, 'investor-a')}::uuid, 'INVESTOR', 'investor', 'suspended')`;
-    const res = await call('suspended-investor', '/v1/transactions', { roles: ['investor'] });
-    expect(res.status).toBe(403);
-    expect(code(res.body)).toBe('membership_inactive');
+    const res = await client.asEmail(email, '/v1/transactions');
+    expect([res.status, code(res.body)]).toEqual([403, 'membership_inactive']);
+    expect((await client.asEmail(email, '/v1/auth/sign-out', { method: 'POST' })).status).toBe(200);
   });
 
   it('enforces route roles: an investor cannot create a transaction, an investee cannot read the book', async () => {
@@ -210,16 +194,17 @@ describe('the caller cannot choose its own organization', () => {
     );
   });
 
-  it('13. tenants stay apart: the same external id in another tenant sees that tenant only', async () => {
+  it('13. tenants stay apart: the same sample role in another tenant sees that tenant only', async () => {
     const other = await call('investor-a', '/v1/transactions', { tenantId: T2 });
     expect(
       TransactionSchema.array()
-        .parse(other.body)
+        .parse(other.items)
         .map((t) => t.id),
     ).toEqual([txId('TX-ALPHA-SESAME', T2), txId('TX-HORIZON-SOYBEANS', T2)]);
     expect(
       (await call('investor-a', `/v1/transactions/${txId('TX-ALPHA-SESAME')}`, { tenantId: T2 })).status,
     ).toBe(404);
+    expect((await call('investor-a', `/v1/transactions/${txId('TX-ALPHA-SESAME', T2)}`)).status).toBe(404);
   });
 });
 
@@ -228,20 +213,20 @@ describe('exposure is calculated, not stored', () => {
     const a = PortfolioExposureSchema.parse((await call('investor-a', '/v1/portfolio/exposure')).body);
     const b = PortfolioExposureSchema.parse((await call('investor-b', '/v1/portfolio/exposure')).body);
     const book = BookExposureSchema.parse((await call('prudent-admin', '/v1/book/exposure')).body);
-    expect(a.totals.outstandingPrincipalKobo).toBe(kobo(130_000_000));
-    expect(b.totals.outstandingPrincipalKobo).toBe(kobo(50_000_000));
-    expect(book.totals.outstandingPrincipalKobo).toBe(kobo(180_000_000));
-    expect(Object.fromEntries(a.transactions.map((t) => [t.reference, t.outstandingPrincipalKobo]))).toEqual({
+    expect(a.totals.outstandingPrincipal).toBe(kobo(130_000_000));
+    expect(b.totals.outstandingPrincipal).toBe(kobo(50_000_000));
+    expect(book.totals.outstandingPrincipal).toBe(kobo(180_000_000));
+    expect(Object.fromEntries(a.transactions.map((t) => [t.reference, t.outstandingPrincipal]))).toEqual({
       'TX-ALPHA-SESAME': kobo(80_000_000),
       'TX-HORIZON-SOYBEANS': kobo(50_000_000),
     });
     expect(b.transactions).toEqual([
       expect.objectContaining({
         reference: 'TX-MERIDIAN-LITHIUM',
-        outstandingPrincipalKobo: kobo(50_000_000),
+        outstandingPrincipal: kobo(50_000_000),
       }),
     ]);
-    expect(book.byInvestor.map((i) => [i.name, i.totals.outstandingPrincipalKobo])).toEqual([
+    expect(book.byInvestor.map((i) => [i.name, i.totals.outstandingPrincipal])).toEqual([
       ['Investor A', kobo(130_000_000)],
       ['Investor B', kobo(50_000_000)],
     ]);
@@ -249,43 +234,48 @@ describe('exposure is calculated, not stored', () => {
 });
 
 describe('recording repayments (workflow step 8)', () => {
-  const repay = (body: object, externalId = 'prudent-analyst', tx = txId('TX-ALPHA-SESAME', T2)) =>
-    call(externalId, `/v1/transactions/${tx}/repayments`, {
+  const repay = (body: object, as: SampleUserKey = 'prudent-analyst', tx = txId('TX-ALPHA-SESAME', T2)) =>
+    call(as, `/v1/transactions/${tx}/repayments`, {
       method: 'POST',
       body: JSON.stringify(body),
       tenantId: T2,
     });
   const exposureA = async () =>
     PortfolioExposureSchema.parse((await call('investor-a', '/v1/portfolio/exposure', { tenantId: T2 })).body)
-      .totals.outstandingPrincipalKobo;
+      .totals.outstandingPrincipal;
 
   it('updates both the investor dashboard figure and the investee view, and replays a re-sent receipt', async () => {
     const first = await repay({
-      amountKobo: kobo(5_000_000),
+      amount: kobo(5_000_000),
       receivedOn: '2026-12-20',
       reference: 'RCPT-ALPHA-002',
     });
     expect(first.status).toBe(201);
-    expect(RecordRepaymentResponseSchema.parse(first.body)).toMatchObject({
-      replayed: false,
-      outstandingPrincipalKobo: kobo(75_000_000),
+    const recorded = RecordedRepaymentSchema.parse(first.body);
+    expect(recorded).toMatchObject({ amount: kobo(5_000_000), currency: 'NGN', reference: 'RCPT-ALPHA-002' });
+    expect(recorded.transaction).toMatchObject({
+      reference: 'TX-ALPHA-SESAME',
+      outstandingPrincipal: kobo(75_000_000),
     });
+    expect(first.envelope.message).toBe('Repayment recorded');
+    expect(first.headers.get('idempotent-replayed')).toBeNull();
     expect(await exposureA()).toBe(kobo(125_000_000));
     const alpha = TransactionSchema.parse(
       (await call('alpha-user', `/v1/transactions/${txId('TX-ALPHA-SESAME', T2)}`, { tenantId: T2 })).body,
     );
-    expect(alpha.outstandingPrincipalKobo).toBe(kobo(75_000_000));
+    expect(alpha.outstandingPrincipal).toBe(kobo(75_000_000));
 
     const again = await repay({
-      amountKobo: kobo(5_000_000),
+      amount: kobo(5_000_000),
       receivedOn: '2026-12-20',
       reference: 'RCPT-ALPHA-002',
     });
     expect(again.status).toBe(200);
-    expect(again.body).toMatchObject({ replayed: true });
+    expect(again.headers.get('idempotent-replayed')).toBe('true');
+    expect(RecordedRepaymentSchema.parse(again.body).id).toBe(recorded.id);
     expect(await exposureA()).toBe(kobo(125_000_000)); // counted once
     const reused = await repay({
-      amountKobo: kobo(6_000_000),
+      amount: kobo(6_000_000),
       receivedOn: '2026-12-20',
       reference: 'RCPT-ALPHA-002',
     });
@@ -295,19 +285,23 @@ describe('recording repayments (workflow step 8)', () => {
 
   it('11. refuses a repayment that would make outstanding principal negative, and changes nothing', async () => {
     const res = await repay({
-      amountKobo: kobo(75_000_001),
+      amount: kobo(75_000_001),
       receivedOn: '2026-12-21',
       reference: 'RCPT-TOO-MUCH',
     });
     expect(res.status).toBe(422);
-    expect(code(res.body)).toBe('repayment_exceeds_outstanding');
+    expect(res.body).toMatchObject({
+      code: 'repayment_exceeds_outstanding',
+      fields: [{ field: 'amount', code: 'too_big' }],
+      meta: { outstandingPrincipal: kobo(75_000_000), currency: 'NGN' },
+    });
     expect(await exposureA()).toBe(kobo(125_000_000));
   });
 
   it('12. concurrent repayments cannot over-repay: two ₦50m against ₦75m, exactly one is recorded', async () => {
     const results = await Promise.all([
-      repay({ amountKobo: kobo(50_000_000), receivedOn: '2026-12-22', reference: 'RCPT-RACE-1' }),
-      repay({ amountKobo: kobo(50_000_000), receivedOn: '2026-12-22', reference: 'RCPT-RACE-2' }),
+      repay({ amount: kobo(50_000_000), receivedOn: '2026-12-22', reference: 'RCPT-RACE-1' }),
+      repay({ amount: kobo(50_000_000), receivedOn: '2026-12-22', reference: 'RCPT-RACE-2' }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([201, 422]);
     const ledger = await owner.$queryRaw<{ n: bigint; s: string }[]>`
@@ -318,10 +312,7 @@ describe('recording repayments (workflow step 8)', () => {
   });
 
   it('only Prudent operators record repayments', async () => {
-    const res = await repay(
-      { amountKobo: '100', receivedOn: '2026-12-22', reference: 'RCPT-X' },
-      'investor-a',
-    );
+    const res = await repay({ amount: '100', receivedOn: '2026-12-22', reference: 'RCPT-X' }, 'investor-a');
     expect(res.status).toBe(403);
   });
 });
@@ -333,10 +324,10 @@ describe('creating a transaction (workflow step 1)', () => {
       investeeOrganizationId: sampleOrgId(T2, 'alpha'),
       investorOrganizationId: sampleOrgId(T2, 'investor-b'),
       commodity: 'Sesame',
-      capitalDeployedKobo: kobo(40_000_000),
+      capitalDeployed: kobo(40_000_000),
       expectedVolume: '40.000',
-      procurementPriceKobo: kobo(1_000_000),
-      projectedSalePriceKobo: kobo(1_250_000),
+      procurementPrice: kobo(1_000_000),
+      projectedSalePrice: kobo(1_250_000),
       startDate: '2026-12-01',
       maturityDate: '2027-05-31',
       deviationThresholdBps: 1000,
@@ -353,14 +344,14 @@ describe('creating a transaction (workflow step 1)', () => {
     expect(created.status).toBe(201);
     const t = TransactionSchema.parse(created.body);
     expect(t).toMatchObject({
-      outstandingPrincipalKobo: kobo(40_000_000),
+      outstandingPrincipal: kobo(40_000_000),
       investor: { name: 'Investor B' },
       investee: { name: 'Alpha Commodities' },
     });
-    expect(refs((await call('investor-b', '/v1/transactions', { tenantId: T2 })).body)).toContain(
+    expect(refs((await call('investor-b', '/v1/transactions', { tenantId: T2 })).items)).toContain(
       'TX-ALPHA-SESAME-2',
     );
-    expect(refs((await call('investor-a', '/v1/transactions', { tenantId: T2 })).body)).not.toContain(
+    expect(refs((await call('investor-a', '/v1/transactions', { tenantId: T2 })).items)).not.toContain(
       'TX-ALPHA-SESAME-2',
     );
     const audit = await owner.$queryRaw<{ n: bigint }[]>`
@@ -395,10 +386,10 @@ describe('review hardening (S1/session-5)', () => {
     investeeOrganizationId: sampleOrgId(T2, 'meridian'),
     investorOrganizationId: sampleOrgId(T2, 'investor-b'),
     commodity: 'Lithium',
-    capitalDeployedKobo: kobo(10_000_000),
+    capitalDeployed: kobo(10_000_000),
     expectedVolume: '5.000',
-    procurementPriceKobo: kobo(3_000_000),
-    projectedSalePriceKobo: kobo(3_600_000),
+    procurementPrice: kobo(3_000_000),
+    projectedSalePrice: kobo(3_600_000),
     startDate: '2027-02-01',
     maturityDate: '2027-08-31',
     deviationThresholdBps: 1000,
@@ -420,9 +411,9 @@ describe('review hardening (S1/session-5)', () => {
 
   it('answers 400, not 500, for zero or out-of-range money and zero volume', async () => {
     for (const [i, over] of [
-      { capitalDeployedKobo: '0' },
-      { procurementPriceKobo: '0' },
-      { capitalDeployedKobo: '9999999999999999999' },
+      { capitalDeployed: '0' },
+      { procurementPrice: '0' },
+      { capitalDeployed: '9999999999999999999' },
       { expectedVolume: '0' },
     ].entries()) {
       const res = await create({ reference: `TX-BAD-MONEY-${i}`, ...over });
@@ -434,7 +425,7 @@ describe('review hardening (S1/session-5)', () => {
       {
         method: 'POST',
         body: JSON.stringify({
-          amountKobo: '9999999999999999999',
+          amount: '9999999999999999999',
           receivedOn: '2026-12-24',
           reference: 'R-HUGE',
         }),
@@ -449,12 +440,37 @@ describe('review hardening (S1/session-5)', () => {
     expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
   });
 
-  it("does not present an investor's portfolio as the book, whatever extra roles the token carries", async () => {
-    const book = await call('investor-a', '/v1/book/exposure', { roles: ['investor', 'prudent_verifier'] });
+  it("does not present an investor's portfolio as the book, nor Prudent's book as a portfolio", async () => {
+    const book = await call('investor-a', '/v1/book/exposure');
     expect([book.status, code(book.body)]).toEqual([403, 'forbidden']);
-    const portfolio = await call('prudent-admin', '/v1/portfolio/exposure', {
-      roles: ['prudent_admin', 'investor'],
-    });
+    const portfolio = await call('prudent-admin', '/v1/portfolio/exposure');
     expect([portfolio.status, code(portfolio.body)]).toEqual([403, 'forbidden']);
+  });
+
+  it('refuses money sent as a JSON number, naming the field', async () => {
+    const res = await create({ reference: 'TX-NUMBER-MONEY', capitalDeployed: 10_000_000 });
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      code: 'validation_failed',
+      fields: [{ field: 'capitalDeployed', code: 'invalid_amount' }],
+    });
+  });
+
+  it('pages a list with a cursor, and every page is in the envelope', async () => {
+    const first = await call('prudent-admin', '/v1/transactions?perPage=2', { tenantId: T2 });
+    expect(first.envelope).toMatchObject({
+      status: true,
+      message: 'Transactions retrieved',
+      meta: { perPage: 2 },
+    });
+    const cursor = (first.envelope.meta as { nextCursor: string }).nextCursor;
+    expect(cursor).toBe(first.items[1]!.id);
+    const second = await call('prudent-admin', `/v1/transactions?perPage=2&cursor=${cursor}`, {
+      tenantId: T2,
+    });
+    const all = await call('prudent-admin', '/v1/transactions?perPage=100', { tenantId: T2 });
+    expect([...first.items, ...second.items].map((t) => t.id)).toEqual(
+      all.items.slice(0, first.items.length + second.items.length).map((t) => t.id),
+    );
   });
 });

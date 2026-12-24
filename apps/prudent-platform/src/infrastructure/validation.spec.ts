@@ -14,13 +14,14 @@ const fieldsOf = (schema: Parameters<typeof parseInput>[0], input: unknown) => {
 
 describe('parseInput', () => {
   it('lists every failing field with a stable code', () => {
-    expect(fieldsOf(SignInRequestSchema, { email: 'not-an-email' })).toEqual({
-      code: 'validation_failed',
-      fields: [
-        { field: 'email', code: 'invalid_format', message: expect.any(String) },
-        { field: 'password', code: 'required', message: 'This field is required.' },
-      ],
-    });
+    const r = fieldsOf(SignInRequestSchema, { email: 'not-an-email' });
+    expect(r?.code).toBe('validation_failed');
+    expect(r?.fields?.map((f) => [f.field, f.code])).toEqual([
+      ['email', 'invalid_format'],
+      ['password', 'required'],
+    ]);
+    expect(r?.fields?.[1]?.message).toBe('This field is required.');
+    expect(r?.fields?.every((f) => f.message.endsWith('.'))).toBe(true);
   });
 
   it('refuses money sent as a JSON number, with the field code invalid_amount', () => {
@@ -29,7 +30,8 @@ describe('parseInput', () => {
       receivedOn: '2026-12-01',
       reference: 'R1',
     });
-    expect(r?.fields).toEqual([{ field: 'amount', code: 'invalid_amount', message: expect.any(String) }]);
+    expect(r?.fields?.map((f) => [f.field, f.code])).toEqual([['amount', 'invalid_amount']]);
+    expect(r?.fields?.[0]?.message).toContain('string of digits');
   });
 
   it('reports each unknown key at the key itself, so a client cannot smuggle a field in', () => {

@@ -159,14 +159,17 @@ export class InvitationsService {
     const authUserId = randomUUID();
 
     await withTenantTx(this.db, tenantScope(found.tenant_id), async (tx) => {
-      const taken = await tx.$queryRaw<unknown[]>`SELECT 1 FROM auth_user WHERE email = ${found.email}`;
-      if (taken.length > 0) throw new ApiException('already_member');
+      // The function locks the invitation FIRST: a second, simultaneous accept waits on that lock
+      // and then finds it used (410), instead of racing ahead to another check.
       const [accepted] = await tx.$queryRaw<
         { invitation_id: string; user_id: string; membership_id: string }[]
       >`
         SELECT invitation_id::text, user_id::text, membership_id::text
           FROM prudent_accept_invitation(${tokenHash}, ${authUserId}::uuid, ${found.email})`;
       if (!accepted) throw unavailable();
+      // Someone who got a login some other way since the invitation was sent: roll everything back.
+      const taken = await tx.$queryRaw<unknown[]>`SELECT 1 FROM auth_user WHERE email = ${found.email}`;
+      if (taken.length > 0) throw new ApiException('already_member');
       await tx.$executeRaw`
         INSERT INTO auth_user (id, tenant_id, name, email, email_verified)
         VALUES (${authUserId}::uuid, ${found.tenant_id}::uuid, ${found.display_name}, ${found.email}, true)`;
