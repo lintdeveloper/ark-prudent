@@ -123,6 +123,26 @@ Tokens stop working when the API restarts (including a `--watch` reload after a 
 
 In Swagger (`/docs`), call `POST /dev/auth/token`, then paste `accessToken` into **Authorize**.
 
+## Sample data
+
+```bash
+pnpm db:seed     # development/test only; idempotent; loads the assessment's book into the dev tenant
+```
+
+Then mint a token for a seeded subject with the dev issuer (`DEV_AUTH_ENABLED=true`). The token's role must match the user's membership role:
+
+| Subject                                                | Role                                                   | Organization                                          |
+| ------------------------------------------------------ | ------------------------------------------------------ | ----------------------------------------------------- |
+| `prudent-admin`, `prudent-analyst`, `prudent-verifier` | `prudent_admin`, `prudent_analyst`, `prudent_verifier` | Prudent Monitoring                                    |
+| `investor-a`, `investor-b`                             | `investor`                                             | Investor A, Investor B                                |
+| `alpha-user`, `horizon-user`, `meridian-user`          | `investee`                                             | Alpha Commodities, Horizon Trading, Meridian Minerals |
+
+```bash
+TOKEN=$(curl -s -X POST localhost:3100/dev/auth/token -H 'content-type: application/json' \
+  -d '{"subject":"investor-a","roles":["investor"]}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')
+curl -s localhost:3100/v1/portfolio/exposure -H "authorization: Bearer $TOKEN"
+```
+
 ## Tests
 
 ```bash
@@ -140,4 +160,4 @@ pnpm infra:down              # stop and keep data
 docker compose down -v       # stop and DELETE the local database volume
 ```
 
-The evidence table refuses `TRUNCATE` and `DELETE` even for the owner, by design. Wiping local evidence therefore means deleting the volume.
+The audit and repayment tables refuse `TRUNCATE` and `DELETE` even for the owner, by design. Wiping them therefore means deleting the volume.

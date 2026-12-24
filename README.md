@@ -4,7 +4,7 @@
 
 The scope is defined by [the Ark assessment](docs/product/ark-assessment.md).
 
-> **Status: engineering foundation.** The workspace, five applications, shared packages, database foundations (tenant isolation, audit trail, outbox, inbox, idempotency), tests and CI are in place and verified. **The monitoring domain is not built yet**: transactions, monitoring reports, evidence uploads, repayments, risk alerts and commodity prices. See [Status](#status).
+> **Status: first business milestone.** The foundation (five applications, tenant isolation, audit trail, outbox, tests) plus organizations, memberships, transactions, investor access grants, principal repayments and exposure, with record-level access enforced in the API and by row-level security. **Not built yet:** monitoring reports, evidence uploads, risk alerts, recommendations, commodity prices and the portal screens. See [Status](#status).
 
 ## Repository
 
@@ -77,12 +77,13 @@ pnpm dev:api · pnpm dev:worker · pnpm dev:admin · pnpm dev:investor · pnpm d
 
 ## Status
 
-| Area                                                                                      | State                                                                                                                                  |
-| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Workspace, Turborepo pipeline, configs, CI workflow                                       | Built. The CI workflow is written but **not yet run on GitHub** (no remote)                                                            |
-| prudent-platform bootstrap: config, logging, errors, correlation, health, OpenAPI, guards | Built and e2e-tested                                                                                                                   |
-| prudent-worker: relay, retries, dead-letter, inbox, heartbeat, graceful drain             | Built and e2e-tested. No consumers yet                                                                                                 |
-| Three portals: shell, API status, health, standalone output                               | Built and e2e-tested. No product screens, no auth                                                                                      |
-| Tenant isolation, roles, outbox, idempotency, audit trail (database)                      | Built and integration-tested; guards proven by injection                                                                               |
-| Identity provider, portal auth, hosting, telemetry backend, API contract style            | **Awaiting approval** (ADR-013, ADR-018, ADR-019, ADR-017, ADR-014)                                                                    |
-| Monitoring domain: transactions, reports, evidence, repayments, alerts, commodity prices  | **Not built.** Next sessions, in the order of the [assessment workflow](docs/product/ark-assessment.md#6-required-end-to-end-workflow) |
+| Area                                                                                      | State                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspace, Turborepo pipeline, configs, CI workflow                                       | Built. The repository is on GitHub (private). The workflow has **not run yet**: nothing has been pushed since it was published, and no PR has been opened. It can now also be started by hand (`workflow_dispatch`) |
+| prudent-platform bootstrap: config, logging, errors, correlation, health, OpenAPI, guards | Built and e2e-tested                                                                                                                                                                                                |
+| prudent-worker: relay, retries, dead-letter, inbox, heartbeat, graceful drain             | Built and e2e-tested. No consumers yet                                                                                                                                                                              |
+| Three portals: shell, API status, health, standalone output                               | Built and e2e-tested. No product screens, no auth                                                                                                                                                                   |
+| Tenant isolation, roles, outbox, idempotency, audit trail (database)                      | Built and integration-tested; guards proven by injection                                                                                                                                                            |
+| Identity provider, portal auth, hosting, telemetry backend, API contract style            | **Awaiting approval** (ADR-013, ADR-018, ADR-019, ADR-017, ADR-014)                                                                                                                                                 |
+| Organizations, memberships, transactions, access grants, repayments, exposure (API)       | Built in S1/session-5 (ADR-023); integration- and e2e-tested, access layers proven by injection. Sample book: `pnpm db:seed`                                                                                        |
+| Monitoring reports, evidence, alerts, recommendations, commodity prices, portal screens   | **Not built.** Next sessions, in the order of the [assessment workflow](docs/product/ark-assessment.md#6-required-end-to-end-workflow)                                                                              |

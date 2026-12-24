@@ -6,6 +6,23 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-5: organizations, transactions, repayments and exposure
+
+- **Audit trail renamed** from `evidence_*` to `audit_*` by a new migration (the earlier ones are
+  unchanged); `EvidenceService` is now `AuditTrailService`. "Evidence" is free for monitoring evidence.
+- **Monitoring domain, first milestone (ADR-023):** organizations (Prudent, investor, investee),
+  users, memberships, transactions, investor access grants and an append-only principal repayment
+  ledger. Money is integer kobo.
+- **Access:** subject → user → membership → organization, resolved from the database on every
+  request; client-supplied organization ids are never used. Explicit query predicates plus
+  record-level RLS. An investee cannot end its investor's access while principal is outstanding.
+- **APIs:** `/v1/me`, `/v1/organizations`, `/v1/transactions` (create, list, get, access grants,
+  repayments), `/v1/portfolio/exposure`, `/v1/book/exposure`.
+- **Sample data:** `pnpm db:seed` loads the assessment's book (exposure ₦80m / ₦50m / ₦50m; Investor A
+  ₦130m, Investor B ₦50m; book ₦180m).
+- **CI:** `workflow_dispatch` added; README no longer claims there is no remote.
+- Tests: 19 new integration tests (as the runtime role) and 20 new e2e tests.
+
 ### S1/session-4: scope cleanup to Prudent Monitoring
 
 - The repository now describes one product: **Prudent Monitoring**, as defined by the Ark
