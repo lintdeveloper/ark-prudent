@@ -75,6 +75,11 @@ As built in S1/session-6. Every response uses the envelope (ADR-024). Better Aut
 | `POST /v1/invitations/accept`                  | public, rate-limited | 200 `Welcome. Your account is ready.` · a session | 400 weak password · 409 `already_member` · 410 · 429                                                              |
 | `GET /v1/me`                                   | any member           | 200                                               | 401 · 403 `membership_required` / `membership_inactive`                                                           |
 
+Privacy across tenants: `already_member` on create means "already in THIS workspace". A login that
+exists in another tenant is not revealed to this tenant's administrators: the invitation is created
+and sent, and the person holding the link (the owner of the email) is told at acceptance that the email
+already has an account. Logins are unique per email across all tenants.
+
 Changes from the decision draft: the routes are ours, not Better Auth's names; the token comes back in
 the body (`data.token`), not a `set-auth-token` header; **lookup is a POST** so the link token never
 sits in a URL that access logs or proxies keep; **accept answers 200**, not 201, because it returns a

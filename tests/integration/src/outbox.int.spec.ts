@@ -26,7 +26,11 @@ afterAll(async () => {
   await Promise.all([ownerDb.$disconnect(), appDb.$disconnect(), w1.$disconnect(), w2.$disconnect()]);
 });
 
-async function enqueue(n: number, rollback = false): Promise<string[]> {
+async function enqueue(
+  n: number,
+  rollback = false,
+  payload: (id: string) => Record<string, unknown> = (id) => ({ approvalId: id }),
+): Promise<string[]> {
   const ids = Array.from({ length: n }, () => randomUUID());
   await withTenantTx(appDb, tenantScope(tenant), async (tx) => {
     for (const id of ids) {
@@ -37,7 +41,7 @@ async function enqueue(n: number, rollback = false): Promise<string[]> {
         tenantId: tenant,
         occurredAt: new Date().toISOString(),
         correlationId: 'it',
-        payload: { approvalId: id },
+        payload: payload(id),
       });
     }
     if (rollback) throw new Error('rolled back');
@@ -46,6 +50,12 @@ async function enqueue(n: number, rollback = false): Promise<string[]> {
   });
   return ids;
 }
+
+const payloadOf = async (id: string) =>
+  (
+    await ownerDb.$queryRaw<{ payload: unknown }[]>`
+      SELECT envelope->'payload' AS payload FROM outbox_events WHERE id = ${id}::uuid`
+  )[0]?.payload;
 
 const statusOf = async (id: string) =>
   (
@@ -106,6 +116,25 @@ describe('transactional outbox', () => {
     }
     expect(await statusOf(id!)).toMatchObject({ status: 'dead', attempts: 3 });
     expect(await claimOutboxBatch(w1, { workerId: 'w1', batchSize: 10, leaseMs: 30_000 })).toEqual([]);
+  });
+
+  it('a dead event keeps no email link: the credential in it is dropped, the rest is kept', async () => {
+    const [id] = await enqueue(1, false, () => ({
+      to: 'ada@example.com',
+      link: 'https://x/invite?token=live',
+    }));
+    const [e] = await claimOutboxBatch(w1, { workerId: 'w1', batchSize: 10, leaseMs: 30_000 });
+    expect(e?.id).toBe(id);
+    // A retry keeps the link: the next attempt still has to send it.
+    expect(await markOutboxFailed(w1, id!, 'w1', { error: 'smtp', maxAttempts: 2, retryDelayMs: 0 })).toBe(
+      'retry_scheduled',
+    );
+    expect(await payloadOf(id!)).toEqual({ to: 'ada@example.com', link: 'https://x/invite?token=live' });
+    await claimOutboxBatch(w1, { workerId: 'w1', batchSize: 10, leaseMs: 30_000 });
+    expect(await markOutboxFailed(w1, id!, 'w1', { error: 'smtp', maxAttempts: 2, retryDelayMs: 0 })).toBe(
+      'dead_lettered',
+    );
+    expect(await payloadOf(id!)).toEqual({ to: 'ada@example.com' });
   });
 
   it('the inbox makes a redelivered event a no-op for a consumer', async () => {

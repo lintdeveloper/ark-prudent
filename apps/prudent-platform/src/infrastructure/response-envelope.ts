@@ -1,3 +1,4 @@
+import { ApiException } from './api-exception';
 import {
   type CallHandler,
   type ExecutionContext,
@@ -37,7 +38,19 @@ export function paginate<T>(
   key: (item: T) => string,
   query: { perPage: number; cursor?: string },
 ): Page<T> {
-  const start = query.cursor === undefined ? 0 : items.findIndex((i) => key(i) === query.cursor) + 1;
+  let start = 0;
+  if (query.cursor !== undefined) {
+    const at = items.findIndex((i) => key(i) === query.cursor);
+    // A cursor that names nothing in the list (stale, or from another filter) must not silently restart
+    // at page 1: a client paging to the end would loop or see duplicates.
+    if (at < 0)
+      throw new ApiException('validation_failed', {
+        fields: [
+          { field: 'cursor', code: 'invalid_value', message: 'This cursor is not valid for this list.' },
+        ],
+      });
+    start = at + 1;
+  }
   const slice = items.slice(start, start + query.perPage);
   const more = start + query.perPage < items.length;
   return new Page(slice, {

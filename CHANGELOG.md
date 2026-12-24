@@ -23,8 +23,9 @@ is released yet.
 - **Invitations (ADR-018):** create, list, resend, revoke, lookup and accept. One-transaction accept
   under a row lock. The worker emails the link (SMTP; Mailpit locally) and then deletes it from the
   stored event. Password reset emails the same way and ends every session.
-- **Rate limits:** Postgres fixed window per IP and per account; `x-forwarded-for` trusted only with a
-  portal key (`PORTAL_KEYS`).
+- **Rate limits:** Postgres fixed window per IP (IPv6 per /64) and per account (failed sign-ins only;
+  a correct password clears them); `x-forwarded-for` trusted only with a portal key (`PORTAL_KEYS`),
+  which is redacted from logs.
 - **Removed:** the development token issuer (`POST /dev/auth/token`, `DEV_AUTH_ENABLED`), the JOSE
   verifier, `GET /v1/identity/me`, `AUTH_ISSUER`/`AUTH_JWKS_URL`, and the `role_mismatch` check.
 - **New configuration:** `AUTH_SECRET` (required), `PORTAL_URL_*`, `PORTAL_KEYS`, `SESSION_*`,
@@ -32,7 +33,7 @@ is released yet.
 - **Migration** `20261226090000_authentication`: `auth_user`, `auth_session`, `auth_account`,
   `auth_verification`, `invitations` (RLS, CHECKs, SECURITY DEFINER preview and accept functions),
   `rate_limit_buckets`.
-- **Tests:** unit 62 → 78, integration 48 → 57, e2e 50 → 60; every e2e response is checked against the
+- **Tests:** unit 62 → 85, integration 48 → 58, e2e 50 → 64; every e2e response is checked against the
   envelope.
 
 ### S1/session-5: organizations, transactions, repayments and exposure

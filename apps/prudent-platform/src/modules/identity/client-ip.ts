@@ -16,9 +16,31 @@ type IpRequest = {
 export function clientIp(req: IpRequest, portalKeys: readonly string[]): string {
   const direct = req.socket?.remoteAddress ?? 'unknown';
   const key = header(req, 'x-portal-key');
-  if (!key || !portalKeys.some((k) => constantTimeEquals(k, key))) return direct;
+  if (!key || !portalKeys.some((k) => constantTimeEquals(k, key))) return rateLimitAddress(direct);
   const forwarded = header(req, 'x-forwarded-for')?.split(',')[0]?.trim();
-  return forwarded && /^[0-9a-fA-F:.]{2,45}$/.test(forwarded) ? forwarded : direct;
+  return rateLimitAddress(forwarded && /^[0-9a-fA-F:.]{2,45}$/.test(forwarded) ? forwarded : direct);
+}
+
+/**
+ * The address a limit is counted against. One IPv6 subscriber is normally given a whole /64, so
+ * counting each address separately would let them take a fresh one per request: an IPv6 address
+ * counts as its /64. IPv4, and IPv4 mapped into IPv6, count as the single address.
+ */
+export function rateLimitAddress(ip: string): string {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1]!;
+  if (!ip.includes(':')) return ip;
+  const [head = '', tail] = ip.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups =
+    tail === undefined
+      ? left
+      : [...left, ...Array<string>(8 - left.length - right.length).fill('0'), ...right];
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+(?=.)/, ''))
+    .join(':')}::/64`;
 }
 
 function header(req: IpRequest, name: string): string | undefined {

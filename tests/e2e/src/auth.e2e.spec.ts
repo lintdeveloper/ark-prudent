@@ -21,6 +21,8 @@ const owner = createDatabaseClient({
   applicationName: 'e2e-owner',
 });
 const T = randomUUID();
+/** A second tenant, to prove nothing about it is revealed to T's administrators. */
+const T2 = randomUUID();
 const client = apiClient(API);
 const ADMIN = () => sampleUserEmail(T, 'prudent-admin');
 const apiEnv = (port: number, over: Record<string, string> = {}) => ({
@@ -60,12 +62,15 @@ const invite = async (over: Record<string, string> = {}) =>
   );
 
 beforeAll(async () => {
-  await seedSampleData(owner, T, `e2e-auth-${T.slice(0, 8)}`, { passwordHash: await runPasswordHash() });
+  const passwordHash = await runPasswordHash();
+  await seedSampleData(owner, T, `e2e-auth-${T.slice(0, 8)}`, { passwordHash });
+  await seedSampleData(owner, T2, `e2e-auth-${T2.slice(0, 8)}`, { passwordHash });
   sink = await startSmtpSink();
   api = startProcess('apps/prudent-platform/dist/main.js', apiEnv(PORT));
   limited = startProcess(
     'apps/prudent-platform/dist/main.js',
-    apiEnv(LIMITED_PORT, { AUTH_RATE_LIMIT_PER_IP: '3' }),
+    // Logs at info so a test can read the request log it writes.
+    apiEnv(LIMITED_PORT, { AUTH_RATE_LIMIT_PER_IP: '3', LOG_LEVEL: 'info' }),
   );
   worker = startProcess('apps/prudent-worker/dist/main.js', {
     APP_ENV: 'test',
@@ -249,6 +254,48 @@ describe('invitations', () => {
     const existing = await invite({ email: sampleUserEmail(T, 'investor-b') });
     expect([existing.status, existing.body.code]).toEqual([409, 'already_member']);
   });
+
+  it('several admins inviting one person at the same moment: one invitation, the rest 409, no 500', async () => {
+    const email = `race.${randomUUID().slice(0, 8)}@x.test`;
+    // One session, so both requests leave together: signing in per request (Argon2) staggers them, and
+    // the second would only ever meet the first's committed row.
+    const admin = await client.signIn(ADMIN());
+    const body = {
+      email,
+      displayName: 'Race',
+      organizationId: sampleOrgId(T, 'investor-a'),
+      role: 'investor',
+    };
+    // Six at once, so some certainly overlap inside the database rather than one after another.
+    const replies = await Promise.all(Array.from({ length: 6 }, () => post('/v1/invitations', body, admin)));
+    expect(replies.map((r) => r.status).sort()).toEqual([201, 409, 409, 409, 409, 409]);
+    expect(replies.filter((r) => r.status === 409).every((r) => r.body.code === 'invitation_pending')).toBe(
+      true,
+    );
+    const [row] = await owner.$queryRaw<{ n: bigint }[]>`
+      SELECT count(*) AS n FROM invitations WHERE tenant_id = ${T}::uuid AND email = ${email}`;
+    expect(row?.n).toBe(1n);
+  });
+
+  it('does not reveal to this tenant that an email has an account in another tenant', async () => {
+    const elsewhere = sampleUserEmail(T2, 'investor-b');
+    const created = await invite({ email: elsewhere });
+    expect(created.status).toBe(201); // the same answer as for any new email
+    // The person holding the link (the owner of the email) is the one told, at acceptance.
+    const link = linkIn(await sink.waitFor(elsewhere));
+    const accepted = await post('/v1/invitations/accept', {
+      token: tokenOf(link),
+      password: 'a-new-password-1',
+    });
+    expect([accepted.status, accepted.body.code]).toEqual([409, 'already_member']);
+    expect(accepted.body.message).toContain('already has an account');
+    // Nothing changed: the invitation is still pending and no second login exists.
+    const [count] = await owner.$queryRaw<{ logins: bigint }[]>`
+      SELECT count(*) AS logins FROM auth_user WHERE email = ${elsewhere}`;
+    expect(count?.logins).toBe(1n);
+    const listed = await client.send('/v1/invitations?status=pending', {}, await client.signIn(ADMIN()));
+    expect(listed.items.map((i) => i.email)).toContain(elsewhere);
+  });
 });
 
 describe('password reset', () => {
@@ -332,5 +379,43 @@ describe('rate limits', () => {
       );
     expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
     expect(statuses[10]).toBe(429);
+  });
+
+  it('never limits correct sign-ins, and a correct password clears the failures before it', async () => {
+    const email = sampleUserEmail(T, 'alpha-user');
+    const from = (i: number) => ({ 'x-portal-key': PORTAL_KEY, 'x-forwarded-for': `41.59.0.${i}` });
+    const attempt = async (password: string, i: number) =>
+      (await post('/v1/auth/sign-in', { email, password }, undefined, from(i))).status;
+    const ok = [];
+    for (let i = 0; i < 12; i++) ok.push(await attempt(RUN_PASSWORD, i));
+    expect(ok).toEqual(Array(12).fill(200));
+    const before = [];
+    for (let i = 0; i < 9; i++) before.push(await attempt(`wrong-guess-${i}xx`, i));
+    expect(before).toEqual(Array(9).fill(401));
+    expect(await attempt(RUN_PASSWORD, 20)).toBe(200);
+    // Cleared: ten more failures are each answered, not refused.
+    const after = [];
+    for (let i = 0; i < 10; i++) after.push(await attempt(`wrong-again-${i}xx`, i));
+    expect(after).toEqual(Array(10).fill(401));
+  });
+
+  it('never writes a credential header to the request log', async () => {
+    const requestId = `e2e-redact-${randomUUID().slice(0, 8)}`;
+    const res = await fetch(`${LIMITED}/v1/me`, {
+      headers: {
+        'x-request-id': requestId,
+        'x-portal-key': PORTAL_KEY,
+        authorization: 'Bearer secret-session-token-0123456789.signature',
+      },
+    });
+    expect(res.status).toBe(401);
+    await waitFor(async () => limited.output().includes(requestId), 'the request log line');
+    const line = limited
+      .output()
+      .split('\n')
+      .find((l) => l.includes(requestId))!;
+    expect(line).toContain('[redacted]');
+    expect(line).not.toContain(PORTAL_KEY);
+    expect(line).not.toContain('secret-session-token');
   });
 });

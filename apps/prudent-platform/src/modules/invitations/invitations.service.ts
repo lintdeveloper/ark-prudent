@@ -32,6 +32,10 @@ import { Invitation } from './domain/invitation';
 import { InvitationRepository } from './invitation.repository';
 
 const unavailable = () => new ApiException('invitation_unavailable');
+const pendingAlready = () =>
+  new ApiException('invitation_pending', {
+    message: 'This person already has a pending invitation. Resend it instead.',
+  });
 
 /**
  * Invitations: the only way a person gets an account (ADR-013 §7, ADR-018 W1–W3). Prudent admins
@@ -72,7 +76,7 @@ export class InvitationsService {
         invitedByUserId: member.userId,
         now: new Date(),
       });
-      await this.repository.insert(tx, invitation);
+      if (!(await this.repository.insert(tx, invitation))) throw pendingAlready();
       await this.audit.record(tx, scope, 'invitation.created', {
         invitationId: invitation.id,
         organizationId: org.id,
@@ -167,12 +171,18 @@ export class InvitationsService {
         SELECT invitation_id::text, user_id::text, membership_id::text
           FROM prudent_accept_invitation(${tokenHash}, ${authUserId}::uuid, ${found.email})`;
       if (!accepted) throw unavailable();
-      // Someone who got a login some other way since the invitation was sent: roll everything back.
-      const taken = await tx.$queryRaw<unknown[]>`SELECT 1 FROM auth_user WHERE email = ${found.email}`;
-      if (taken.length > 0) throw new ApiException('already_member');
-      await tx.$executeRaw`
+      // One login per email, across every tenant. If one exists (or is being created right now by a
+      // parallel accept elsewhere), the unique key decides and everything above rolls back. The answer
+      // goes to whoever holds this link, i.e. the owner of the email, so it reveals nothing to them.
+      const created = await tx.$queryRaw<unknown[]>`
         INSERT INTO auth_user (id, tenant_id, name, email, email_verified)
-        VALUES (${authUserId}::uuid, ${found.tenant_id}::uuid, ${found.display_name}, ${found.email}, true)`;
+        VALUES (${authUserId}::uuid, ${found.tenant_id}::uuid, ${found.display_name}, ${found.email}, true)
+        ON CONFLICT (email) DO NOTHING
+        RETURNING id`;
+      if (created.length === 0)
+        throw new ApiException('already_member', {
+          message: 'This email already has an account. Sign in instead, or ask Prudent for help.',
+        });
       await tx.$executeRaw`
         INSERT INTO auth_account (id, user_id, account_id, provider_id, password)
         VALUES (${randomUUID()}::uuid, ${authUserId}::uuid, ${authUserId}, 'credential', ${passwordHash})`;
@@ -192,17 +202,19 @@ export class InvitationsService {
     };
   }
 
-  /** One person, one account: someone who already signs in (anywhere) or is already a user here is not re-invited. */
+  /**
+   * Someone already in THIS workspace is not re-invited. Only this tenant is consulted: a login in
+   * another tenant must not be revealed to this tenant's administrators. Such an invitation is created
+   * and sent; its owner, who holds the link, is told at acceptance that the email already has an
+   * account (`accept`).
+   */
   private async refuseExistingPerson(tx: Tx, email: string): Promise<void> {
     const rows = await tx.$queryRaw<{ pending: boolean }[]>`
-      SELECT false AS pending FROM auth_user WHERE email = ${email}
+      SELECT false AS pending FROM auth_user WHERE email = ${email} AND tenant_id = prudent_current_tenant()
       UNION ALL SELECT false FROM users WHERE email = ${email}
       UNION ALL SELECT true FROM invitations WHERE email = ${email} AND status = 'pending'`;
     if (rows.some((r) => !r.pending)) throw new ApiException('already_member');
-    if (rows.length > 0)
-      throw new ApiException('invitation_pending', {
-        message: 'This person already has a pending invitation. Resend it instead.',
-      });
+    if (rows.length > 0) throw pendingAlready();
   }
 
   private async queueEmail(

@@ -1,3 +1,4 @@
+import { isAPIError } from 'better-auth/api';
 import { type CanActivate, type ExecutionContext, Inject, Injectable, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { brandActor } from '@ark-prudent/auth';
@@ -35,9 +36,17 @@ export class AuthenticationGuard implements CanActivate {
     const match = BEARER.exec(req.headers.authorization ?? '');
     if (!match?.[1]) throw new ApiException('unauthenticated');
 
-    const found = await this.auth.api.getSession({
-      headers: new Headers({ authorization: `Bearer ${match[1]}` }),
-    });
+    let found;
+    try {
+      found = await this.auth.api.getSession({
+        headers: new Headers({ authorization: `Bearer ${match[1]}` }),
+      });
+    } catch (e) {
+      // A session deleted while it is being refreshed (sign-out or a reset in a parallel request)
+      // makes Better Auth throw UNAUTHORIZED. That is an ended session, not a server fault.
+      if (isAPIError(e) && e.statusCode === 401) throw new ApiException('unauthenticated');
+      throw e;
+    }
     if (!found) throw new ApiException('unauthenticated');
 
     const { session, user } = found;

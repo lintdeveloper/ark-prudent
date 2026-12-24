@@ -144,10 +144,18 @@ both:
   rotation, repeated slashes) [V], so this is no loss.
 - A fixed-window counter in `rate_limit_buckets`: one `INSERT … ON CONFLICT DO UPDATE` increments or
   restarts the window atomically, so the limit holds across API instances and restarts.
-- Limits: sign-in 30 per IP per minute (`AUTH_RATE_LIMIT_PER_IP`) **and** 10 per account per 15
-  minutes; reset requests 3 per account per hour; invitation lookup and accept, and reset confirm, per
-  IP. Keys hold a SHA-256 of the email, never the address. Over the limit: `429 too_many_requests`,
-  `Retry-After`, `meta.retryAfterSeconds`. Backoff only, never an account lockout.
+- Limits: sign-in 30 per IP per minute (`AUTH_RATE_LIMIT_PER_IP`) **and** 10 **failed** attempts per
+  account per 15 minutes; reset requests 3 per account per hour; invitation lookup and accept, and reset
+  confirm, per IP. Keys hold a SHA-256 of the email, never the address. Over the limit:
+  `429 too_many_requests`, `Retry-After`, `meta.retryAfterSeconds`.
+- **Per account, only failures count, and a correct password clears them** (changed after review): a
+  person who signs in often is never limited. Someone deliberately failing against an account can make
+  its owner wait until 15 minutes after they stop. That is a backoff that ends by itself, never a lock
+  someone must lift; it is the price of stopping a guesser who rotates addresses.
+- An IPv6 address is counted as its **/64** (one subscriber is normally given a whole /64, so per-address
+  counting would let them rotate); IPv4, including IPv4 mapped into IPv6, as the single address.
+- The reset email is queued as a Better Auth background task, after the answer is decided, so response
+  time does not reveal which emails have accounts.
 - The client IP arrives from the portal servers. The API trusts `x-forwarded-for` **only** when the
   request also carries one of `PORTAL_KEYS` as `x-portal-key` (constant-time compare). Anyone else is
   limited by their connection address. `PORTAL_KEYS` is required in staging and production.
@@ -182,14 +190,14 @@ both:
 
 ## As built (S1/session-6)
 
-| Area                     | Built                                                                                         | Open                                                                               |
-| ------------------------ | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Sessions                 | Signed bearer tokens, DB lookup per request, 30 min idle, 8 h absolute (revoked when reached) | Two-factor login for Prudent staff (recommended before production)                 |
-| Sign-in, sign-out, reset | Our controllers over `auth.api.*`; reset revokes every session; link single-use, 1 h          | —                                                                                  |
-| Invitations              | Aggregate + repository; one-transaction accept; resend revives with a new link; revoke        | Admin screens (portal session)                                                     |
-| Emails                   | Outbox → worker → SMTP (nodemailer); link removed from the stored event after sending         | A sending domain and provider for production; a dead-lettered email keeps its link |
-| Rate limits              | DB fixed window, per IP (portal-trusted) and per account                                      | —                                                                                  |
-| Seed                     | Demo logins with a password from `SEED_PASSWORD`                                              | —                                                                                  |
+| Area                     | Built                                                                                                                             | Open                                                                                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sessions                 | Signed bearer tokens, DB lookup per request, 30 min idle, 8 h absolute (revoked when reached)                                     | Two-factor login for Prudent staff (recommended before production)                                                                             |
+| Sign-in, sign-out, reset | Our controllers over `auth.api.*`; reset revokes every session; link single-use, 1 h                                              | —                                                                                                                                              |
+| Invitations              | Aggregate + repository; one-transaction accept; resend revives with a new link; revoke                                            | Admin screens; **re-inviting a former member** (ended or suspended) is refused as `already_member`, so nobody can be brought back or moved yet |
+| Emails                   | Outbox → worker → SMTP (nodemailer); the link is removed from the stored event after sending, and from an event that dead-letters | A sending domain and provider for production                                                                                                   |
+| Rate limits              | DB fixed window, per IP (portal-trusted, IPv6 per /64) and per account (failures only)                                            | —                                                                                                                                              |
+| Seed                     | Demo logins with a password from `SEED_PASSWORD`                                                                                  | —                                                                                                                                              |
 
 Clock note [E]: invitation expiry is set by the API's clock and checked by the database's clock. They
 must agree (NTP). Locally the Docker VM's clock was found 6 minutes behind the host; tests that age a
@@ -205,7 +213,9 @@ What was built and run in S1/session-6. ✓ = a test exists and passes; ○ = pl
 - ✓ Invitation aggregate: 72 h expiry, `expired` derived not stored, resend revives with a new link,
   no resend or revoke once accepted or revoked, role-fits-kind (`invitation.spec.ts`).
 - ✓ The absolute-timeout rule (`session-age.spec.ts`).
-- ✓ The trusted-IP rule: `x-forwarded-for` believed only with a portal key (`client-ip.spec.ts`).
+- ✓ The trusted-IP rule: `x-forwarded-for` believed only with a portal key; IPv6 counted per /64
+  (`client-ip.spec.ts`).
+- ✓ A session Better Auth reports gone mid-refresh is a 401, not a 500 (`authentication.guard.spec.ts`).
 - ✓ Config refuses a missing or short `AUTH_SECRET`, http portal URLs and missing `PORTAL_KEYS` when
   deployed; the worker refuses to start deployed without `SMTP_URL`.
 - ✓ Email templates escape names and refuse to send without a link.
@@ -237,8 +247,15 @@ What was built and run in S1/session-6. ✓ = a test exists and passes; ○ = pl
 - ✓ Password reset: the same answer for known and unknown emails; the link goes to the person's own
   portal; confirming ends every session; the old password fails, the new works; the link works once.
 - ✓ Rate limits: 429 with `Retry-After` per IP; a forged `x-forwarded-for` without a portal key is
-  counted against the connection address; 10 wrong passwords for one account from 10 addresses, then 429.
+  counted against the connection address; 10 wrong passwords for one account from 10 addresses, then
+  429; correct sign-ins are never limited and clear earlier failures.
+- ✓ The request log redacts `authorization` and `x-portal-key`.
+- ✓ An email with a login in **another tenant** is invited like any new email (201); its owner is told
+  at acceptance (409), and nothing is created.
+- ✓ Six simultaneous invitations of one email: one 201, five 409, never a 500. (The race is real but
+  timing-dependent: with the guard removed it showed a 500 in 2 of 3 runs.)
+- ✓ An outbox event that dead-letters loses its link (`outbox.int.spec.ts`).
 - ✓ A sign-in body carrying `tenantId` or `role` is refused field by field (`monitoring.e2e.spec.ts`).
-- ✓ The existing e2e tests moved from the development issuer to real sign-in: **50 → 60**, no test
+- ✓ The existing e2e tests moved from the development issuer to real sign-in: **50 → 64**, no test
   removed without a replacement.
 - ○ Accepting an expired link is proven at the database level (integration), not end to end.

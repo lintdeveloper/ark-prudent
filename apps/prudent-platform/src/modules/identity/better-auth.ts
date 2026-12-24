@@ -91,6 +91,14 @@ export function createAuth(config: PlatformConfig, pool: Pool, mailer: PasswordR
       // A function, not "uuid": with "uuid" on Postgres Better Auth leaves the id to a column default.
       database: { generateId: () => randomUUID() },
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
+      // The reset email is queued AFTER the response is decided, not while the caller waits: only a
+      // real account has that work to do, so awaiting it would let response time reveal which emails
+      // have accounts. Better Auth attaches its own catch-and-log to the promise it hands over.
+      backgroundTasks: {
+        handler: (task: Promise<unknown>) => {
+          void task;
+        },
+      },
     },
     plugins: [bearer({ requireSignature: true })],
   });

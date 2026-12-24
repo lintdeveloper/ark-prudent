@@ -62,14 +62,22 @@ export class InvitationRepository {
     return row ? Invitation.restore(toState(row)) : undefined;
   }
 
-  async insert(tx: Tx, invitation: Invitation): Promise<void> {
+  /**
+   * Inserts a new invitation. Returns false when the email already has a pending invitation in this
+   * tenant: decided by the unique index, so two admins inviting one person at once get one 201 and one
+   * 409, never a 500.
+   */
+  async insert(tx: Tx, invitation: Invitation): Promise<boolean> {
     const s = invitation.snapshot();
-    await tx.$executeRaw`
+    const rows = await tx.$queryRaw<unknown[]>`
       INSERT INTO invitations (id, tenant_id, email, display_name, organization_id, organization_kind, role,
                                token_hash, status, expires_at, invited_by_user_id, created_at, updated_at)
       VALUES (${s.id}::uuid, ${s.tenantId}::uuid, ${s.email}, ${s.displayName}, ${s.organizationId}::uuid,
               ${s.organizationKind}, ${s.role}, ${s.tokenHash}, ${s.status}, ${s.expiresAt},
-              ${s.invitedByUserId}::uuid, ${s.createdAt}, ${s.updatedAt})`;
+              ${s.invitedByUserId}::uuid, ${s.createdAt}, ${s.updatedAt})
+      ON CONFLICT (tenant_id, email) WHERE status = 'pending' DO NOTHING
+      RETURNING id`;
+    return rows.length > 0;
   }
 
   /** Writes back what resend and revoke can change. Acceptance is the database function's job. */

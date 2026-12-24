@@ -30,8 +30,17 @@ export class AuthService {
 
   async signIn(email: string, password: string, caller: CallerInfo): Promise<Session> {
     await this.limiter.hit(`signin:ip:${caller.ip}`, this.ipLimit());
-    await this.limiter.hit(`signin:email:${emailKey(email)}`, RATE_LIMITS.signInPerEmail);
-    return this.openSession(email, password, caller);
+    const failures = `signin:failures:${emailKey(email)}`;
+    await this.limiter.check(failures, RATE_LIMITS.signInFailuresPerEmail);
+    try {
+      const session = await this.openSession(email, password, caller);
+      await this.limiter.clear(failures);
+      return session;
+    } catch (e) {
+      if (e instanceof ApiException && e.code === 'invalid_credentials')
+        await this.limiter.record(failures, RATE_LIMITS.signInFailuresPerEmail.windowSeconds);
+      throw e;
+    }
   }
 
   /**
