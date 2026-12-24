@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to ARK Prudent. Each release is written **before** it is tagged
+([ADR-022](docs/adrs/ADR-022-session-based-delivery-workflow.md)). Versions follow SemVer; nothing
+is released yet.
+
+## [Unreleased]
+
+### S1/session-2: standalone project and delivery workflow
+
+- Decisions moved to one ADR per file under `docs/adrs/`, with `ADR-SEQUENCE.md` as the canonical
+  register. Statuses restated in the register's vocabulary.
+- ADR-022: session branches (`main` ← `develop` ← `S{n}/session-{m}-{slug}`), gradual commits,
+  ADR status discipline, changelog-before-tag.
+- Links to the never-written research documents 17, 18 and 20 become plain text.
+- `AGENTS.md` gains the workflow; CI runs on pushes to `develop`.
+
+### S1/session-1: repository foundation
+
+- pnpm + Turborepo monorepo: `prudent-platform` (NestJS API), `prudent-worker` (no HTTP), and three
+  Next.js portals, each independently buildable and deployable.
+- Shared packages: contracts, validation, auth, database, api-client, ui, typescript-config,
+  eslint-config.
+- PostgreSQL foundation: row-level security with unprivileged runtime roles, an append-only
+  hash-chained evidence log, a transactional outbox with a leased relay and inbox, and idempotency
+  records.
+- API foundation: authentication by default, default-deny authorization, problem details,
+  correlation ids, health, OpenAPI, a fail-closed policy port, and pure enforcement and approval
+  rules.
+- Development token issuer (`POST /dev/auth/token`, development and test only).
+- Per-service dev commands (`pnpm dev:api`, `dev:worker`, `dev:admin`, `dev:investor`,
+  `dev:investee`).
+- Unit, integration and e2e suites; dependency-cruiser boundary rules; CI workflow (not yet run on
+  GitHub); Dockerfiles; architecture, API, security and development docs; `AGENTS.md` and
+  `CLAUDE.md`.

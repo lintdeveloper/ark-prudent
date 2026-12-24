@@ -1,6 +1,6 @@
 # Deployment
 
-Each application produces its own artefact and is deployed on its own. **Hosting targets are not decided** (decision D-19), so nothing here provisions infrastructure.
+Each application produces its own artefact and is deployed on its own. **Hosting targets are not decided** (decision ADR-019), so nothing here provisions infrastructure.
 
 | App                                                    | Artefact                                                  | How it is built                                                                               | Runtime contract                                                                                                                                                                  |
 | ------------------------------------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

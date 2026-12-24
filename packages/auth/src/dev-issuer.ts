@@ -27,7 +27,7 @@ export type DevTokenIssuer = {
 
 /**
  * A development-only token issuer, so the authenticated paths can be exercised before an identity
- * provider is chosen (decision D-13).
+ * provider is chosen (decision ADR-013).
  *
  * The key pair is generated in memory per process and never written anywhere. A restart therefore
  * invalidates every token it issued, and no two processes trust each other's tokens. That is the

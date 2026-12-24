@@ -5,7 +5,7 @@ name: CI
 # with zero checks shows as mergeable.
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
 
 concurrency:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   quality:
-    name: Format, boundaries, lint, typecheck, unit tests, build
+    name: Format, boundaries, docs, lint, typecheck, unit tests, build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -28,6 +28,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm boundaries
+      - run: pnpm docs:check
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

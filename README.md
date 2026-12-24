@@ -43,7 +43,7 @@ ark-prudent/
 └── .github/workflows/ci.yml
 ```
 
-`packages/database` and `.dependency-cruiser.cjs` were added to the confirmed structure. `infrastructure/monitoring/` was deliberately **not** created, because nothing exists to put in it yet. Reasons: [architecture-decisions.md](docs/architecture/architecture-decisions.md) D-06 and D-17.
+`packages/database` and `.dependency-cruiser.cjs` were added to the confirmed structure. `infrastructure/monitoring/` was deliberately **not** created, because nothing exists to put in it yet. Reasons: [architecture-decisions.md](docs/architecture/architecture-decisions.md) ADR-006 and ADR-017.
 
 ## Quick start
 
@@ -68,17 +68,18 @@ pnpm dev:api · pnpm dev:worker · pnpm dev:admin · pnpm dev:investor · pnpm d
 
 ## Documentation
 
-|                                                                                                               |                                                                                       |
-| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [System overview](docs/architecture/system-overview.md)                                                       | What exists, with diagrams                                                            |
-| [Application boundaries](docs/architecture/application-boundaries.md)                                         | What each app owns; independence rules                                                |
-| [Dependency map](docs/architecture/dependency-map.md)                                                         | Package graph and enforced rules                                                      |
-| [Architecture decisions](docs/architecture/architecture-decisions.md)                                         | Decision register: approved, implemented, **awaiting approval**                       |
-| [External architecture review](docs/architecture/external-architecture-review.md)                             | The architecture checked against primary sources                                      |
-| [Local setup](docs/development/local-setup.md) · [Monorepo workflows](docs/development/monorepo-workflows.md) | Running and changing the repo                                                         |
-| [API overview](docs/api/api-overview.md)                                                                      | Endpoints and conventions                                                             |
-| [Security foundation](docs/security/security-foundation.md)                                                   | Implemented controls and gaps                                                         |
-| [Research and blueprint](docs/architecture/research/)                                                         | Earlier research, threat model, case studies and proposed ADRs (preserved, unchanged) |
+|                                                                                                                       |                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [System overview](docs/architecture/system-overview.md)                                                               | What exists, with diagrams                                                            |
+| [Application boundaries](docs/architecture/application-boundaries.md)                                                 | What each app owns; independence rules                                                |
+| [Dependency map](docs/architecture/dependency-map.md)                                                                 | Package graph and enforced rules                                                      |
+| [Architecture decisions](docs/architecture/architecture-decisions.md) · [ADR register](docs/adrs/ADR-SEQUENCE.md)     | One ADR per decision: approved, built, **awaiting approval**                          |
+| [Workflow](docs/adrs/ADR-022-session-based-delivery-workflow.md) · [Changelog](CHANGELOG.md) · [AGENTS.md](AGENTS.md) | Session branches, gradual commits, ADRs, releases; guidance for coding agents         |
+| [External architecture review](docs/architecture/external-architecture-review.md)                                     | The architecture checked against primary sources                                      |
+| [Local setup](docs/development/local-setup.md) · [Monorepo workflows](docs/development/monorepo-workflows.md)         | Running and changing the repo                                                         |
+| [API overview](docs/api/api-overview.md)                                                                              | Endpoints and conventions                                                             |
+| [Security foundation](docs/security/security-foundation.md)                                                           | Implemented controls and gaps                                                         |
+| [Research and blueprint](docs/architecture/research/)                                                                 | Earlier research, threat model, case studies and proposed ADRs (preserved, unchanged) |
 
 ## Status
 
@@ -89,6 +90,6 @@ pnpm dev:api · pnpm dev:worker · pnpm dev:admin · pnpm dev:investor · pnpm d
 | prudent-worker: relay, retries, dead-letter, inbox, heartbeat, graceful drain             | Built and e2e-tested. No consumers yet                                      |
 | Three portals: shell, API status, health, standalone output                               | Built and e2e-tested. No product screens, no auth                           |
 | Tenant isolation, roles, outbox, idempotency, evidence chain (database)                   | Built and integration-tested; guards proven by injection                    |
-| Policy engine                                                                             | **Awaiting approval** (D-12). Deny-all binding                              |
-| Identity provider, portal auth, hosting, telemetry backend, API contract style            | **Awaiting approval** (D-13, D-18, D-19, D-17, D-14)                        |
-| Product boundary vs investor/investee naming                                              | **Awaiting decision** (D-20)                                                |
+| Policy engine                                                                             | **Awaiting approval** (ADR-012). Deny-all binding                           |
+| Identity provider, portal auth, hosting, telemetry backend, API contract style            | **Awaiting approval** (ADR-013, ADR-018, ADR-019, ADR-017, ADR-014)         |
+| Product boundary vs investor/investee naming                                              | **Awaiting decision** (ADR-020)                                             |

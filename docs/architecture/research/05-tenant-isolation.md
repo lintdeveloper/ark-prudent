@@ -21,7 +21,7 @@ A governance product whose own isolation rests on "every engineer remembered the
 
 ## 5.3 Connection pooling and RLS
 
-Session-level settings leak across pooled connections. Prudent therefore uses **only transaction-local `set_config(..., true)`** inside an explicit transaction, for every tenant-scoped statement, reads included. A fitness test fails any query issued outside the runner ([18](18-quality-and-acceptance.md), F-03). With PgBouncer in transaction mode this is safe because the setting dies with the transaction [R]. Any pooler choice must be re-checked against this pattern.
+Session-level settings leak across pooled connections. Prudent therefore uses **only transaction-local `set_config(..., true)`** inside an explicit transaction, for every tenant-scoped statement, reads included. A fitness test fails any query issued outside the runner (document 18 (never written), F-03). With PgBouncer in transaction mode this is safe because the setting dies with the transaction [R]. Any pooler choice must be re-checked against this pattern.
 
 ## 5.4 Environments
 
@@ -39,11 +39,11 @@ Prudent staff access goes through a separate `support` application:
 
 ## 5.6 Data residency (later phase)
 
-A tenant's residency region selects its database cluster and object storage. The design keeps `tenant → cell` routing at the edge so regional cells can be added without a schema change. Single-region is acceptable for the pilot. Whether the pilot needs in-country hosting, as Nigerian payment data rules may require, is an open decision ([20](20-final-review.md)).
+A tenant's residency region selects its database cluster and object storage. The design keeps `tenant → cell` routing at the edge so regional cells can be added without a schema change. Single-region is acceptable for the pilot. Whether the pilot needs in-country hosting, as Nigerian payment data rules may require, is an open decision (document 20 (never written)).
 
 ## 5.7 Embedding by SaaS vendors (later phase, designed for now)
 
 A SaaS vendor embedding Prudent for *its* customers needs a two-level hierarchy, *partner tenant → customer tenants*, with partner-level guardrails (a tier between 0 and 1) and per-customer approvers and evidence.
 - The schema reserves `tenants.parent_tenant_id` (nullable). RLS policies are written against `tenant_id` only, so a child is still a full tenant.
 - Partner-level guardrails are a policy tier the child cannot edit.
-- This is not built in the first phases. Shipping it is a commercial decision ([20](20-final-review.md)).
+- This is not built in the first phases. Shipping it is a commercial decision (document 20 (never written)).
