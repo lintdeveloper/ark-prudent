@@ -1,11 +1,14 @@
 import {
+  type ApiError,
+  ApiErrorSchema,
   CORRELATION_ID_HEADER,
   HealthStatusSchema,
   type HealthStatus,
-  ProblemDetailsSchema,
-  type ProblemDetails,
+  IDEMPOTENT_REPLAYED_HEADER,
+  type PageMeta,
+  PageMetaSchema,
 } from '@ark-prudent/contracts';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 export type PrudentClientOptions = {
   /** Base URL of prudent-platform, e.g. http://localhost:3100. Server-side config, not NEXT_PUBLIC. */
@@ -17,17 +20,23 @@ export type PrudentClientOptions = {
   timeoutMs?: number;
 };
 
-/** A non-2xx answer from prudent-platform, carrying its RFC 9457 problem when the body was one. */
+/** A non-2xx answer from prudent-platform, carrying its error envelope when the body was one (ADR-024). */
 export class PrudentApiError extends Error {
   override readonly name = 'PrudentApiError';
   constructor(
     readonly status: number,
-    readonly problem: ProblemDetails | undefined,
+    readonly error: ApiError | undefined,
     readonly correlationId: string,
   ) {
-    super(problem ? `${status} ${problem.code}: ${problem.title}` : `HTTP ${status}`);
+    super(error ? `${status} ${error.code}: ${error.message}` : `HTTP ${status}`);
+  }
+
+  get code(): string | undefined {
+    return this.error?.code;
   }
 }
+
+export type Enveloped<T> = { message: string; data: T; meta?: PageMeta; replayed: boolean };
 
 /** The response did not match the contract: a deploy skew or a bug, never something to render. */
 export class ContractViolationError extends Error {
@@ -38,15 +47,16 @@ export function createPrudentClient(options: PrudentClientOptions) {
   const doFetch = options.fetch ?? fetch;
   const base = options.baseUrl.replace(/\/+$/, '');
 
-  async function request<S extends z.ZodType>(
+  /** Low-level: the whole body, validated against `schema`. Health endpoints are not enveloped. */
+  async function raw<S extends z.ZodType>(
     path: string,
     schema: S,
     init: RequestInit & { correlationId?: string } = {},
-  ): Promise<z.infer<S>> {
+  ): Promise<{ body: z.infer<S>; headers: Headers }> {
     const correlationId = init.correlationId ?? globalThis.crypto.randomUUID();
     const headers = new Headers(init.headers);
     headers.set(CORRELATION_ID_HEADER, correlationId);
-    headers.set('accept', 'application/json, application/problem+json');
+    headers.set('accept', 'application/json');
     const token = await options.getAccessToken?.();
     if (token) headers.set('authorization', `Bearer ${token}`);
 
@@ -58,23 +68,52 @@ export function createPrudentClient(options: PrudentClientOptions) {
     const body: unknown = await response.json().catch(() => undefined);
 
     if (!response.ok) {
-      const problem = ProblemDetailsSchema.safeParse(body);
-      throw new PrudentApiError(response.status, problem.success ? problem.data : undefined, correlationId);
+      const error = ApiErrorSchema.safeParse(body);
+      throw new PrudentApiError(response.status, error.success ? error.data : undefined, correlationId);
     }
     const parsed = schema.safeParse(body);
     if (!parsed.success) throw new ContractViolationError(`response from ${path} did not match its contract`);
-    return parsed.data;
+    return { body: parsed.data, headers: response.headers };
+  }
+
+  /** An enveloped call: `data` validated against `dataSchema`, plus message, paging and replay flag. */
+  async function call<S extends z.ZodType>(
+    path: string,
+    dataSchema: S,
+    init: RequestInit & { correlationId?: string } = {},
+  ): Promise<Enveloped<z.infer<S>>> {
+    const envelope = z.object({
+      status: z.literal(true),
+      message: z.string(),
+      data: dataSchema,
+      meta: PageMetaSchema.optional(),
+    });
+    const result = await raw(path, envelope, init);
+    const headers = result.headers;
+    // Zod cannot carry a generic data schema through object inference; the parse above checked it.
+    const body = result.body as { message: string; data: unknown; meta?: PageMeta };
+    return {
+      message: body.message,
+      data: body.data as z.infer<S>,
+      ...(body.meta ? { meta: body.meta } : {}),
+      replayed: headers.get(IDEMPOTENT_REPLAYED_HEADER) === 'true',
+    };
   }
 
   return {
-    request,
+    raw,
+    call,
+    /** Just the `data` of an enveloped call. */
+    async request<S extends z.ZodType>(path: string, dataSchema: S, init: RequestInit & { correlationId?: string } = {}) {
+      return (await call(path, dataSchema, init)).data;
+    },
     /**
      * Readiness of prudent-platform. A 503 still carries a HealthStatus body, so it is returned
      * rather than thrown: a portal wants to SHOW "degraded", not crash on it.
      */
     async health(): Promise<HealthStatus> {
       try {
-        return await request('/health/ready', HealthStatusSchema);
+        return (await raw('/health/ready', HealthStatusSchema)).body;
       } catch (e) {
         if (e instanceof PrudentApiError && e.status === 503) {
           return {
