@@ -29,11 +29,16 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-021](ADR-021-proof-over-assertion.md)                              | Engineering practices: proof over assertion                                                 | Accepted — applied since S1/session-1                                                                                                                |
 | [ADR-022](ADR-022-session-based-delivery-workflow.md)                   | Session-based delivery: branches, gradual commits, ADRs and a changelog                     | Accepted — adopted in S1/session-2                                                                                                                   |
 | [ADR-023](ADR-023-organizations-memberships-and-record-level-access.md) | Organizations, memberships and record-level access inside a tenant                          | Proposed — built in S1/session-5; awaiting owner acceptance                                                                                          |
+| [ADR-024](ADR-024-api-response-envelope-and-money-on-the-wire.md)       | API response envelope, errors and money on the wire                                         | Accepted — chosen in S1/session-6; not built yet                                                                                                     |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-24 · S1/session-6 · ADR-024 Accepted: Paystack-style envelope on every response
+  (`{ status, message, data }`; errors `{ status: false, message, code, fields?, meta?, requestId }`),
+  replacing the unrecorded RFC 9457 format; lists paged in `meta`; replays flagged by header; money as
+  bigint kobo sent as digit strings without a unit suffix. Not built yet.
 - 2026-12-24 · S1/session-6 · ADR-013 and ADR-018 Accepted after research: Better Auth inside the
   API replaces the Auth0 draft (own-design screens required; identity data kept in our Postgres).
   Opaque server-side sessions, not JWTs; invite-only onboarding with our own invitations; Argon2id;
