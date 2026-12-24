@@ -18,7 +18,7 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-010](ADR-010-audit-trail-hash-chain.md)                            | The audit trail is a per-tenant hash chain, written in the same transaction and append-only | Proposed — built in S1/session-1; renamed to `audit_*` and first written to in S1/session-5                                                          |
 | [ADR-011](ADR-011-temporal-deferred.md)                                 | No workflow engine (Temporal deferred)                                                      | Proposed — nothing built, deferred by design                                                                                                         |
 | [ADR-012](ADR-012-general-rule-engine-withdrawn.md)                     | General-purpose rule engine (withdrawn)                                                     | Withdrawn — out of scope, removed in S1/session-4                                                                                                    |
-| [ADR-013](ADR-013-identity-provider-and-token-profile.md)               | Authentication is Better Auth inside the API, with server-side sessions                     | Accepted — built in S1/session-6; not merged or deployed yet                                                                                         |
+| [ADR-013](ADR-013-identity-provider-and-token-profile.md)               | Authentication is Better Auth inside the API, with server-side sessions                     | Accepted — built in S1/session-6; not deployed yet                                                                                                   |
 | [ADR-014](ADR-014-api-contract-style.md)                                | API contract style                                                                          | Requires approval — code-first OpenAPI in place meanwhile                                                                                            |
 | [ADR-015](ADR-015-typescript-6-0-not-7.md)                              | TypeScript 6.0 (not 7)                                                                      | Accepted — applied in S1/session-1                                                                                                                   |
 | [ADR-016](ADR-016-configuration.md)                                     | Configuration                                                                               | Accepted — built in S1/session-1                                                                                                                     |
@@ -29,12 +29,19 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-021](ADR-021-proof-over-assertion.md)                              | Engineering practices: proof over assertion                                                 | Accepted — applied since S1/session-1                                                                                                                |
 | [ADR-022](ADR-022-session-based-delivery-workflow.md)                   | Session-based delivery: branches, gradual commits, ADRs and a changelog                     | Accepted — adopted in S1/session-2                                                                                                                   |
 | [ADR-023](ADR-023-organizations-memberships-and-record-level-access.md) | Organizations, memberships and record-level access inside a tenant                          | Proposed — built in S1/session-5, amended in S1/session-7; awaiting owner acceptance                                                                 |
-| [ADR-024](ADR-024-api-response-envelope-and-money-on-the-wire.md)       | API response envelope, errors and money on the wire                                         | Accepted — built in S1/session-6; not merged or deployed yet                                                                                         |
+| [ADR-024](ADR-024-api-response-envelope-and-money-on-the-wire.md)       | API response envelope, errors and money on the wire                                         | Accepted — built in S1/session-6; not deployed yet                                                                                                   |
+| [ADR-025](ADR-025-tactical-domain-model.md)                             | Value objects, aggregates and repositories where the business rules live                    | Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; not merged or deployed yet                                |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-27 · S1/session-8 · ADR-025 Accepted and built: shared kernel (`ValueObject`, `Id`,
+  `Entity`, `AggregateRoot`, `DomainEvent`); `Money`; typed UUIDv7 ids; `Transaction` and `Invitation`
+  aggregates whose domain events are the audit entries; repository interfaces with tokens, Prisma
+  implementations in `infrastructure/`; enforced by `domain-is-pure` and
+  `domain-types-only-from-database`. Reads stay as queries.
+- 2026-12-27 · S1/session-8 · ADR-013 and ADR-024: session 6 is merged into `develop`; not deployed.
 - 2026-12-27 · S1/session-7 · ADR-023 amended: an organization's `kind` (`PRUDENT`, `INVESTOR`,
   `INVESTEE`) is now `type` with lowercase values, in the database, the API and the error code
   `role_mismatch_type` (was `role_mismatch_kind`). Status unchanged.

@@ -166,15 +166,15 @@ flowchart TB
   ID --> AUTH[("@ark-prudent/auth")]
 ```
 
-| Module        | Status                                                              | Public interface                                                                                  |
-| ------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Identity      | Implemented                                                         | `AuthenticationGuard`, `@Public()`, `@CurrentActor()`, `/v1/auth/*`                               |
-| Tenancy       | Implemented                                                         | `TenancyService.scopeOf(actor)`, `.inTenant(scope, fn)`                                           |
-| Authorization | Implemented                                                         | `@RequireRoles(...)`, `@AnyAuthenticated()`, `evaluateRouteAccess`                                |
-| Audit trail   | Implemented; written by `transaction.created`, `repayment.recorded` | `AuditTrailService.record(tx, scope, …)`, `.verify(scope)`                                        |
-| Organizations | Implemented                                                         | `MembershipService.asMember(actor, fn)`; `/v1/me`, `/v1/organizations…`                           |
-| Invitations   | Implemented                                                         | `Invitation` aggregate, `InvitationRepository`; `/v1/invitations/*`                               |
-| Transactions  | Implemented                                                         | `/v1/transactions…`, `/v1/portfolio/exposure`, `/v1/book/exposure`; `visibleTransactions(member)` |
+| Module        | Status                                                              | Public interface                                                                                                                                                        |
+| ------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity      | Implemented                                                         | `AuthenticationGuard`, `@Public()`, `@CurrentActor()`, `/v1/auth/*`                                                                                                     |
+| Tenancy       | Implemented                                                         | `TenancyService.scopeOf(actor)`, `.inTenant(scope, fn)`                                                                                                                 |
+| Authorization | Implemented                                                         | `@RequireRoles(...)`, `@AnyAuthenticated()`, `evaluateRouteAccess`                                                                                                      |
+| Audit trail   | Implemented; written by `transaction.created`, `repayment.recorded` | `AuditTrailService.record(tx, scope, …)`, `.verify(scope)`                                                                                                              |
+| Organizations | Implemented                                                         | `MembershipService.asMember(actor, fn)`; `/v1/me`, `/v1/organizations…`                                                                                                 |
+| Invitations   | Implemented                                                         | `Invitation` aggregate, `IInvitationRepository` (ADR-025); `/v1/invitations/*`                                                                                          |
+| Transactions  | Implemented                                                         | `Transaction` aggregate, `Money`, `ITransactionRepository` (ADR-025); `/v1/transactions…`, `/v1/portfolio/exposure`, `/v1/book/exposure`; `visibleTransactions(member)` |
 
 Module rules that are **enforced** (`pnpm boundaries`):
 
