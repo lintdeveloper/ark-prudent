@@ -2,7 +2,7 @@
   "name": "@ark-prudent/integration-tests",
   "version": "0.0.0",
   "private": true,
-  "description": "Integration tests against a real PostgreSQL: RLS tenant isolation, role grants, append-only evidence, outbox claiming, idempotency. Requires `pnpm infra:up` and `pnpm db:migrate`.",
+  "description": "Integration tests against a real PostgreSQL: RLS tenant isolation, role grants, append-only audit trail, outbox claiming, idempotency. Requires `pnpm infra:up` and `pnpm db:migrate`.",
   "scripts": {
     "test:integration": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",

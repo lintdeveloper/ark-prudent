@@ -9,7 +9,7 @@ import { HealthController } from './health/health.controller';
 import { DatabaseModule } from './infrastructure/database.module';
 import { ProblemDetailsFilter } from './infrastructure/problem-details.filter';
 import { AuthorizationModule } from './modules/authorization/authorization.module';
-import { EvidenceModule } from './modules/evidence/evidence.module';
+import { AuditTrailModule } from './modules/audit/audit-trail.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
 
@@ -47,7 +47,7 @@ export class AppModule {
         IdentityModule.forRoot(config),
         AuthorizationModule,
         TenancyModule,
-        EvidenceModule,
+        AuditTrailModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],

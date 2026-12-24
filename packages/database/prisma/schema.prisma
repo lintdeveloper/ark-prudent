@@ -1,7 +1,7 @@
 // Foundation schema: tenancy and the reliability primitives the monitoring domain builds on.
 // Business tables (transactions, monitoring reports, repayments, risk alerts...) are not built yet.
 //
-// RLS policies, role grants and the evidence append-only triggers live in the migration SQL,
+// RLS policies, role grants and the audit-trail append-only triggers live in the migration SQL,
 // because Prisma's schema language cannot express them. `pnpm --filter @ark-prudent/database
 // db:drift` compares this file with the live database so the two cannot silently diverge.
 
@@ -23,8 +23,8 @@ model Tenant {
 
   idempotencyRecords IdempotencyRecord[]
   outboxEvents       OutboxEvent[]
-  evidenceHead       EvidenceChainHead?
-  evidenceEvents     EvidenceEvent[]
+  auditHead       AuditChainHead?
+  auditEvents     AuditEvent[]
 
   @@map("tenants")
 }
@@ -76,7 +76,7 @@ model InboxReceipt {
   @@map("inbox_receipts")
 }
 
-model EvidenceChainHead {
+model AuditChainHead {
   tenantId  String   @id @map("tenant_id") @db.Uuid
   lastSeq   BigInt   @map("last_seq")
   lastHash  String   @map("last_hash") @db.VarChar(80)
@@ -84,10 +84,10 @@ model EvidenceChainHead {
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
-  @@map("evidence_chain_heads")
+  @@map("audit_chain_heads")
 }
 
-model EvidenceEvent {
+model AuditEvent {
   tenantId   String   @map("tenant_id") @db.Uuid
   seq        BigInt
   id         String   @unique @db.Uuid
@@ -100,5 +100,5 @@ model EvidenceEvent {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@id([tenantId, seq])
-  @@map("evidence_events")
+  @@map("audit_events")
 }

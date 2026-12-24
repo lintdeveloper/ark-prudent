@@ -2,7 +2,7 @@
   "name": "@ark-prudent/database",
   "version": "0.0.0",
   "private": true,
-  "description": "Prisma schema, migrations and persistence primitives shared by prudent-platform and prudent-worker: client factory, tenant-scoped transactions (RLS), outbox, inbox, idempotency, evidence chain.",
+  "description": "Prisma schema, migrations and persistence primitives shared by prudent-platform and prudent-worker: client factory, tenant-scoped transactions (RLS), outbox, inbox, idempotency, audit trail.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
