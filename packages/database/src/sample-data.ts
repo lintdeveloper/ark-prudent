@@ -28,17 +28,59 @@ export const SAMPLE_ORGANIZATIONS = [
 ] as const;
 type OrgKey = (typeof SAMPLE_ORGANIZATIONS)[number]['key'];
 
-/** One account per person and per investor: Investor A and Investor B never share a login. */
+/**
+ * One account per person and per investor: Investor A and Investor B never share a login. `key`
+ * names the sample person in tests; `mailbox` is the local part of their sign-in email.
+ */
 export const SAMPLE_USERS = [
-  { externalId: 'prudent-admin', name: 'Prudent Administrator', org: 'prudent', role: 'prudent_admin' },
-  { externalId: 'prudent-analyst', name: 'Prudent Analyst', org: 'prudent', role: 'prudent_analyst' },
-  { externalId: 'prudent-verifier', name: 'Prudent Verifier', org: 'prudent', role: 'prudent_verifier' },
-  { externalId: 'investor-a', name: 'Investor A User', org: 'investor-a', role: 'investor' },
-  { externalId: 'investor-b', name: 'Investor B User', org: 'investor-b', role: 'investor' },
-  { externalId: 'alpha-user', name: 'Alpha Commodities User', org: 'alpha', role: 'investee' },
-  { externalId: 'horizon-user', name: 'Horizon Trading User', org: 'horizon', role: 'investee' },
-  { externalId: 'meridian-user', name: 'Meridian Minerals User', org: 'meridian', role: 'investee' },
-] as const satisfies readonly { externalId: string; name: string; org: OrgKey; role: string }[];
+  {
+    key: 'prudent-admin',
+    mailbox: 'admin',
+    name: 'Prudent Administrator',
+    org: 'prudent',
+    role: 'prudent_admin',
+  },
+  {
+    key: 'prudent-analyst',
+    mailbox: 'analyst',
+    name: 'Prudent Analyst',
+    org: 'prudent',
+    role: 'prudent_analyst',
+  },
+  {
+    key: 'prudent-verifier',
+    mailbox: 'verifier',
+    name: 'Prudent Verifier',
+    org: 'prudent',
+    role: 'prudent_verifier',
+  },
+  { key: 'investor-a', mailbox: 'investor.a', name: 'Investor A User', org: 'investor-a', role: 'investor' },
+  { key: 'investor-b', mailbox: 'investor.b', name: 'Investor B User', org: 'investor-b', role: 'investor' },
+  { key: 'alpha-user', mailbox: 'alpha', name: 'Alpha Commodities User', org: 'alpha', role: 'investee' },
+  { key: 'horizon-user', mailbox: 'horizon', name: 'Horizon Trading User', org: 'horizon', role: 'investee' },
+  {
+    key: 'meridian-user',
+    mailbox: 'meridian',
+    name: 'Meridian Minerals User',
+    org: 'meridian',
+    role: 'investee',
+  },
+] as const satisfies readonly { key: string; mailbox: string; name: string; org: OrgKey; role: string }[];
+export type SampleUserKey = (typeof SAMPLE_USERS)[number]['key'];
+
+/**
+ * Sign-in emails are unique across the whole database (an account belongs to one workspace), so each
+ * seeded tenant gets its own mail domain unless the caller chooses one (the demo workspace does).
+ */
+export const sampleEmailDomain = (tenantId: string) =>
+  `${tenantId.slice(0, 8)}-${tenantId.slice(-12)}.prudent.test`;
+export function sampleUserEmail(
+  tenantId: string,
+  key: SampleUserKey,
+  domain = sampleEmailDomain(tenantId),
+): string {
+  return `${SAMPLE_USERS.find((u) => u.key === key)!.mailbox}@${domain}`;
+}
 
 export const SAMPLE_TRANSACTIONS = [
   {
@@ -95,16 +137,29 @@ export function sampleId(tenantId: string, key: string): string {
 }
 
 export const sampleOrgId = (tenantId: string, key: OrgKey) => sampleId(tenantId, `org:${key}`);
-export const sampleUserId = (tenantId: string, externalId: string) =>
-  sampleId(tenantId, `user:${externalId}`);
+export const sampleUserId = (tenantId: string, key: string) => sampleId(tenantId, `user:${key}`);
+/** The authentication account (auth_user.id), which our users.external_id points at. */
+export const sampleAuthUserId = (tenantId: string, key: string) => sampleId(tenantId, `auth:${key}`);
 export const sampleTransactionId = (tenantId: string, reference: string) =>
   sampleId(tenantId, `tx:${reference}`);
+
+export type SampleAuthOptions = {
+  /** Mail domain for the sign-in emails. Default: one derived from the tenant id. */
+  emailDomain?: string;
+  /**
+   * An Argon2id hash (from @ark-prudent/auth hashPassword) given to every sample account. Without
+   * it the accounts exist but cannot sign in. The caller hashes, so no password reaches this package.
+   */
+  passwordHash?: string;
+};
 
 export async function seedSampleData(
   owner: DatabaseClient,
   tenantId: string,
   tenantName: string,
+  auth: SampleAuthOptions = {},
 ): Promise<void> {
+  const domain = auth.emailDomain ?? sampleEmailDomain(tenantId);
   await owner.$transaction(async (tx) => {
     await tx.$executeRaw`INSERT INTO tenants (id, name) VALUES (${tenantId}::uuid, ${tenantName}) ON CONFLICT (id) DO NOTHING`;
     for (const o of SAMPLE_ORGANIZATIONS) {
@@ -114,14 +169,28 @@ export async function seedSampleData(
         ON CONFLICT (id) DO NOTHING`;
     }
     for (const u of SAMPLE_USERS) {
-      const userId = sampleUserId(tenantId, u.externalId);
+      const userId = sampleUserId(tenantId, u.key);
+      const authUserId = sampleAuthUserId(tenantId, u.key);
+      const email = sampleUserEmail(tenantId, u.key, domain);
       const kind = SAMPLE_ORGANIZATIONS.find((o) => o.key === u.org)!.kind;
       await tx.$executeRaw`
-        INSERT INTO users (id, tenant_id, external_id, display_name)
-        VALUES (${userId}::uuid, ${tenantId}::uuid, ${u.externalId}, ${u.name}) ON CONFLICT (id) DO NOTHING`;
+        INSERT INTO auth_user (id, tenant_id, name, email, email_verified)
+        VALUES (${authUserId}::uuid, ${tenantId}::uuid, ${u.name}, ${email}, true)
+        ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name`;
+      if (auth.passwordHash) {
+        await tx.$executeRaw`
+          INSERT INTO auth_account (id, user_id, account_id, provider_id, password)
+          VALUES (${sampleId(tenantId, `auth-account:${u.key}`)}::uuid, ${authUserId}::uuid, ${authUserId}, 'credential',
+                  ${auth.passwordHash})
+          ON CONFLICT (id) DO UPDATE SET password = EXCLUDED.password, updated_at = now()`;
+      }
+      await tx.$executeRaw`
+        INSERT INTO users (id, tenant_id, external_id, display_name, email)
+        VALUES (${userId}::uuid, ${tenantId}::uuid, ${authUserId}, ${u.name}, ${email})
+        ON CONFLICT (id) DO UPDATE SET external_id = EXCLUDED.external_id, email = EXCLUDED.email`;
       await tx.$executeRaw`
         INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_kind, role, effective_from)
-        VALUES (${sampleId(tenantId, `membership:${u.externalId}`)}::uuid, ${tenantId}::uuid, ${userId}::uuid,
+        VALUES (${sampleId(tenantId, `membership:${u.key}`)}::uuid, ${tenantId}::uuid, ${userId}::uuid,
                 ${sampleOrgId(tenantId, u.org)}::uuid, ${kind}, ${u.role}, '2026-01-01T00:00:00Z')
         ON CONFLICT (id) DO NOTHING`;
     }
