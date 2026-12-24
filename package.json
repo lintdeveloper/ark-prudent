@@ -20,6 +20,7 @@
     "test:e2e": "turbo run test:e2e",
     "db:generate": "turbo run db:generate",
     "db:migrate": "pnpm --filter @ark-prudent/database db:migrate:deploy",
+    "db:seed": "pnpm --filter @ark-prudent/database db:seed",
     "db:migrate:status": "pnpm --filter @ark-prudent/database db:migrate:status",
     "docs:check": "node scripts/check-docs.mjs",
     "boundaries": "depcruise apps packages tests --config .dependency-cruiser.cjs",

@@ -23,6 +23,7 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate:status": "prisma migrate status",
     "db:validate": "prisma validate",
+    "db:seed": "node dist/cli/seed.js",
     "db:drift": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script --exit-code"
   },
   "dependencies": {
