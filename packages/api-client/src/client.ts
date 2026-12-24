@@ -104,7 +104,11 @@ export function createPrudentClient(options: PrudentClientOptions) {
     raw,
     call,
     /** Just the `data` of an enveloped call. */
-    async request<S extends z.ZodType>(path: string, dataSchema: S, init: RequestInit & { correlationId?: string } = {}) {
+    async request<S extends z.ZodType>(
+      path: string,
+      dataSchema: S,
+      init: RequestInit & { correlationId?: string } = {},
+    ) {
       return (await call(path, dataSchema, init)).data;
     },
     /**

@@ -31,7 +31,12 @@ describe('createPrudentClient', () => {
     const client = createPrudentClient({
       baseUrl: 'http://api',
       fetch: async () =>
-        json(403, { status: false, message: 'You are not allowed to do this.', code: 'forbidden', requestId: 'r1' }),
+        json(403, {
+          status: false,
+          message: 'You are not allowed to do this.',
+          code: 'forbidden',
+          requestId: 'r1',
+        }),
     });
     const error = await client.request('/x', z.object({})).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PrudentApiError);
@@ -43,7 +48,12 @@ describe('createPrudentClient', () => {
       baseUrl: 'http://api',
       fetch: async () =>
         new Response(
-          JSON.stringify({ status: true, message: 'Listed', data: [{ id: 'a' }], meta: { perPage: 1, nextCursor: 'a' } }),
+          JSON.stringify({
+            status: true,
+            message: 'Listed',
+            data: [{ id: 'a' }],
+            meta: { perPage: 1, nextCursor: 'a' },
+          }),
           { status: 200, headers: { 'content-type': 'application/json', 'idempotent-replayed': 'true' } },
         ),
     });
@@ -56,7 +66,10 @@ describe('createPrudentClient', () => {
   });
 
   it('refuses a 2xx body that breaks the contract instead of passing it on', async () => {
-    const client = createPrudentClient({ baseUrl: 'http://api', fetch: async () => json(200, { status: true, message: 'x', data: { id: 7 } }) });
+    const client = createPrudentClient({
+      baseUrl: 'http://api',
+      fetch: async () => json(200, { status: true, message: 'x', data: { id: 7 } }),
+    });
     await expect(client.request('/x', z.object({ id: z.string() }))).rejects.toBeInstanceOf(
       ContractViolationError,
     );
