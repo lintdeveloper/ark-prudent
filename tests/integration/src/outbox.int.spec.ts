@@ -32,7 +32,7 @@ async function enqueue(n: number, rollback = false): Promise<string[]> {
     for (const id of ids) {
       await enqueueOutboxEvent(tx, {
         id,
-        type: 'approval.requested',
+        type: 'risk_alert.raised',
         schemaVersion: 1,
         tenantId: tenant,
         occurredAt: new Date().toISOString(),

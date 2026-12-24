@@ -29,16 +29,16 @@ const chain = () =>
 
 describe('evidence chain (real database)', () => {
   it('links appended records into a chain that verifies after a round trip through Postgres', async () => {
-    await append('decision.rendered', { outcome: 'require_approval', amount: '400000000' });
-    await append('approval.vote', { approver: 'f1', decision: 'approve' });
-    await append('decision.rendered', { outcome: 'permit' });
+    await append('monitoring_report.published', { reportId: 'r1', verifiedVolumeTonnes: '80' });
+    await append('risk_alert.raised', { rule: 'procurement_shortfall', deviation: '0.20' });
+    await append('repayment.recorded', { amount: '20000000', currency: 'NGN' });
     const records = await chain();
     expect(records.map((r) => r.seq)).toEqual([1n, 2n, 3n]);
     expect(verifyEvidenceChain(records)).toEqual({ ok: true, length: 3 });
   });
 
   it('keeps seq gap-free and the chain valid under concurrent appends', async () => {
-    await Promise.all(Array.from({ length: 20 }, (_, i) => append('decision.rendered', { i })));
+    await Promise.all(Array.from({ length: 20 }, (_, i) => append('monitoring_report.published', { i })));
     const records = await chain();
     expect(records.map((r) => r.seq)).toEqual(Array.from({ length: 23 }, (_, i) => BigInt(i + 1)));
     expect(verifyEvidenceChain(records)).toMatchObject({ ok: true, length: 23 });
