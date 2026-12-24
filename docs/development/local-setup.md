@@ -58,16 +58,17 @@ pnpm --filter investee-portal dev       # http://localhost:3103
 
 ### `apps/prudent-platform/.env`
 
-| Variable                       | Required                      | Default         | Notes                                                               |
-| ------------------------------ | ----------------------------- | --------------- | ------------------------------------------------------------------- |
-| `APP_ENV`                      | **yes**                       | none, by design | `development` · `test` · `staging` · `production`                   |
-| `PORT`                         | **yes**                       | —               | 3100 locally                                                        |
-| `DATABASE_URL`                 | **yes**                       | —               | Must be the `prudent_app` role, never the owner                     |
-| `LOG_LEVEL`                    | no                            | `info`          |                                                                     |
-| `DB_POOL_MAX`                  | no                            | 10              |                                                                     |
-| `OPENAPI_ENABLED`              | no                            | `false`         | Literal `true`/`false`. Refused in production                       |
-| `CORS_ORIGINS`                 | no                            | none            | Comma-separated portal origins                                      |
-| `AUTH_ISSUER`, `AUTH_JWKS_URL` | **in staging and production** | —               | Set both or neither. Without them every protected route answers 401 |
+| Variable                       | Required                      | Default         | Notes                                                                                                         |
+| ------------------------------ | ----------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                      | **yes**                       | none, by design | `development` · `test` · `staging` · `production`                                                             |
+| `PORT`                         | **yes**                       | —               | 3100 locally                                                                                                  |
+| `DATABASE_URL`                 | **yes**                       | —               | Must be the `prudent_app` role, never the owner                                                               |
+| `LOG_LEVEL`                    | no                            | `info`          |                                                                                                               |
+| `DB_POOL_MAX`                  | no                            | 10              |                                                                                                               |
+| `OPENAPI_ENABLED`              | no                            | `false`         | Literal `true`/`false`. Refused in production                                                                 |
+| `CORS_ORIGINS`                 | no                            | none            | Comma-separated portal origins                                                                                |
+| `AUTH_ISSUER`, `AUTH_JWKS_URL` | **in staging and production** | —               | Set both or neither. Without them every protected route answers 401                                           |
+| `DEV_AUTH_ENABLED`             | no                            | `false`         | Development token issuer. `true` only in development/test, and never with `AUTH_ISSUER` (boot refuses either) |
 
 ### `apps/prudent-worker/.env`
 
@@ -92,6 +93,23 @@ pnpm --filter investee-portal dev       # http://localhost:3103
 | `NEXT_TELEMETRY_DISABLED` | recommended | `1`                                                     |
 
 A configuration error stops the process at boot and names the **key** and the rule it broke. It never prints the value, because these files hold credentials.
+
+## Calling protected routes locally
+
+Until an identity provider is chosen (D-13), use the development token issuer (`DEV_AUTH_ENABLED=true` in `apps/prudent-platform/.env`):
+
+```bash
+# Every field is optional. Roles: platform_admin, platform_operator, approver, investor, investee.
+TOKEN=$(curl -s -X POST localhost:3100/dev/auth/token -H 'content-type: application/json' \
+  -d '{"subject":"ada","roles":["investor"],"tenantId":"0193f1a2-0000-7000-8000-000000000001"}' \
+  | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')
+
+curl -s localhost:3100/v1/identity/me -H "authorization: Bearer $TOKEN"
+```
+
+Tokens stop working when the API restarts (including a `--watch` reload after a code edit): the signing key exists only in that process's memory. Mint a new one.
+
+In Swagger (`/docs`), call `POST /dev/auth/token`, then paste `accessToken` into **Authorize**.
 
 ## Tests
 

@@ -2,12 +2,13 @@
 
 **Status:** foundation milestone. Only the endpoints below exist. No governance endpoints (decisions, delegations, approvals, executions, evidence export) are implemented yet.
 
-| Method and path                       | Auth                                                                 | Purpose                                                          | Responses                                                 |
-| ------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------- |
-| `GET /health/live`                    | public                                                               | The process is up. Never touches dependencies                    | 200 `HealthStatus`                                        |
-| `GET /health/ready`                   | public                                                               | The instance can serve traffic (PostgreSQL reachable within 2 s) | 200 or 503 `HealthStatus`, with `checks.database`         |
-| `GET /v1/identity/me`                 | bearer, any authenticated actor                                      | How Prudent resolved the caller's token                          | 200 `{kind, subject, tenantId, roles, actingAgent}` · 401 |
-| `GET /docs`, `GET /docs/openapi.json` | public, **only when `OPENAPI_ENABLED=true`** (refused in production) | Swagger UI and the OpenAPI document                              | 200                                                       |
+| Method and path                       | Auth                                                                                                       | Purpose                                                                               | Responses                                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `GET /health/live`                    | public                                                                                                     | The process is up. Never touches dependencies                                         | 200 `HealthStatus`                                                                  |
+| `GET /health/ready`                   | public                                                                                                     | The instance can serve traffic (PostgreSQL reachable within 2 s)                      | 200 or 503 `HealthStatus`, with `checks.database`                                   |
+| `GET /v1/identity/me`                 | bearer, any authenticated actor                                                                            | How Prudent resolved the caller's token                                               | 200 `{kind, subject, tenantId, roles, actingAgent}` · 401                           |
+| `POST /dev/auth/token`                | public, **only when `DEV_AUTH_ENABLED=true` and `APP_ENV` is development or test**; absent (404) otherwise | Development token issuer: mints a bearer token this process trusts, until it restarts | 200 `{accessToken, tokenType, expiresIn, issuer, claims}` · 400 `validation_failed` |
+| `GET /docs`, `GET /docs/openapi.json` | public, **only when `OPENAPI_ENABLED=true`** (refused in production)                                       | Swagger UI and the OpenAPI document                                                   | 200                                                                                 |
 
 ## Conventions (implemented)
 

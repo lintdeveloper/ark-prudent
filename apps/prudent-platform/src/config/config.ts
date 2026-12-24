@@ -1,6 +1,7 @@
 import {
   AppEnvironmentSchema,
   booleanFlagField,
+  isDeveloperEnvironment,
   httpUrlField,
   logLevelField,
   parseEnv,
@@ -29,6 +30,8 @@ export const PlatformConfigSchema = z
       .pipe(z.array(httpUrlField)),
     AUTH_ISSUER: httpUrlField.optional(),
     AUTH_JWKS_URL: httpUrlField.optional(),
+    /** Development-only token issuer (POST /dev/auth/token). Never in staging or production. */
+    DEV_AUTH_ENABLED: booleanFlagField.default(false),
   })
   .superRefine((c, ctx) => {
     // Refuse at boot what would otherwise be a documented-but-unenforced rule.
@@ -45,6 +48,22 @@ export const PlatformConfigSchema = z
         code: 'custom',
         path: ['AUTH_JWKS_URL'],
         message: 'set AUTH_ISSUER and AUTH_JWKS_URL together',
+      });
+    }
+    if (c.DEV_AUTH_ENABLED && !isDeveloperEnvironment(c.APP_ENV)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DEV_AUTH_ENABLED'],
+        message: 'allowed only when APP_ENV is development or test',
+      });
+    }
+    // One source of trust at a time: a dev issuer beside a real provider would let anyone who can
+    // reach the API mint tokens the real provider's users are checked against.
+    if (c.DEV_AUTH_ENABLED && c.AUTH_ISSUER) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DEV_AUTH_ENABLED'],
+        message: 'cannot be combined with AUTH_ISSUER; use one identity source',
       });
     }
     if (c.APP_ENV === 'production' && c.OPENAPI_ENABLED) {

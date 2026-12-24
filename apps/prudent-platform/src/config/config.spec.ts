@@ -24,6 +24,35 @@ describe('loadPlatformConfig', () => {
     ).toThrow(/OPENAPI_ENABLED/);
   });
 
+  it('allows the dev token issuer in development and test only', () => {
+    expect(loadPlatformConfig({ ...base, DEV_AUTH_ENABLED: 'true' }).DEV_AUTH_ENABLED).toBe(true);
+    expect(loadPlatformConfig({ ...base, APP_ENV: 'test', DEV_AUTH_ENABLED: 'true' }).DEV_AUTH_ENABLED).toBe(
+      true,
+    );
+    for (const APP_ENV of ['staging', 'production']) {
+      expect(() =>
+        loadPlatformConfig({
+          ...base,
+          APP_ENV,
+          DEV_AUTH_ENABLED: 'true',
+          AUTH_ISSUER: 'https://id.example.com',
+          AUTH_JWKS_URL: 'https://id.example.com/jwks',
+        }),
+      ).toThrow(/DEV_AUTH_ENABLED.*development or test/);
+    }
+  });
+
+  it('refuses the dev token issuer alongside a real identity provider', () => {
+    expect(() =>
+      loadPlatformConfig({
+        ...base,
+        DEV_AUTH_ENABLED: 'true',
+        AUTH_ISSUER: 'https://id.example.com',
+        AUTH_JWKS_URL: 'https://id.example.com/jwks',
+      }),
+    ).toThrow(/one identity source/);
+  });
+
   it('refuses half-configured authentication', () => {
     expect(() => loadPlatformConfig({ ...base, AUTH_ISSUER: 'https://id.example.com' })).toThrow(
       /AUTH_JWKS_URL/,

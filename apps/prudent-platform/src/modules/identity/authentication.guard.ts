@@ -4,12 +4,19 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { type ActorContext, AuthenticationError, createAccessTokenVerifier } from '@ark-prudent/auth';
+import {
+  type ActorContext,
+  AuthenticationError,
+  type DevTokenIssuer,
+  createAccessTokenVerifier,
+} from '@ark-prudent/auth';
 import { PLATFORM_CONFIG, type PlatformConfig } from '../../config/config';
 import type { RequestWithActor } from './current-actor.decorator';
+import { DEV_TOKEN_ISSUER_PROVIDER } from './dev-auth/dev-auth.tokens';
 import { IS_PUBLIC } from './public.decorator';
 
 /**
@@ -25,8 +32,17 @@ export class AuthenticationGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     @Inject(PLATFORM_CONFIG) config: PlatformConfig,
+    @Optional() @Inject(DEV_TOKEN_ISSUER_PROVIDER) devIssuer?: DevTokenIssuer,
   ) {
-    if (config.AUTH_ISSUER && config.AUTH_JWKS_URL) {
+    if (devIssuer) {
+      // Development only (registered by IdentityModule under the APP_ENV allowlist). Same verifier,
+      // same claims contract as production; only the key source differs.
+      this.verify = createAccessTokenVerifier({
+        issuer: devIssuer.issuer,
+        audience: 'prudent-platform',
+        keys: { jwks: devIssuer.jwks },
+      });
+    } else if (config.AUTH_ISSUER && config.AUTH_JWKS_URL) {
       this.verify = createAccessTokenVerifier({
         issuer: config.AUTH_ISSUER,
         audience: 'prudent-platform',

@@ -45,7 +45,7 @@ export class AppModule {
         }),
         DatabaseModule,
         // Order matters for the global guards: authentication runs before authorization.
-        IdentityModule,
+        IdentityModule.forRoot(config),
         AuthorizationModule,
         TenancyModule,
         PolicyModule,
