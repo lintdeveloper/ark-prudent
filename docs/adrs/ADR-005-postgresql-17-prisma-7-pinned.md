@@ -1,6 +1,6 @@
 # ADR-005: PostgreSQL 17 with Prisma 7.10 (pinned)
 
-**Status:** Accepted (PostgreSQL and Prisma, per the brief) — built in S1/session-1. The Prisma 7 pin is Proposed, awaiting owner acceptance
+**Status:** Accepted — built in S1/session-1, including the Prisma 7 pin; Prisma 8 is a planned migration, not a version bump
 **Date:** 2026-12-24 · **Session:** S1/session-1
 
 - **Decision:**

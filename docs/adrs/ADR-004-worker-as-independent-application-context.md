@@ -1,6 +1,6 @@
 # ADR-004: The worker is a Nest application context with an independent lifecycle
 
-**Status:** Proposed — built in S1/session-1, awaiting owner acceptance
+**Status:** Accepted — built in S1/session-1
 **Date:** 2026-12-24 · **Session:** S1/session-1
 
 - **Decision:**

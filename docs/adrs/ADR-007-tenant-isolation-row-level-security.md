@@ -1,6 +1,6 @@
 # ADR-007: Tenant isolation is row-level security, separate roles and a transaction-local tenant
 
-**Status:** Proposed — built in S1/session-1, awaiting owner acceptance
+**Status:** Accepted — built in S1/session-1
 **Date:** 2026-12-24 · **Session:** S1/session-1
 
 - **Decision:**
