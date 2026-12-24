@@ -6,6 +6,34 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-10: monitoring reports, evidence and four-eyes publication (ADR-026)
+
+- **Monitoring reports**: drafted by Prudent operators with a readable reference (`PMR-YYYY-NNNN`),
+  the reporting period, visit dates, site, summary, verified volume and structured findings (declared
+  versus verified quantity with a unit). `MonitoringReport` is an aggregate whose events are the audit
+  entries.
+- **Review**: submit; a verifier returns a report to draft with required remarks (Prudent-only), or
+  publishes it stating whether issues were found. **Nobody who drafted, edited, added evidence to or
+  submitted a report may publish it** (`403 maker_checker_required`), in the service and by a database
+  `CHECK`.
+- **Amendments**: a published report never changes. A correction is the next revision of the same
+  reference, names the report it supersedes and says why; publishing it supersedes the original.
+- **Evidence**: PDF, JPEG, PNG or WebP up to 10 MB, recognised by its bytes (`413`, `415`), stored by
+  SHA-256 on the server disk (`EVIDENCE_DIR`), re-hashed on every download; optional capture time and
+  location, each marked as recorded by the device or entered by a person.
+- **Visibility**: investors and investees see published and superseded reports on transactions they
+  can see, and nothing else (404); enforced in queries and by row-level security.
+- Review fixes: non-ASCII evidence file names are kept intact (they were stored as mojibake); the
+  database now requires submitters and evidence uploaders to be recorded as contributors, and refuses
+  to supersede a report without a published amendment (migration
+  `20261228100000_monitoring_four_eyes_coverage`); re-uploading a damaged evidence file repairs it,
+  and files are flushed to disk before they become visible. The delete test now proves the
+  append-only triggers instead of passing on a missing grant.
+- The container image creates `/data/evidence` owned by the runtime user and sets `EVIDENCE_DIR` to
+  it. Checked by building the image and uploading, downloading and re-downloading from a new container
+  on the same volume.
+- Tests: unit 106 → 126 (platform 71 → 91), integration 59 → 72, e2e 64 → 72.
+
 ### S1/session-9: review of the domain model
 
 - Independent review of session 8: no defects in money, locking, error codes or responses. Three small
