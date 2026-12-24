@@ -103,9 +103,11 @@ Every `/v1` business route resolves the caller as **token subject → user → a
 }
 ```
 
+Money inputs must be positive and fit a PostgreSQL `bigint` (at most 9223372036854775807 kobo); `"0"` or a larger value is a 400. Two concurrent creates with one transaction `reference` give one 201 and one 409.
+
 Re-sending the same `reference` with the same amount and date returns the original with `replayed: true` and status 200; a different amount or date is a 409. Two concurrent repayments that together exceed the outstanding principal cannot both succeed: the transaction row is locked, and a database trigger refuses over-repayment from any writer.
 
-`AccessGrant`: `{id, transactionId, investor {id, name}, agreementReference, status: active|ended, effectiveFrom, effectiveTo, endedAt, endReason}`. There is no route that ends a grant yet. In the database, only Prudent staff can end one, and only once outstanding principal is zero.
+`AccessGrant`: `{id, transactionId, investor {id, name}, agreementReference, status: active|ended, effectiveFrom, effectiveTo, endedAt, endReason}`. There is no route that ends a grant yet. In the database, only active Prudent staff of the workspace can end one (by status, never by shortening its window), and only once outstanding principal is zero. A grant takes effect when the transaction is created, not at its start date.
 
 `Me`: `{user {id, subject, displayName}, organization {id, kind, name, status}, role}`.
 

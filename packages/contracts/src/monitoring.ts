@@ -8,6 +8,16 @@ export const KoboSchema = z.string().regex(/^\d{1,19}$/, 'an integer amount in k
 export const DecimalSchema = z.string().regex(/^\d{1,15}(\.\d{1,3})?$/, 'a decimal with up to 3 places');
 export const IsoDateSchema = z.iso.date();
 
+/** The largest value a PostgreSQL bigint column holds. */
+const BIGINT_MAX = 9_223_372_036_854_775_807n;
+/** A money INPUT: a positive integer amount in kobo that the database can store. */
+export const PositiveKoboSchema = KoboSchema.refine(
+  (v) => BigInt(v) > 0n && BigInt(v) <= BIGINT_MAX,
+  'must be greater than zero and at most 9223372036854775807 kobo',
+);
+/** A quantity INPUT: a positive decimal with up to 3 places. */
+export const PositiveDecimalSchema = DecimalSchema.refine((v) => Number(v) > 0, 'must be greater than zero');
+
 export const ORGANIZATION_KINDS = ['PRUDENT', 'INVESTOR', 'INVESTEE'] as const;
 export type OrganizationKind = (typeof ORGANIZATION_KINDS)[number];
 
@@ -70,10 +80,10 @@ export const CreateTransactionRequestSchema = z
     unit: z.string().trim().min(1).max(20).default('tonne'),
     /** NGN only in this release, so no total ever adds naira to another currency. */
     currency: z.literal('NGN').default('NGN'),
-    capitalDeployedKobo: KoboSchema,
-    expectedVolume: DecimalSchema,
-    procurementPriceKobo: KoboSchema,
-    projectedSalePriceKobo: KoboSchema,
+    capitalDeployedKobo: PositiveKoboSchema,
+    expectedVolume: PositiveDecimalSchema,
+    procurementPriceKobo: PositiveKoboSchema,
+    projectedSalePriceKobo: PositiveKoboSchema,
     startDate: IsoDateSchema,
     maturityDate: IsoDateSchema,
     deviationThresholdBps: z.number().int().min(0).max(10_000),
@@ -107,7 +117,7 @@ export type Repayment = z.infer<typeof RepaymentSchema>;
 
 export const RecordRepaymentRequestSchema = z
   .object({
-    amountKobo: KoboSchema.refine((v) => BigInt(v) > 0n, 'must be greater than zero'),
+    amountKobo: PositiveKoboSchema,
     receivedOn: IsoDateSchema,
     /** The receipt or bank reference. Re-sending the same reference returns the original entry. */
     reference: z.string().trim().min(1).max(80),

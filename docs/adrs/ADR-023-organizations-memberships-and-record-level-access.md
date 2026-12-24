@@ -32,8 +32,9 @@ and ADR-013 (the organization comes from the database, never from a token or req
   silently move access.
 - **TransactionAccessGrant** is the investor's contractual right to see a transaction's records:
   agreement reference, effective window, status, who created it, and who ended it, when and why. It
-  is created **in the same database transaction** as the transaction, so there is no moment when a
-  transaction exists and its financier cannot see it.
+  is created **in the same database transaction** as the transaction and takes effect at once, not
+  at the transaction's start date, so there is no moment when a transaction exists and its financier
+  cannot see it.
 - **PrincipalRepayment** is an append-only ledger. Outstanding principal is always computed
   (capital deployed − Σ repayments); no running balance is stored.
 
@@ -55,11 +56,12 @@ user gains nothing.
    `principal_repayments` mirror the service rule. **Writes** to all three are allowed only for a
    `PRUDENT` context. With no organization set, these tables return **zero rows**.
 
-**Ending investor access.** Only Prudent staff can end a grant, and only when outstanding principal
-is zero. This is enforced by trigger, so it holds for every role, the owner included, and it covers
-both ways of ending access: setting `status = 'ended'` and shortening `effective_to`. An ended grant
-cannot be reopened. An investee therefore cannot revoke its financier's access while the obligation
-is open.
+**Ending investor access.** Access ends only by `status = 'ended'`, which records who, when and why;
+shortening an active grant's window is refused. Ending needs zero outstanding principal and an
+`ended_by` user with an active, in-window Prudent membership **in the grant's tenant**. An ended grant
+cannot be reopened, and capital cannot then be raised to reopen the obligation it covered. All of this
+is enforced by trigger, so it holds for every role, the owner included. An investee therefore cannot
+revoke its financier's access while the obligation is open.
 
 **Money.** Integer kobo in `bigint` columns, strings of kobo on the wire, `bigint` in TypeScript.
 NGN only in this release, so no total adds naira to another currency. Over-repayment is refused by the
@@ -89,23 +91,28 @@ which also serialises concurrent repayments.
   API process or a stolen `prudent_app` password: whoever controls the connection can set any
   organization. Defending against that needs per-organization database credentials or a signed
   context, which is out of scope.
-- The directory tables (`organizations`, `users`, `organization_memberships`) are tenant-scoped only,
-  not organization-scoped, because membership resolution must read them before an organization is
-  known. The service layer limits what is shown: non-Prudent callers see only their own organization
-  and their counterparties.
+- The directory tables (`organizations`, `users`, `organization_memberships`) are tenant-scoped for
+  **reads**, because membership resolution must read them before an organization is known; the
+  service layer limits what is shown (non-Prudent callers see their own organization and their
+  counterparties). **Writes** to them need a `PRUDENT` context, so an investor or investee context
+  cannot promote its own membership or suspend another organization.
 - **Deliberately not built:** organization and user administration endpoints (sample data is seeded
   with `pnpm db:seed`); ending a grant through the API (the rule is enforced in the database; there
   is no route yet); co-financing; multi-currency.
 
 ## Verification
 
-- `tests/integration/src/monitoring-domain.int.spec.ts` (19 tests, run as `prudent_app` with no
+- `tests/integration/src/monitoring-domain.int.spec.ts` (23 tests, run as `prudent_app` with no
   `WHERE` clause): per-kind visibility, zero rows with no organization, cross-tenant isolation,
   investor and investee writes refused, grant end refused while outstanding (by status, by window,
   as owner), ended is final, over-repayment and concurrent repayment refused, append-only ledger,
-  role-fits-kind and party-kind constraints.
-- `tests/e2e/src/monitoring.e2e.spec.ts` (20 tests against the built API): the assessment's 14 access
-  and money cases, including forged organization ids, a missing membership and a suspended membership.
+  role-fits-kind and party-kind constraints, directory writes refused outside Prudent, who may end
+  access, a re-seed after the ledger moved, and a repayment that genuinely overlaps a held lock.
+- `tests/e2e/src/monitoring.e2e.spec.ts` (24 tests against the built API): the assessment's 14 access
+  and money cases, including forged organization ids, a missing membership and a suspended membership;
+  plus a future-dated transaction visible to its investor, 400 (not 500) for zero or out-of-range money,
+  one 201 and one 409 for concurrent creates, and exposure routes checked against the organization kind.
 - Injection proofs (S1/session-5): with the service predicate replaced by `TRUE`, RLS alone kept all 8
   visibility tests green; with RLS disabled, the service predicate alone kept them green; with both
-  removed, 6 failed.
+  removed, 6 failed. Each review fix (migration `20261225120000_review_hardening` and the service
+  changes) was reverted in turn and its test seen to fail.

@@ -21,7 +21,13 @@ is released yet.
 - **Sample data:** `pnpm db:seed` loads the assessment's book (exposure ₦80m / ₦50m / ₦50m; Investor A
   ₦130m, Investor B ₦50m; book ₦180m).
 - **CI:** `workflow_dispatch` added; README no longer claims there is no remote.
-- Tests: 19 new integration tests (as the runtime role) and 20 new e2e tests.
+- **Review hardening** (migration `20261225120000_review_hardening`): directory tables can only be
+  written from a Prudent context (an investee could previously promote itself or suspend its
+  investor); access ends only by status, with the ender checked against the grant's tenant; capital
+  cannot reopen an obligation whose access has ended; a grant takes effect at creation, not at the
+  start date; zero or out-of-range money is a 400, not a 500; concurrent duplicate creates give a 409;
+  exposure routes check the organization kind; re-seeding is a no-op after repayments.
+- Tests: 23 new integration tests (as the runtime role) and 24 new e2e tests.
 
 ### S1/session-4: scope cleanup to Prudent Monitoring
 

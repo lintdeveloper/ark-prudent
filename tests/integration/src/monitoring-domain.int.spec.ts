@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  Prisma,
   naira,
   organizationScope,
   sampleOrgId,
@@ -164,7 +165,7 @@ describe('investor access cannot end while the obligation is open', () => {
                      WHERE transaction_id = ${sampleTransactionId(tenant, reference)}::uuid`,
     );
 
-  it('refuses ending access by shortening the grant window while principal is outstanding', async () => {
+  it('refuses ending access by shortening the grant window: access ends by status, which records who and why', async () => {
     await expect(
       as(
         t1,
@@ -173,7 +174,7 @@ describe('investor access cannot end while the obligation is open', () => {
           tx.$executeRaw`UPDATE transaction_access_grants SET effective_to = now() + interval '1 minute'
                        WHERE transaction_id = ${sampleTransactionId(t1, 'TX-ALPHA-SESAME')}::uuid`,
       ),
-    ).rejects.toThrow(/principal is outstanding/);
+    ).rejects.toThrow(/not by shortening its window/);
   });
 
   it('refuses even Prudent while principal is outstanding, and refuses the schema owner too', async () => {
@@ -295,5 +296,114 @@ describe('structural invariants', () => {
         VALUES (gen_random_uuid(), ${t1}::uuid, 'TX-BAD-PARTY', ${sampleOrgId(t1, 'alpha')}::uuid, ${sampleOrgId(t1, 'horizon')}::uuid,
           'Sesame', 100, 1, 1, 1, '2026-12-01', '2027-01-01', 1000, ${sampleUserId(t1, 'prudent-admin')}::uuid)`,
     ).rejects.toThrow(/foreign key/);
+  });
+});
+
+describe('review hardening (S1/session-5)', () => {
+  it('refuses directory writes from a non-Prudent context: no self-promotion, no blinding the investor', async () => {
+    const tenant = await newTenant(ownerDb, 'escalate');
+    await seedSampleData(ownerDb, tenant, 'unused');
+    const promoted = await as(
+      tenant,
+      'alpha',
+      (tx) =>
+        tx.$executeRaw`UPDATE organization_memberships SET organization_id = ${sampleOrgId(tenant, 'prudent')}::uuid,
+                       organization_kind = 'PRUDENT', role = 'prudent_admin'
+                     WHERE user_id = ${sampleUserId(tenant, 'alpha-user')}::uuid`,
+    );
+    const suspended = await as(
+      tenant,
+      'alpha',
+      (tx) =>
+        tx.$executeRaw`UPDATE organizations SET status = 'suspended' WHERE id = ${sampleOrgId(tenant, 'investor-a')}::uuid`,
+    );
+    const usersTouched = await as(
+      tenant,
+      'alpha',
+      (tx) => tx.$executeRaw`UPDATE users SET status = 'suspended'`,
+    );
+    expect({ promoted, suspended, usersTouched }).toEqual({ promoted: 0, suspended: 0, usersTouched: 0 });
+    await expect(
+      as(
+        tenant,
+        'alpha',
+        (tx) =>
+          tx.$executeRaw`INSERT INTO users (id, tenant_id, subject, display_name) VALUES (gen_random_uuid(), ${tenant}::uuid, 'planted', 'x')`,
+      ),
+    ).rejects.toThrow(/row-level security/);
+    const [m] = await ownerDb.$queryRaw<{ role: string }[]>`SELECT role FROM organization_memberships
+      WHERE user_id = ${sampleUserId(tenant, 'alpha-user')}::uuid`;
+    expect(m!.role).toBe('investee');
+    expect(await references(tenant, 'investor-a')).toEqual(['TX-ALPHA-SESAME', 'TX-HORIZON-SOYBEANS']);
+    // The same write from a Prudent context is allowed: the refusal is about WHO, not WHAT.
+    expect(await as(tenant, 'prudent', (tx) => tx.$executeRaw`UPDATE users SET status = status`)).toBe(8);
+  });
+
+  it('records who ends access: a non-Prudent user, or Prudent staff of another tenant, cannot be named', async () => {
+    const tenant = await newTenant(ownerDb, 'ender');
+    await seedSampleData(ownerDb, tenant, 'unused');
+    await as(
+      tenant,
+      'prudent',
+      (tx) =>
+        tx.$executeRaw`INSERT INTO principal_repayments (id, tenant_id, transaction_id, amount_kobo, received_on, reference, recorded_by_user_id)
+        VALUES (gen_random_uuid(), ${tenant}::uuid, ${sampleTransactionId(tenant, 'TX-HORIZON-SOYBEANS')}::uuid,
+                ${naira(50_000_000)}, '2026-12-24', 'FULL', ${sampleUserId(tenant, 'prudent-admin')}::uuid)`,
+    );
+    const endAs = (userId: string) =>
+      ownerDb.$executeRaw`UPDATE transaction_access_grants SET status = 'ended', ended_at = now(), ended_by_user_id = ${userId}::uuid,
+          end_reason = 'x' WHERE transaction_id = ${sampleTransactionId(tenant, 'TX-HORIZON-SOYBEANS')}::uuid`;
+    await expect(endAs(sampleUserId(tenant, 'horizon-user'))).rejects.toThrow(/only active Prudent staff/);
+    await expect(endAs(sampleUserId(t1, 'prudent-admin'))).rejects.toThrow(/only active Prudent staff/);
+    expect(await endAs(sampleUserId(tenant, 'prudent-admin'))).toBe(1);
+    // An ended grant must not be stranded by reopening the obligation.
+    await expect(
+      ownerDb.$executeRaw`UPDATE transactions SET capital_deployed_kobo = capital_deployed_kobo + 1
+        WHERE id = ${sampleTransactionId(tenant, 'TX-HORIZON-SOYBEANS')}::uuid`,
+    ).rejects.toThrow(/investor access has ended/);
+  });
+
+  it('re-seeding after the ledger moved on is a no-op, not an abort', async () => {
+    const tenant = await newTenant(ownerDb, 'reseed');
+    await seedSampleData(ownerDb, tenant, 'unused');
+    await as(
+      tenant,
+      'prudent',
+      (tx) =>
+        tx.$executeRaw`INSERT INTO principal_repayments (id, tenant_id, transaction_id, amount_kobo, received_on, reference, recorded_by_user_id)
+        VALUES (gen_random_uuid(), ${tenant}::uuid, ${sampleTransactionId(tenant, 'TX-ALPHA-SESAME')}::uuid,
+                ${naira(80_000_000)}, '2026-12-24', 'PAID-OFF', ${sampleUserId(tenant, 'prudent-admin')}::uuid)`,
+    );
+    await expect(seedSampleData(ownerDb, tenant, 'unused')).resolves.toBeUndefined();
+    const [n] = await ownerDb.$queryRaw<
+      { n: bigint }[]
+    >`SELECT count(*) AS n FROM principal_repayments WHERE tenant_id = ${tenant}::uuid`;
+    expect(Number(n!.n)).toBe(3);
+  });
+
+  it('serialises an OVERLAPPING repayment: the second waits for the first lock, then is refused', async () => {
+    const tenant = await newTenant(ownerDb, 'overlap');
+    await seedSampleData(ownerDb, tenant, 'unused');
+    const sql = (ref: string) =>
+      Prisma.sql`INSERT INTO principal_repayments (id, tenant_id, transaction_id, amount_kobo, received_on, reference, recorded_by_user_id)
+        VALUES (gen_random_uuid(), ${tenant}::uuid, ${sampleTransactionId(tenant, 'TX-ALPHA-SESAME')}::uuid,
+                ${naira(50_000_000)}, '2026-12-24', ${ref}, ${sampleUserId(tenant, 'prudent-admin')}::uuid)`;
+    // The first transaction inserts and then HOLDS its lock, so the two certainly overlap.
+    const first = as(tenant, 'prudent', async (tx) => {
+      await tx.$executeRaw(sql('HOLD-1'));
+      await tx.$queryRaw`SELECT pg_sleep(0.8)::text`;
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    const started = Date.now();
+    await expect(as(tenant, 'prudent', (tx) => tx.$executeRaw(sql('HOLD-2')))).rejects.toThrow(
+      /exceeds outstanding principal/,
+    );
+    expect(Date.now() - started).toBeGreaterThan(400); // it waited for the first lock
+    await first;
+    const [s] = await ownerDb.$queryRaw<
+      { s: string }[]
+    >`SELECT SUM(amount_kobo)::text AS s FROM principal_repayments
+      WHERE transaction_id = ${sampleTransactionId(tenant, 'TX-ALPHA-SESAME')}::uuid`;
+    expect(s!.s).toBe(naira(70_000_000).toString());
   });
 });

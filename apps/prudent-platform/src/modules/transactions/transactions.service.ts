@@ -73,20 +73,11 @@ export class TransactionsService {
           'Invalid investor',
           'investorOrganizationId is not an active investor',
         );
-      const taken = await tx.$queryRaw<
-        unknown[]
-      >`SELECT 1 FROM transactions WHERE reference = ${input.reference}`;
-      if (taken.length > 0)
-        throw new ProblemException(
-          409,
-          ProblemCode.ReferenceTaken,
-          'Reference already used',
-          `Transaction ${input.reference} exists`,
-        );
-
       const id = randomUUID();
       const grantId = randomUUID();
-      await tx.$executeRaw`
+      // ON CONFLICT on the unique (tenant, reference) key rather than a check before the insert, so two
+      // concurrent creates with one reference give one 201 and one 409, never a 500.
+      const inserted = await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO transactions (id, tenant_id, reference, investee_org_id, investor_org_id, commodity, unit, currency,
           capital_deployed_kobo, expected_volume, procurement_price_kobo, projected_sale_price_kobo,
           start_date, maturity_date, deviation_threshold_bps, created_by_user_id)
@@ -94,14 +85,24 @@ export class TransactionsService {
           ${input.investorOrganizationId}::uuid, ${input.commodity}, ${input.unit}, ${input.currency},
           ${BigInt(input.capitalDeployedKobo)}, ${input.expectedVolume}::numeric, ${BigInt(input.procurementPriceKobo)},
           ${BigInt(input.projectedSalePriceKobo)}, ${input.startDate}::date, ${input.maturityDate}::date,
-          ${input.deviationThresholdBps}, ${member.userId}::uuid)`;
-      // The financing investor's contractual access is created WITH the transaction: there is no
-      // window in which the transaction exists and its investor cannot see it.
+          ${input.deviationThresholdBps}, ${member.userId}::uuid)
+        ON CONFLICT (tenant_id, reference) DO NOTHING
+        RETURNING id::text AS id`;
+      if (inserted.length === 0)
+        throw new ProblemException(
+          409,
+          ProblemCode.ReferenceTaken,
+          'Reference already used',
+          `Transaction ${input.reference} exists`,
+        );
+      // The financing investor's contractual access is created WITH the transaction and starts NOW,
+      // not at startDate: a transaction recorded ahead of its start date is still visible to its
+      // investor. There is no window in which it exists and the investor cannot see it.
       await tx.$executeRaw`
         INSERT INTO transaction_access_grants (id, tenant_id, transaction_id, investor_org_id, investee_org_id,
           agreement_reference, effective_from, created_by_user_id)
         VALUES (${grantId}::uuid, ${scope.tenantId}::uuid, ${id}::uuid, ${input.investorOrganizationId}::uuid,
-          ${input.investeeOrganizationId}::uuid, ${input.agreementReference}, ${input.startDate}::timestamptz,
+          ${input.investeeOrganizationId}::uuid, ${input.agreementReference}, now(),
           ${member.userId}::uuid)`;
       await this.audit.record(tx, scope, 'transaction.created', {
         transactionId: id,

@@ -146,9 +146,12 @@ export async function seedSampleData(
       for (const r of t.repaid) {
         await tx.$executeRaw`
           INSERT INTO principal_repayments (id, tenant_id, transaction_id, amount_kobo, received_on, reference, recorded_by_user_id)
-          VALUES (${sampleId(tenantId, `repayment:${r.reference}`)}::uuid, ${tenantId}::uuid, ${txId}::uuid,
-            ${r.amount}, ${r.on}::date, ${r.reference}, ${admin}::uuid)
-          ON CONFLICT (id) DO NOTHING`;
+          SELECT ${sampleId(tenantId, `repayment:${r.reference}`)}::uuid, ${tenantId}::uuid, ${txId}::uuid,
+            ${r.amount}, ${r.on}::date, ${r.reference}, ${admin}::uuid
+           WHERE NOT EXISTS (SELECT 1 FROM principal_repayments
+                              WHERE id = ${sampleId(tenantId, `repayment:${r.reference}`)}::uuid)`;
+        // NOT EXISTS rather than ON CONFLICT: the over-repayment trigger fires BEFORE conflict
+        // detection, so a re-seed after the API repaid more would abort instead of skipping.
       }
     }
   });

@@ -386,3 +386,72 @@ describe('creating a transaction (workflow step 1)', () => {
     expect([extra.status, code(extra.body)]).toEqual([400, 'validation_failed']);
   });
 });
+
+describe('review hardening (S1/session-5)', () => {
+  const base = {
+    investeeOrganizationId: sampleOrgId(T2, 'meridian'),
+    investorOrganizationId: sampleOrgId(T2, 'investor-b'),
+    commodity: 'Lithium',
+    capitalDeployedKobo: kobo(10_000_000),
+    expectedVolume: '5.000',
+    procurementPriceKobo: kobo(3_000_000),
+    projectedSalePriceKobo: kobo(3_600_000),
+    startDate: '2027-02-01',
+    maturityDate: '2027-08-31',
+    deviationThresholdBps: 1000,
+    agreementReference: 'IB-MERIDIAN-2027-001',
+  };
+  const create = (over: object) =>
+    call('prudent-admin', '/v1/transactions', {
+      method: 'POST',
+      body: JSON.stringify({ ...base, ...over }),
+      tenantId: T2,
+    });
+
+  it('shows a transaction recorded ahead of its start date to its investor at once', async () => {
+    const created = await create({ reference: 'TX-FUTURE-1' });
+    expect(created.status).toBe(201);
+    const id = TransactionSchema.parse(created.body).id;
+    expect((await call('investor-b', `/v1/transactions/${id}`, { tenantId: T2 })).status).toBe(200);
+  });
+
+  it('answers 400, not 500, for zero or out-of-range money and zero volume', async () => {
+    for (const [i, over] of [
+      { capitalDeployedKobo: '0' },
+      { procurementPriceKobo: '0' },
+      { capitalDeployedKobo: '9999999999999999999' },
+      { expectedVolume: '0' },
+    ].entries()) {
+      const res = await create({ reference: `TX-BAD-MONEY-${i}`, ...over });
+      expect([res.status, code(res.body)]).toEqual([400, 'validation_failed']);
+    }
+    const repay = await call(
+      'prudent-admin',
+      `/v1/transactions/${txId('TX-MERIDIAN-LITHIUM', T2)}/repayments`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          amountKobo: '9999999999999999999',
+          receivedOn: '2026-12-24',
+          reference: 'R-HUGE',
+        }),
+        tenantId: T2,
+      },
+    );
+    expect([repay.status, code(repay.body)]).toEqual([400, 'validation_failed']);
+  });
+
+  it('gives one 201 and one 409 for two concurrent creates with the same reference', async () => {
+    const results = await Promise.all([create({ reference: 'TX-RACE' }), create({ reference: 'TX-RACE' })]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  });
+
+  it("does not present an investor's portfolio as the book, whatever extra roles the token carries", async () => {
+    const book = await call('investor-a', '/v1/book/exposure', { roles: ['investor', 'prudent_verifier'] });
+    expect([book.status, code(book.body)]).toEqual([403, 'forbidden']);
+    const portfolio = await call('prudent-admin', '/v1/portfolio/exposure', {
+      roles: ['prudent_admin', 'investor'],
+    });
+    expect([portfolio.status, code(portfolio.body)]).toEqual([403, 'forbidden']);
+  });
+});
