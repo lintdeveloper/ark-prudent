@@ -1,6 +1,7 @@
 declare const actorBrand: unique symbol;
 
-export type ActorKind = 'user' | 'service' | 'agent';
+/** `user`: a person signed in to a portal. `service`: a system integration (e.g. a scheduled job). */
+export type ActorKind = 'user' | 'service';
 
 /**
  * Who is making a request, resolved from a VERIFIED credential. Branded so it can only come from
@@ -14,8 +15,6 @@ export type ActorContext = {
   /** Tenant the credential was issued for. Taken from the token, never from the request. */
   readonly tenantId: string;
   readonly roles: readonly Role[];
-  /** For an agent acting on a person's behalf (RFC 8693 `act`): the agent; `subject` is the principal. */
-  readonly actingAgent?: string;
   readonly audience: PortalAudience | 'prudent-platform';
   readonly authenticatedAt?: Date;
   readonly [actorBrand]: true;
@@ -26,10 +25,18 @@ export const PORTAL_AUDIENCES = ['prudent-admin-portal', 'investor-portal', 'inv
 export type PortalAudience = (typeof PORTAL_AUDIENCES)[number];
 
 /**
- * Role vocabulary. Deliberately small: authority beyond "which surface may you use" is decided by
- * the policy module per action, not by stacking roles.
+ * Role vocabulary, from the assessment's three user types. Prudent staff are split so that the
+ * person who prepares a monitoring report and the person who verifies and publishes it can be
+ * required to differ (maker-checker). Which RECORDS an investor or investee may see is decided by
+ * their organisation's relationship to each transaction, not by role.
  */
-export const ROLES = ['platform_admin', 'platform_operator', 'approver', 'investor', 'investee'] as const;
+export const ROLES = [
+  'prudent_admin',
+  'prudent_analyst',
+  'prudent_verifier',
+  'investor',
+  'investee',
+] as const;
 export type Role = (typeof ROLES)[number];
 
 export function brandActor(fields: Omit<ActorContext, typeof actorBrand>): ActorContext {

@@ -2,7 +2,7 @@
   "name": "prudent-platform",
   "version": "0.1.0",
   "private": true,
-  "description": "ARK Prudent backend API (NestJS): identity, tenancy, authorization, policy evaluation, execution enforcement, human approvals and audit evidence.",
+  "description": "Prudent Monitoring backend API (NestJS): authentication, role-based access, data isolation, audit trail, and (planned) the transaction-monitoring domain.",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "nest start --watch",

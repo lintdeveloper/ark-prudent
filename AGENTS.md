@@ -6,41 +6,39 @@ wrong in the same change.
 
 ## What this is
 
-**ARK Prudent** is governance and policy-enforcement infrastructure. Before an action runs, it
-answers:
+**Prudent Monitoring** is a transaction-monitoring and portfolio-intelligence platform. Prudent
+staff monitor the commercial transactions investors finance, verify and publish monitoring reports,
+raise risk alerts and record repayments. Investors and investees each see their own slice through a
+dedicated portal.
 
-1. Who is asking?
-2. Are they permitted?
-3. Can it be enforced or blocked?
-4. Does it need human approval?
-5. Can it be audited?
+**[`docs/product/ark-assessment.md`](docs/product/ark-assessment.md) is the authority for scope.** It
+holds the requirements, the sample data, the eight-step workflow and the acceptance checks (A1–A10).
+Build what it asks for. Do not add general-purpose machinery it does not ask for.
 
-It is **not** an agent builder, agent host, LLM host or workflow engine.
+The repository is at the **foundation** stage: platform plumbing is built and tested. The monitoring
+domain (transactions, monitoring reports, evidence uploads, repayments, risk alerts, commodity
+prices) is **not built yet**. Do not describe it as existing.
 
-The repository is at the **foundation** stage. The platform plumbing is built and tested. Governance
-endpoints (decisions, delegations, approvals, executions, evidence export) are **not built yet**.
-Do not describe them as existing.
-
-| Read                                   | For                                                                                                   |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `docs/architecture/system-overview.md` | What exists, with diagrams                                                                            |
-| `docs/adrs/ADR-SEQUENCE.md`            | Every decision (one ADR per file) and its status. **ADR-012, 013, 014, 018, 019, 020 await approval** |
-| `docs/architecture/research/`          | Earlier product research. History; do not implement from it without checking the register             |
+| Read                                   | For                                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `docs/product/ark-assessment.md`       | What to build, and how it will be judged                                                    |
+| `docs/architecture/system-overview.md` | What exists, with diagrams                                                                  |
+| `docs/adrs/ADR-SEQUENCE.md`            | Every decision (one ADR per file) and its status. **ADR-013, 014, 018, 019 await approval** |
 
 ## Layout
 
-| Path                                                                | What lives there                                                                     |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `apps/prudent-platform`                                             | NestJS HTTP API (port 3100). Domain modules in `src/modules/`                        |
-| `apps/prudent-worker`                                               | NestJS application context, **no HTTP**. Outbox relay and event consumers            |
-| `apps/prudent-admin-portal` · `investor-portal` · `investee-portal` | Next.js (ports 3101 / 3102 / 3103)                                                   |
-| `packages/contracts`                                                | Wire types shared by everything. A leaf: imports no other workspace package          |
-| `packages/database`                                                 | Prisma schema, migrations, tenant transactions, outbox, inbox, idempotency, evidence |
-| `packages/auth`                                                     | Token verification into `ActorContext`; the dev token issuer                         |
-| `packages/validation`                                               | Env parsing; the `APP_ENV` allowlist                                                 |
-| `packages/api-client` · `packages/ui`                               | Portal-only: API client and React primitives                                         |
-| `tests/integration`                                                 | Real Postgres, real role privileges                                                  |
-| `tests/e2e`                                                         | Built apps run as processes. Black box: never imports app source                     |
+| Path                                                                | What lives there                                                                        |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `apps/prudent-platform`                                             | NestJS HTTP API (port 3100). Domain modules in `src/modules/`                           |
+| `apps/prudent-worker`                                               | NestJS application context, **no HTTP**. Outbox relay and event consumers               |
+| `apps/prudent-admin-portal` · `investor-portal` · `investee-portal` | Next.js (ports 3101 / 3102 / 3103)                                                      |
+| `packages/contracts`                                                | Wire types shared by everything. A leaf: imports no other workspace package             |
+| `packages/database`                                                 | Prisma schema, migrations, tenant transactions, outbox, inbox, idempotency, audit trail |
+| `packages/auth`                                                     | Token verification into `ActorContext`; the dev token issuer                            |
+| `packages/validation`                                               | Env parsing; the `APP_ENV` allowlist                                                    |
+| `packages/api-client` · `packages/ui`                               | Portal-only: API client and React primitives                                            |
+| `tests/integration`                                                 | Real Postgres, real role privileges                                                     |
+| `tests/e2e`                                                         | Built apps run as processes. Black box: never imports app source                        |
 
 ## Commands
 
@@ -60,7 +58,7 @@ pnpm --filter @ark-prudent/database db:drift   # schema.prisma vs the migrated d
 ## A change is done when
 
 1. **Tests are written for it, not just run.** Endpoints and state changes get an e2e test against the
-   built app that asserts the **effect** (rows, the resolved actor, the evidence chain), not only a
+   built app that asserts the **effect** (rows, computed exposure, alerts raised, the audit trail), not only a
    status code.
 2. **These pass, and you have read the numbers:** `format:check`, `boundaries`, `docs:check`, `typecheck`, `lint`,
    `test`, then `build`, then `test:integration` and `test:e2e`. A piped or truncated run that you
@@ -74,20 +72,35 @@ pnpm --filter @ark-prudent/database db:drift   # schema.prisma vs the migrated d
 
 ## Invariants: never break these
 
-| Rule                                                                                                                                                              | Where it is enforced                                              | Why                                                                                   |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| The tenant comes **only** from the verified token (`ActorContext.tenantId`), never a header, body or query                                                        | `AuthenticationGuard`, `TenancyService.scopeOf`                   | A tenant chosen by the caller is a cross-tenant read                                  |
-| Tenant data is touched only inside `withTenantTx` / `TenancyService.inTenant`                                                                                     | Postgres row-level security (`app.tenant_id` set per transaction) | Without it, RLS matches **zero rows**; that fails closed, but it is still a bug       |
-| Runtime roles stay unprivileged: the API is `prudent_app`, the worker is `prudent_worker`, and neither owns tables or bypasses RLS. Only migrations use the owner | `infrastructure/docker/postgres/init-roles.sh`, migration grants  | The owner bypasses RLS                                                                |
-| Evidence is appended **in the same transaction** as the change it records, and is never updated or deleted                                                        | `EvidenceService.record(tx, …)`, triggers on `evidence_events`    | Evidence written after commit can be lost; evidence that can be edited proves nothing |
-| Events are enqueued **in the business transaction** (`enqueueOutboxEvent(tx, …)`); consumers are idempotent through the inbox                                     | `packages/database/src/outbox.ts`, `inbox.ts`                     | Dual writes lose or invent events                                                     |
-| Routes are **default-deny**: every route declares `@Public()`, `@AnyAuthenticated()` or `@RequireRoles(…)`                                                        | `AuthorizationGuard`                                              | An undeclared route must refuse, not allow                                            |
-| Policy evaluation **fails closed**: error, timeout or unknown outcome means deny                                                                                  | `PolicyEvaluator`                                                 | Governance that allows on failure is not governance                                   |
-| `approvals/` and `enforcement/` stay pure (no Nest, Prisma or database imports)                                                                                   | dependency-cruiser `pure-domain-modules`                          | They are the rules; keep them testable without infrastructure                         |
-| No app imports another app; backend code never imports `ui`, `api-client`, React or Next                                                                          | dependency-cruiser                                                | Independent deployability                                                             |
-| Developer-only behaviour is gated on the allowlist `isDeveloperEnvironment(APP_ENV)`, never `!== 'production'`                                                    | `packages/validation`                                             | `!== 'production'` also admits staging and typos                                      |
-| Config errors name the **key**, never the value; logs redact `authorization` and cookies                                                                          | `parseEnv`, pino redact                                           | Env files hold credentials                                                            |
-| The dev token issuer (`DEV_AUTH_ENABLED`) exists only in development/test, never beside a real identity provider                                                  | Config refusal plus a module-level check                          | It mints tokens anyone who can reach the API could use                                |
+| Rule                                                                                                                                                              | Where it is enforced                                              | Why                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| The tenant comes **only** from the verified token (`ActorContext.tenantId`), never a header, body or query                                                        | `AuthenticationGuard`, `TenancyService.scopeOf`                   | A tenant chosen by the caller is a cross-tenant read                                   |
+| Tenant data is touched only inside `withTenantTx` / `TenancyService.inTenant`                                                                                     | Postgres row-level security (`app.tenant_id` set per transaction) | Without it, RLS matches **zero rows**; that fails closed, but it is still a bug        |
+| Runtime roles stay unprivileged: the API is `prudent_app`, the worker is `prudent_worker`, and neither owns tables or bypasses RLS. Only migrations use the owner | `infrastructure/docker/postgres/init-roles.sh`, migration grants  | The owner bypasses RLS                                                                 |
+| Audit entries are appended **in the same transaction** as the change they record, never updated or deleted                                                        | `EvidenceService.record(tx, …)`, triggers on `evidence_events`    | An audit entry written after commit can be lost; one that can be edited proves nothing |
+| Events are enqueued **in the business transaction** (`enqueueOutboxEvent(tx, …)`); consumers are idempotent through the inbox                                     | `packages/database/src/outbox.ts`, `inbox.ts`                     | Dual writes lose or invent events                                                      |
+| Routes are **default-deny**: every route declares `@Public()`, `@AnyAuthenticated()` or `@RequireRoles(…)`                                                        | `AuthorizationGuard`                                              | An undeclared route must refuse, not allow                                             |
+| No app imports another app; backend code never imports `ui`, `api-client`, React or Next                                                                          | dependency-cruiser                                                | Independent deployability                                                              |
+| Developer-only behaviour is gated on the allowlist `isDeveloperEnvironment(APP_ENV)`, never `!== 'production'`                                                    | `packages/validation`                                             | `!== 'production'` also admits staging and typos                                       |
+| Config errors name the **key**, never the value; logs redact `authorization` and cookies                                                                          | `parseEnv`, pino redact                                           | Env files hold credentials                                                             |
+| The dev token issuer (`DEV_AUTH_ENABLED`) exists only in development/test, never beside a real identity provider                                                  | Config refusal plus a module-level check                          | It mints tokens anyone who can reach the API could use                                 |
+
+## Product rules the monitoring domain must honour
+
+From the assessment; each needs a test that fails without it once its feature is built.
+
+- **Drafts are invisible.** An unverified report never changes a published metric and is never
+  readable by an investor or investee.
+- **Maker-checker.** Whoever verifies and publishes a report is not whoever prepared it.
+- **Record-level access.** An investor reads only transactions it is linked to; an investee only its
+  own. Enforce it in the query (and by RLS where possible), not only in the portal.
+- **An investee cannot revoke** an investor's access while the obligation is open.
+- **Metrics are computed, never stored as typed-in totals:** exposure = deployed − repaid, the
+  procurement deviation, alerts. Money is integer kobo, never floating point.
+- **Published history is traceable:** created, verified, published and amended, by whom and when.
+- **Naming:** "evidence" means monitoring evidence (documents, photos, inspection reports). The
+  `evidence_*` tables are the audit trail and are due to be renamed `audit_*` (ADR-010) before the
+  monitoring-evidence model is added.
 
 ## Traps already paid for
 
@@ -119,13 +132,11 @@ pnpm --filter @ark-prudent/database db:drift   # schema.prisma vs the migrated d
 
 `docs/adrs/ADR-SEQUENCE.md` lists what is approved and what **awaits approval**:
 
-- the policy engine (Cedar recommended);
-- the identity provider;
-- the portal session model;
-- hosting;
-- the API contract style;
-- telemetry;
-- the investor/investee product framing.
+- the identity provider and test accounts (ADR-013);
+- the portal session model (ADR-018);
+- hosting (ADR-019);
+- the API contract style (ADR-014);
+- telemetry (ADR-017).
 
 Do not implement around an open decision as though it were settled. If work depends on one, state
 the dependency and do the independent part.
@@ -139,9 +150,9 @@ session of work). There is no sprint branch; `S{n}/` is part of the name only.
 
 ```bash
 git checkout develop
-git checkout -b S1/session-3-policy-engine     # or branch from the session below, if stacked on unmerged work
+git checkout -b S1/session-5-transactions      # or branch from the session below, if stacked on unmerged work
 # implement in small steps, one commit per coherent step:
-git add <specific files> && git commit -m "feat(policy): cedar adapter behind the PolicyEngine port"
+git add <specific files> && git commit -m "feat(platform): transactions with investor and investee links"
 # before the session lands, the completion bar above must pass on the final commit
 ```
 

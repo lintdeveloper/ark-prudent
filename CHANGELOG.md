@@ -6,6 +6,20 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-4: scope cleanup to Prudent Monitoring
+
+- The repository now describes one product: **Prudent Monitoring**, as defined by the Ark
+  assessment (`docs/product/ark-assessment.md`, ADR-020 Accepted).
+- Removed components that served an earlier, out-of-scope framing: the rule-engine port and its
+  deny-all placeholder, the execution-gate and action-digest rules, the vote-and-quorum rules, the
+  decision-outcome contract, the agent actor kind and the acting-agent claim, and the earlier
+  research folder (ADR-012 Withdrawn).
+- Roles realigned to the assessment: `prudent_admin`, `prudent_analyst`, `prudent_verifier`,
+  `investor`, `investee`.
+- Docs, ADRs, `AGENTS.md`, README and package descriptions rewritten to the product. The hash chain
+  is described as the audit trail (ADR-010).
+- No product features added.
+
 ### S1/session-2: standalone project and delivery workflow
 
 - Decisions moved to one ADR per file under `docs/adrs/`, with `ADR-SEQUENCE.md` as the canonical
@@ -25,8 +39,8 @@ is released yet.
   hash-chained evidence log, a transactional outbox with a leased relay and inbox, and idempotency
   records.
 - API foundation: authentication by default, default-deny authorization, problem details,
-  correlation ids, health, OpenAPI, a fail-closed policy port, and pure enforcement and approval
-  rules.
+  correlation ids, health, OpenAPI. (Session 1 also included rule-engine and approval scaffolding,
+  removed in session 4 as out of scope.)
 - Development token issuer (`POST /dev/auth/token`, development and test only).
 - Per-service dev commands (`pnpm dev:api`, `dev:worker`, `dev:admin`, `dev:investor`,
   `dev:investee`).

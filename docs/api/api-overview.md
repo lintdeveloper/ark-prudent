@@ -1,12 +1,12 @@
 # API overview (prudent-platform)
 
-**Status:** foundation milestone. Only the endpoints below exist. No governance endpoints (decisions, delegations, approvals, executions, evidence export) are implemented yet.
+**Status:** foundation milestone. Only the endpoints below exist. None of the monitoring endpoints (transactions, monitoring reports, evidence, repayments, risk alerts, commodity prices) is implemented yet.
 
 | Method and path                       | Auth                                                                                                       | Purpose                                                                               | Responses                                                                           |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `GET /health/live`                    | public                                                                                                     | The process is up. Never touches dependencies                                         | 200 `HealthStatus`                                                                  |
 | `GET /health/ready`                   | public                                                                                                     | The instance can serve traffic (PostgreSQL reachable within 2 s)                      | 200 or 503 `HealthStatus`, with `checks.database`                                   |
-| `GET /v1/identity/me`                 | bearer, any authenticated actor                                                                            | How Prudent resolved the caller's token                                               | 200 `{kind, subject, tenantId, roles, actingAgent}` · 401                           |
+| `GET /v1/identity/me`                 | bearer, any authenticated actor                                                                            | How Prudent resolved the caller's token                                               | 200 `{kind, subject, tenantId, roles}` · 401                                        |
 | `POST /dev/auth/token`                | public, **only when `DEV_AUTH_ENABLED=true` and `APP_ENV` is development or test**; absent (404) otherwise | Development token issuer: mints a bearer token this process trusts, until it restarts | 200 `{accessToken, tokenType, expiresIn, issuer, claims}` · 400 `validation_failed` |
 | `GET /docs`, `GET /docs/openapi.json` | public, **only when `OPENAPI_ENABLED=true`** (refused in production)                                       | Swagger UI and the OpenAPI document                                                   | 200                                                                                 |
 
@@ -38,13 +38,13 @@ Current codes:
 
 - `Authorization: Bearer <JWT>` from the tenant's identity provider.
 - Checks: signature by JWKS, issuer, audience `prudent-platform`; asymmetric algorithms only.
-- Claims: `tenant_id` (UUID), `actor_kind` (`user` | `service` | `agent`), `roles`, and optionally `act.sub` for delegated agents.
+- Claims: `tenant_id` (UUID), `actor_kind` (`user` | `service`), `roles` (`prudent_admin`, `prudent_analyst`, `prudent_verifier`, `investor`, `investee`).
 - The tenant is taken **only** from the token.
 
 **Authorization**
 
 - Routes are default-deny. A protected route must declare its roles.
-- Per-action authority (amounts, counterparties, approvals) belongs to the policy module, not to roles.
+- Roles decide which routes a caller may use. Which records an investor or investee may see is decided by their organisation's link to each transaction, enforced where the data is queried (not built yet).
 
 **Idempotency**
 
@@ -62,7 +62,6 @@ Defined in `@ark-prudent/contracts` and shared by the API, worker, portals and t
 | `HealthStatus`              | Health response body                                                                                                                       |
 | `ProblemDetails`            | RFC 9457 error body                                                                                                                        |
 | `EventEnvelope`             | Async event envelope: `id`, dotted `type`, `schemaVersion`, `tenantId`, `occurredAt`, `correlationId`, `causationId?`, `actor?`, `payload` |
-| `DecisionOutcome`           | `deny` · `require_step_up` · `require_approval` · `restrict` · `permit`                                                                    |
 | `canonicalJson`, `digestOf` | JCS-style canonical serialisation and `sha256:` digests, with a golden-vector test                                                         |
 
 The OpenAPI document is generated from code (`@nestjs/swagger`). Whether to move to contract-first before partner-facing endpoints is decision **ADR-014**.

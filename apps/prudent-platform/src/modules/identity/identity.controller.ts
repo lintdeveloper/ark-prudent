@@ -18,7 +18,6 @@ export class IdentityController {
       subject: actor.subject,
       tenantId: actor.tenantId,
       roles: actor.roles,
-      actingAgent: actor.actingAgent ?? null,
     };
   }
 }

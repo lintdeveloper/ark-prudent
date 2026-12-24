@@ -12,12 +12,8 @@ export const DevTokenRequestSchema = z
       .string()
       .regex(/^[A-Za-z0-9._:@-]{1,128}$/, 'letters, digits and . _ : @ - only (max 128)')
       .default('dev-user'),
-    actorKind: z.enum(['user', 'service', 'agent']).default('user'),
-    roles: z.array(z.enum(ROLES)).max(ROLES.length).default(['platform_admin']),
-    actingAgent: z
-      .string()
-      .regex(/^[A-Za-z0-9._:@-]{1,128}$/)
-      .optional(),
+    actorKind: z.enum(['user', 'service']).default('user'),
+    roles: z.array(z.enum(ROLES)).max(ROLES.length).default(['prudent_admin']),
     expiresInSeconds: z.number().int().min(60).max(86_400).default(3_600),
   })
   .strict();

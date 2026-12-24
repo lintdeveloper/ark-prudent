@@ -6,9 +6,8 @@ const TENANT = '0193f1a2-0000-7000-8000-0000000000d1';
 const request = {
   tenantId: TENANT,
   subject: 'dev-ada',
-  actorKind: 'agent' as const,
-  roles: ['approver' as const],
-  actingAgent: 'agt-payouts',
+  actorKind: 'service' as const,
+  roles: ['prudent_verifier' as const],
   audience: 'prudent-platform',
   expiresInSeconds: 300,
 };
@@ -22,11 +21,10 @@ describe('createDevTokenIssuer', () => {
       keys: { jwks: issuer.jwks },
     });
     expect(await verify(await issuer.issue(request))).toMatchObject({
-      kind: 'agent',
+      kind: 'service',
       subject: 'dev-ada',
       tenantId: TENANT,
-      roles: ['approver'],
-      actingAgent: 'agt-payouts',
+      roles: ['prudent_verifier'],
     });
   });
 

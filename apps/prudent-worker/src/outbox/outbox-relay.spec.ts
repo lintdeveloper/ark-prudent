@@ -3,7 +3,7 @@ import type { ClaimedOutboxEvent, Tx } from '@ark-prudent/database';
 import type { EventConsumer } from './event-handlers';
 import { type OutboxStore, runRelayCycle } from './outbox-relay';
 
-const event = (id: string, eventType = 'approval.requested', attempts = 1): ClaimedOutboxEvent => ({
+const event = (id: string, eventType = 'risk_alert.raised', attempts = 1): ClaimedOutboxEvent => ({
   id,
   tenantId: '0193f1a2-0000-7000-8000-000000000001',
   eventType,
@@ -45,7 +45,7 @@ describe('runRelayCycle', () => {
     const consumers: EventConsumer[] = [
       {
         name: 'notify',
-        eventType: 'approval.requested',
+        eventType: 'risk_alert.raised',
         handle: async (e) => void handled.push(`notify:${e.id}`),
       },
       { name: 'other', eventType: 'something.else', handle: async () => void handled.push('wrong') },
@@ -60,7 +60,7 @@ describe('runRelayCycle', () => {
     const consumers: EventConsumer[] = [
       {
         name: 'c',
-        eventType: 'approval.requested',
+        eventType: 'risk_alert.raised',
         handle: async () => {
           throw new Error('smtp down');
         },
@@ -75,10 +75,10 @@ describe('runRelayCycle', () => {
     let aRuns = 0;
     let bFails = true;
     const consumers: EventConsumer[] = [
-      { name: 'a', eventType: 'approval.requested', handle: async () => void aRuns++ },
+      { name: 'a', eventType: 'risk_alert.raised', handle: async () => void aRuns++ },
       {
         name: 'b',
-        eventType: 'approval.requested',
+        eventType: 'risk_alert.raised',
         handle: async () => {
           if (bFails) throw new Error('later');
         },
@@ -92,11 +92,11 @@ describe('runRelayCycle', () => {
   });
 
   it('reports dead-lettering at the attempt limit', async () => {
-    const { s } = store([event('e1', 'approval.requested', 8)], 'dead_lettered');
+    const { s } = store([event('e1', 'risk_alert.raised', 8)], 'dead_lettered');
     const consumers: EventConsumer[] = [
       {
         name: 'c',
-        eventType: 'approval.requested',
+        eventType: 'risk_alert.raised',
         handle: async () => {
           throw new Error('x');
         },

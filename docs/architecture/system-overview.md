@@ -2,15 +2,15 @@
 
 **What this describes:** the repository **as implemented** on 2026-12-24 (the foundation milestone). Planned work is marked _not implemented_.
 
-ARK Prudent is governance and policy-enforcement infrastructure. Before an action runs, it answers five questions:
+**Prudent Monitoring** is a transaction-monitoring and portfolio-intelligence platform. Prudent independently monitors the commercial transactions that investors finance (agriculture, commodities, mining, general commerce). It verifies what happened, publishes monitoring reports, raises risk alerts and tracks repayments and outstanding exposure. The scope and acceptance criteria are defined by [the Ark assessment](../product/ark-assessment.md); see [ADR-020](../adrs/ADR-020-product-scope-prudent-monitoring.md).
 
-1. Who is asking?
-2. Are they permitted?
-3. Can it be enforced or blocked?
-4. Does it need human approval?
-5. Can it be audited later?
+| User type     | Portal                 | What they do                                                                                                                                                         |
+| ------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prudent staff | `prudent-admin-portal` | Create transactions on behalf of investees; record monitoring findings and evidence; verify and publish reports; record repayments; raise alerts and recommendations |
+| Investor      | `investor-portal`      | See the transactions they finance: published reports, milestones, deployed capital, repayments, exposure, risk alerts, commodity prices                              |
+| Investee      | `investee-portal`      | See their own transaction records, published reports, obligations, risks, and which investors have access                                                            |
 
-It is **not** an agent builder, agent host, LLM host or general workflow engine. The product research is in [`research/`](research/01-product-and-architecture-overview.md).
+**Built so far** is the engineering foundation only: the five apps, authentication, role checks, tenant isolation, the audit trail, the outbox and worker, tests and containers. **None of the monitoring domain is built yet** (transactions, reports, evidence uploads, repayments, alerts, commodity prices).
 
 ## The monorepo
 
@@ -54,7 +54,7 @@ flowchart TB
 ```mermaid
 flowchart LR
   subgraph browsers[Users]
-    OP[Prudent operators]
+    OP[Prudent staff]
     IR[Investors]
     IE[Investees]
   end
@@ -64,7 +64,7 @@ flowchart LR
   ADM -- "server-side fetch<br/>@ark-prudent/api-client" --> API
   INV -- same --> API
   INE -- same --> API
-  INT["Integrating systems<br/>(SaaS apps, enforcement points)"] -- "HTTPS + bearer token" --> API[prudent-platform :3100]
+  API[prudent-platform :3100]
   API -- "SQL as prudent_app (RLS)" --> PG[(PostgreSQL)]
   WRK[prudent-worker] -- "SQL as prudent_worker" --> PG
   API -. "outbox rows" .-> PG
@@ -115,7 +115,7 @@ sequenceDiagram
   participant PG as PostgreSQL
   participant W as prudent-worker (1..n replicas)
   participant CN as Consumer (none registered yet)
-  API->>PG: BEGIN (tenant tx) — business change + evidence + outbox row — COMMIT
+  API->>PG: BEGIN (tenant tx) — business change + audit entry + outbox row — COMMIT
   loop every OUTBOX_POLL_INTERVAL_MS
     W->>PG: UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED) — lease batch
     W->>PG: BEGIN; INSERT inbox_receipts ON CONFLICT DO NOTHING; consumer effect; COMMIT
@@ -148,34 +148,26 @@ flowchart TB
     ID["identity<br/>AuthenticationGuard, @Public, @CurrentActor, /v1/identity/me"]
     AZ["authorization<br/>AuthorizationGuard, @RequireRoles, @AnyAuthenticated (default-deny)"]
     TN["tenancy<br/>TenancyService: scopeOf, inTenant"]
-    PO["policy<br/>PolicyEngine port, PolicyEvaluator (fail-closed), outcome lattice"]
-    EN["enforcement (pure)<br/>actionDigest, assertExecutionPermitted"]
-    AP["approvals (pure)<br/>castVote, expireIfDue, cancel"]
-    EV["evidence<br/>EvidenceService (hash chain in caller's tx)"]
+    EV["evidence (audit trail)<br/>EvidenceService (hash chain in caller's tx)"]
   end
   ID --> CFG
   TN --> DBM
   EV --> TN
-  EN -. types .-> PO
   H --> DBM
   TN --> DBPKG[("@ark-prudent/database")]
   EV --> DBPKG
   ID --> AUTH[("@ark-prudent/auth")]
 ```
 
-| Module                | Status                                                                 | Public interface                                                             |
-| --------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Identity              | Implemented                                                            | `AuthenticationGuard`, `@Public()`, `@CurrentActor()`, `GET /v1/identity/me` |
-| Tenancy               | Implemented                                                            | `TenancyService.scopeOf(actor)`, `.inTenant(scope, fn)`                      |
-| Authorization         | Implemented                                                            | `@RequireRoles(...)`, `@AnyAuthenticated()`, `evaluateRouteAccess`           |
-| Policy evaluation     | Port and fail-closed evaluator; **engine awaiting approval (ADR-012)** | `PolicyEvaluator.evaluate(request)`                                          |
-| Execution enforcement | Pure rules (persistence and tokens are milestone 3)                    | `actionDigest`, `assertExecutionPermitted`                                   |
-| Human approvals       | Pure rules (persistence, timers and notifications are milestone 3)     | `castVote`, `expireIfDue`, `cancel`                                          |
-| Audit evidence        | Chain append and verify (sealing is milestone 4)                       | `EvidenceService.record(tx, scope, …)`, `.verify(scope)`                     |
+| Module        | Status                                             | Public interface                                                             |
+| ------------- | -------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Identity      | Implemented                                        | `AuthenticationGuard`, `@Public()`, `@CurrentActor()`, `GET /v1/identity/me` |
+| Tenancy       | Implemented                                        | `TenancyService.scopeOf(actor)`, `.inTenant(scope, fn)`                      |
+| Authorization | Implemented                                        | `@RequireRoles(...)`, `@AnyAuthenticated()`, `evaluateRouteAccess`           |
+| Audit trail   | Chain append and verify (nothing writes to it yet) | `EvidenceService.record(tx, scope, …)`, `.verify(scope)`                     |
 
 Module rules that are **enforced** (`pnpm boundaries`):
 
-- Approvals and enforcement cannot import Nest, Prisma, `@ark-prudent/database`, or the platform's infrastructure or config.
 - Apps never import other apps.
 - Backend code never imports frontend packages.
 

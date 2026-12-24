@@ -25,7 +25,9 @@ async function bootstrap(): Promise<void> {
       app,
       new DocumentBuilder()
         .setTitle('ARK Prudent Platform API')
-        .setDescription('Governance, policy decision and enforcement API. Foundation milestone.')
+        .setDescription(
+          'Prudent Monitoring API: transaction monitoring and portfolio intelligence. Foundation milestone.',
+        )
         .setVersion('0.1.0')
         .addBearerAuth()
         .build(),

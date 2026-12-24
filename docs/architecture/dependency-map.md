@@ -53,14 +53,13 @@ Arrows point from dependent to dependency. `typescript-config` and `eslint-confi
 
 ## Enforced rules (`pnpm boundaries`, `.dependency-cruiser.cjs`)
 
-| Rule                   | Forbids                                                                                          | Proven by injection                                                     |
-| ---------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| `no-circular`          | Any import cycle                                                                                 | —                                                                       |
-| `no-app-to-app`        | `apps/X` → `apps/Y` (for example the worker reaching into API internals)                         | Yes: worker → platform config                                           |
-| `backend-not-frontend` | platform, worker, contracts, validation, auth or database → ui, api-client, react, next          | Yes: worker → ui (with the dependency declared)                         |
-| `packages-not-apps`    | `packages/*` → `apps/*`                                                                          | —                                                                       |
-| `contracts-are-leaf`   | contracts → any other workspace package                                                          | Fired on a real (config) edge, which led to config files being excluded |
-| `pure-domain-modules`  | approvals or enforcement → `@nestjs/*`, `@prisma/*`, database, platform infrastructure or config | Yes: approvals → database                                               |
-| `e2e-is-black-box`     | `tests/e2e` → `apps/*` source                                                                    | Yes                                                                     |
+| Rule                   | Forbids                                                                                 | Proven by injection                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `no-circular`          | Any import cycle                                                                        | —                                                                       |
+| `no-app-to-app`        | `apps/X` → `apps/Y` (for example the worker reaching into API internals)                | Yes: worker → platform config                                           |
+| `backend-not-frontend` | platform, worker, contracts, validation, auth or database → ui, api-client, react, next | Yes: worker → ui (with the dependency declared)                         |
+| `packages-not-apps`    | `packages/*` → `apps/*`                                                                 | —                                                                       |
+| `contracts-are-leaf`   | contracts → any other workspace package                                                 | Fired on a real (config) edge, which led to config files being excluded |
+| `e2e-is-black-box`     | `tests/e2e` → `apps/*` source                                                           | Yes                                                                     |
 
 **A pitfall that was fixed.** The first configuration **excluded** `/dist/` from the crawl. Workspace packages resolve to `dist`, so that silently deleted every cross-package edge: rules over package imports could never fire, and the run still printed "no violations". It now uses `doNotFollow` for `dist`, which keeps the edges and skips their contents. The edges cruised went from 193 to 289, and both package-level rules were then proven to fire.

@@ -46,16 +46,6 @@ module.exports = {
       to: { path: '^packages/', pathNot: '^packages/contracts/' },
     },
     {
-      name: 'pure-domain-modules',
-      severity: 'error',
-      comment:
-        'Approval and enforcement rules are pure: no framework, no persistence. They are the parts that must be provably right.',
-      from: { path: '^apps/prudent-platform/src/modules/(approvals|enforcement)/' },
-      to: {
-        path: '(node_modules/(@nestjs|@prisma)/|^packages/database/|^apps/prudent-platform/src/(infrastructure|config)/)',
-      },
-    },
-    {
       name: 'e2e-is-black-box',
       severity: 'error',
       comment:

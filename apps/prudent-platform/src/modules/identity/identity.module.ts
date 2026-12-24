@@ -10,7 +10,7 @@ import { IdentityController } from './identity.controller';
 
 /**
  * Identity: who is calling. Consumes standard credentials (JWT access tokens from the tenant's
- * issuer); Prudent is not an identity provider. Delegation records arrive in milestone 1.
+ * issuer); Prudent is not an identity provider.
  *
  * The development token issuer is wired in only when DEV_AUTH_ENABLED=true AND APP_ENV is
  * development or test. Config already refuses any other combination; the second check here means

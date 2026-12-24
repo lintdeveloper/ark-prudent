@@ -2,7 +2,7 @@
   "name": "@ark-prudent/contracts",
   "version": "0.0.0",
   "private": true,
-  "description": "Wire contracts shared by the API, worker and portals: health, RFC 9457 problem details, event envelope, decision outcomes, canonical JSON and digests.",
+  "description": "Wire contracts shared by the API, worker and portals: health, RFC 9457 problem details, event envelope, canonical JSON and digests.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
