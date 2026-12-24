@@ -20,6 +20,7 @@
     "@nestjs/core": "12.7.6",
     "dotenv": "18.0.10",
     "nestjs-pino": "5.3.2",
+    "nodemailer": "11.1.0",
     "pino": "10.4.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
@@ -30,6 +31,7 @@
     "@ark-prudent/typescript-config": "workspace:*",
     "@nestjs/cli": "12.1.0",
     "@types/node": "24.19.5",
+    "@types/nodemailer": "8.0.2",
     "eslint": "10.17.0",
     "typescript": "6.0.3",
     "vitest": "5.1.2"

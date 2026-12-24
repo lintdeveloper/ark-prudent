@@ -75,6 +75,10 @@ export async function markOutboxPublished(
 /**
  * Record a failed attempt. Below `maxAttempts` the event is rescheduled after `retryDelayMs`;
  * at the limit it is parked as `dead` for an operator, and never silently dropped.
+ *
+ * A dead event loses `payload.link`: an email link carries a live credential (an invitation or reset
+ * token), and a parked event must not keep one in the database. Recovery is a new link (resend the
+ * invitation, request a new reset), never a replay of the old one.
  */
 export async function markOutboxFailed(
   db: DatabaseClient,
@@ -85,6 +89,7 @@ export async function markOutboxFailed(
   const rows = await db.$queryRaw<{ status: string }[]>`
     UPDATE outbox_events
        SET status = CASE WHEN attempts >= ${opts.maxAttempts} THEN 'dead' ELSE 'pending' END,
+           envelope = CASE WHEN attempts >= ${opts.maxAttempts} THEN envelope #- '{payload,link}' ELSE envelope END,
            available_at = now() + (${opts.retryDelayMs}::int * interval '1 millisecond'),
            locked_by = NULL, locked_until = NULL,
            last_error = left(${opts.error}, 1000)

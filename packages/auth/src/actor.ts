@@ -1,28 +1,23 @@
 declare const actorBrand: unique symbol;
 
-/** `user`: a person signed in to a portal. `service`: a system integration (e.g. a scheduled job). */
-export type ActorKind = 'user' | 'service';
-
 /**
- * Who is making a request, resolved from a VERIFIED credential. Branded so it can only come from
- * `createAccessTokenVerifier` (or a test helper), never be assembled from request fields: a tenant
- * id read from a header or body is a claim, not an identity.
+ * Who is making a request, resolved from a VERIFIED server-side session (ADR-013). Branded so it can
+ * only come from the authentication guard (or a test helper), never be assembled from request
+ * fields: a tenant id read from a header or body is a claim, not an identity.
+ *
+ * It deliberately carries no roles: the organization and role come from the caller's membership in
+ * the database, per request (ADR-023).
  */
 export type ActorContext = {
-  readonly kind: ActorKind;
-  /** Stable subject identifier from the issuer (`sub`). */
-  readonly subject: string;
-  /** Tenant the credential was issued for. Taken from the token, never from the request. */
+  /** The authentication account's id (`auth_user.id`); our `users.external_id`. */
+  readonly externalId: string;
+  /** The workspace the account belongs to. Set server-side when the account is created. */
   readonly tenantId: string;
-  readonly roles: readonly Role[];
-  readonly audience: PortalAudience | 'prudent-platform';
-  readonly authenticatedAt?: Date;
+  /** The session this request was authenticated with, so it can be revoked (sign-out). */
+  readonly sessionId: string;
+  readonly authenticatedAt: Date;
   readonly [actorBrand]: true;
 };
-
-/** The three portals each have their own audience, so a token minted for one is refused by another. */
-export const PORTAL_AUDIENCES = ['prudent-admin-portal', 'investor-portal', 'investee-portal'] as const;
-export type PortalAudience = (typeof PORTAL_AUDIENCES)[number];
 
 /**
  * Role vocabulary, from the assessment's three user types. Prudent staff are split so that the

@@ -2,7 +2,7 @@
   "name": "@ark-prudent/auth",
   "version": "0.0.0",
   "private": true,
-  "description": "Authentication utilities: access-token verification (JOSE) into a branded ActorContext, portal audiences and role vocabulary.",
+  "description": "Authentication primitives: the branded ActorContext, the role vocabulary, Argon2id password hashing and single-use link tokens.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -21,7 +21,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "jose": "6.3.1",
+    "@node-rs/argon2": "2.2.2",
     "zod": "4.6.7"
   },
   "devDependencies": {

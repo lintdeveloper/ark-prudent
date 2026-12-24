@@ -18,7 +18,10 @@ async function bootstrap(): Promise<void> {
   app.useLogger(app.get(Logger));
   exitGracefully(app, 25_000);
   app.disable('x-powered-by');
-  app.enableCors({ origin: config.CORS_ORIGINS, exposedHeaders: ['x-request-id'] });
+  app.enableCors({
+    origin: config.CORS_ORIGINS,
+    exposedHeaders: ['x-request-id', 'idempotent-replayed', 'retry-after'],
+  });
 
   if (config.OPENAPI_ENABLED) {
     const document = SwaggerModule.createDocument(

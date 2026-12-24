@@ -1,17 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { type DynamicModule, Module } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { CORRELATION_ID_HEADER } from '@ark-prudent/contracts';
 import { LoggerModule } from 'nestjs-pino';
 import type { PlatformConfig } from './config/config';
 import { ConfigModule } from './config/config.module';
 import { HealthController } from './health/health.controller';
 import { DatabaseModule } from './infrastructure/database.module';
-import { ProblemDetailsFilter } from './infrastructure/problem-details.filter';
+import { ApiErrorFilter } from './infrastructure/api-error.filter';
+import { ResponseEnvelopeInterceptor } from './infrastructure/response-envelope';
 import { AuthorizationModule } from './modules/authorization/authorization.module';
-import { EvidenceModule } from './modules/evidence/evidence.module';
+import { AuditTrailModule } from './modules/audit/audit-trail.module';
 import { IdentityModule } from './modules/identity/identity.module';
+import { InvitationsModule } from './modules/invitations/invitations.module';
+import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
+import { TransactionsModule } from './modules/transactions/transactions.module';
 
 /** A client-supplied correlation id is accepted only if it is short and printable; otherwise we mint one. */
 const SAFE_CORRELATION_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -36,7 +40,12 @@ export class AppModule {
             },
             customProps: (req) => ({ correlationId: req.id }),
             redact: {
-              paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+              paths: [
+                'req.headers.authorization',
+                'req.headers.cookie',
+                'req.headers["x-portal-key"]',
+                'res.headers["set-cookie"]',
+              ],
               censor: '[redacted]',
             },
             autoLogging: { ignore: (req) => req.url === '/health/live' },
@@ -44,13 +53,19 @@ export class AppModule {
         }),
         DatabaseModule,
         // Order matters for the global guards: authentication runs before authorization.
-        IdentityModule.forRoot(config),
+        IdentityModule,
         AuthorizationModule,
         TenancyModule,
-        EvidenceModule,
+        AuditTrailModule,
+        OrganizationsModule,
+        TransactionsModule,
+        InvitationsModule,
       ],
       controllers: [HealthController],
-      providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],
+      providers: [
+        { provide: APP_FILTER, useClass: ApiErrorFilter },
+        { provide: APP_INTERCEPTOR, useClass: ResponseEnvelopeInterceptor },
+      ],
     };
   }
 }

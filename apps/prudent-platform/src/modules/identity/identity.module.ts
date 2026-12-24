@@ -1,42 +1,44 @@
-import { type DynamicModule, Logger, Module, type Provider } from '@nestjs/common';
+import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { createDevTokenIssuer } from '@ark-prudent/auth';
-import { isDeveloperEnvironment } from '@ark-prudent/validation';
-import type { PlatformConfig } from '../../config/config';
+import { Pool } from 'pg';
+import { PLATFORM_CONFIG, type PlatformConfig } from '../../config/config';
+import { AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
 import { AuthenticationGuard } from './authentication.guard';
-import { DevAuthController } from './dev-auth/dev-auth.controller';
-import { DEV_TOKEN_ISSUER_PROVIDER } from './dev-auth/dev-auth.tokens';
-import { IdentityController } from './identity.controller';
+import { BETTER_AUTH, createAuth } from './better-auth';
+import { PasswordResetMailer } from './password-reset-mailer';
+import { RateLimiterService } from './rate-limiter.service';
+
+const AUTH_POOL = Symbol('AUTH_POOL');
 
 /**
- * Identity: who is calling. Consumes standard credentials (JWT access tokens from the tenant's
- * issuer); Prudent is not an identity provider.
- *
- * The development token issuer is wired in only when DEV_AUTH_ENABLED=true AND APP_ENV is
- * development or test. Config already refuses any other combination; the second check here means
- * the route cannot be registered even if that validation were bypassed.
+ * Identity: who is calling. Better Auth, inside this API and on our database (ADR-013). It gets its
+ * own small pg pool (Better Auth's Kysely adapter takes a Pool), on the same least-privilege role.
  */
-@Module({})
-export class IdentityModule {
-  static forRoot(config: PlatformConfig): DynamicModule {
-    const devAuth = config.DEV_AUTH_ENABLED && isDeveloperEnvironment(config.APP_ENV);
-    const devProviders: Provider[] = devAuth
-      ? [
-          {
-            provide: DEV_TOKEN_ISSUER_PROVIDER,
-            useFactory: async () => {
-              new Logger('DevAuth').warn(
-                'DEV token issuer ENABLED: POST /dev/auth/token mints tokens this process trusts. Development only.',
-              );
-              return createDevTokenIssuer();
-            },
-          },
-        ]
-      : [];
-    return {
-      module: IdentityModule,
-      controllers: [IdentityController, ...(devAuth ? [DevAuthController] : [])],
-      providers: [...devProviders, { provide: APP_GUARD, useClass: AuthenticationGuard }],
-    };
+@Module({
+  controllers: [AuthController],
+  providers: [
+    {
+      provide: AUTH_POOL,
+      inject: [PLATFORM_CONFIG],
+      useFactory: (c: PlatformConfig) =>
+        new Pool({ connectionString: c.DATABASE_URL, max: 5, application_name: 'prudent-platform-auth' }),
+    },
+    {
+      provide: BETTER_AUTH,
+      inject: [PLATFORM_CONFIG, AUTH_POOL, PasswordResetMailer],
+      useFactory: createAuth,
+    },
+    PasswordResetMailer,
+    RateLimiterService,
+    AuthService,
+    { provide: APP_GUARD, useClass: AuthenticationGuard },
+  ],
+  exports: [AuthService, RateLimiterService, BETTER_AUTH],
+})
+export class IdentityModule implements OnApplicationShutdown {
+  constructor(@Inject(AUTH_POOL) private readonly pool: Pool) {}
+  async onApplicationShutdown(): Promise<void> {
+    await this.pool.end();
   }
 }

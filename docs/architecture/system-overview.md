@@ -10,7 +10,7 @@
 | Investor      | `investor-portal`      | See the transactions they finance: published reports, milestones, deployed capital, repayments, exposure, risk alerts, commodity prices                              |
 | Investee      | `investee-portal`      | See their own transaction records, published reports, obligations, risks, and which investors have access                                                            |
 
-**Built so far** is the engineering foundation only: the five apps, authentication, role checks, tenant isolation, the audit trail, the outbox and worker, tests and containers. **None of the monitoring domain is built yet** (transactions, reports, evidence uploads, repayments, alerts, commodity prices).
+**Built so far:** the engineering foundation (five apps, authentication, role checks, tenant isolation, the audit trail, the outbox and worker, tests and containers) and the first business milestone: organizations, memberships, transactions, investor access grants, principal repayments and exposure, with record-level access (ADR-023). **Not built:** monitoring reports, evidence uploads, alerts, recommendations, commodity prices and portal screens.
 
 ## The monorepo
 
@@ -71,13 +71,13 @@ flowchart LR
   PG -. "claimed by" .-> WRK
 ```
 
-| App                    | Owns                                                         | Runtime artefact                                      | Implemented today                                                                                                                     |
-| ---------------------- | ------------------------------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `prudent-platform`     | HTTP APIs, validation, application services, domain modules  | `node dist/main.js` (container: `Dockerfile.backend`) | Health (live/ready), `GET /v1/identity/me`, OpenAPI, global authentication and authorization guards, problem details, correlation ids |
-| `prudent-worker`       | Async processing, event consumption, retries, scheduled jobs | `node dist/main.js` (container: `Dockerfile.backend`) | Outbox relay with leases, retries and dead-lettering; inbox; heartbeat; graceful drain. **No consumers registered yet**               |
-| `prudent-admin-portal` | Internal administration                                      | `.next/standalone` (`Dockerfile.portal`)              | Shell, API connectivity status, own `/api/health`                                                                                     |
-| `investor-portal`      | Investor-facing UI                                           | same                                                  | same                                                                                                                                  |
-| `investee-portal`      | Investee-facing UI                                           | same                                                  | same                                                                                                                                  |
+| App                    | Owns                                                         | Runtime artefact                                      | Implemented today                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------ | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prudent-platform`     | HTTP APIs, validation, application services, domain modules  | `node dist/main.js` (container: `Dockerfile.backend`) | Health (live/ready), sign-in and invitations, OpenAPI, global authentication and authorization guards, the response envelope, correlation ids |
+| `prudent-worker`       | Async processing, event consumption, retries, scheduled jobs | `node dist/main.js` (container: `Dockerfile.backend`) | Outbox relay with leases, retries and dead-lettering; inbox; heartbeat; graceful drain. **No consumers registered yet**                       |
+| `prudent-admin-portal` | Internal administration                                      | `.next/standalone` (`Dockerfile.portal`)              | Shell, API connectivity status, own `/api/health`                                                                                             |
+| `investor-portal`      | Investor-facing UI                                           | same                                                  | same                                                                                                                                          |
+| `investee-portal`      | Investee-facing UI                                           | same                                                  | same                                                                                                                                          |
 
 ## Request path (prudent-platform)
 
@@ -91,19 +91,20 @@ sequenceDiagram
   participant H as Controller
   participant T as TenancyService.inTenant
   participant PG as PostgreSQL (RLS)
-  participant F as ProblemDetailsFilter
+  participant F as ApiErrorFilter
   C->>L: request (+ optional x-request-id)
   L->>AN: id accepted if safe, else minted; echoed on response
-  AN->>AN: @Public? else verify bearer (JOSE, issuer, audience, asymmetric)
-  AN-->>F: 401 if missing/invalid/no IdP configured
-  AN->>AZ: ActorContext (tenant from token)
-  AZ->>AZ: default-deny: route must declare roles or @AnyAuthenticated
+  AN->>AN: @Public? else look up the signed session (Better Auth, Postgres) and enforce 8 h absolute
+  AN-->>F: 401 if missing, forged, idle-expired or too old
+  AN->>AZ: ActorContext (tenant from the session's user)
+  AZ->>AZ: default-deny: route must declare roles, @AnyAuthenticated or @SessionOnly
+  AZ->>AZ: membership read from the database: active? role allowed?
   AZ-->>F: 403
   AZ->>H: allowed
   H->>T: scopeOf(actor) → TenantScope
   T->>PG: BEGIN; set_config('app.tenant_id', …, true); queries; COMMIT
-  H-->>C: 2xx JSON
-  F-->>C: application/problem+json {code, correlationId}
+  H-->>C: 2xx {status: true, message, data, meta?}
+  F-->>C: {status: false, message, code, fields?, meta?, requestId}
 ```
 
 ## Asynchronous path (API to worker)
@@ -142,13 +143,16 @@ flowchart TB
     subgraph infra[infrastructure + config]
       CFG[config]
       DBM[database.module]
-      PDF[problem-details.filter]
+      PDF["api-error.filter, response-envelope, validation"]
     end
     H[health]
-    ID["identity<br/>AuthenticationGuard, @Public, @CurrentActor, /v1/identity/me"]
+    ID["identity<br/>Better Auth, AuthenticationGuard, @Public, @CurrentActor, /v1/auth/*, rate limiter"]
+    INV["invitations<br/>Invitation aggregate + repository, /v1/invitations/*"]
     AZ["authorization<br/>AuthorizationGuard, @RequireRoles, @AnyAuthenticated (default-deny)"]
     TN["tenancy<br/>TenancyService: scopeOf, inTenant"]
-    EV["evidence (audit trail)<br/>EvidenceService (hash chain in caller's tx)"]
+    EV["audit (audit trail)<br/>AuditTrailService (hash chain in caller's tx)"]
+    OR["organizations<br/>MembershipService.asMember: externalId → user → membership → org"]
+    TX["transactions<br/>transactions, access grants, repayments, exposure"]
   end
   ID --> CFG
   TN --> DBM
@@ -156,15 +160,21 @@ flowchart TB
   H --> DBM
   TN --> DBPKG[("@ark-prudent/database")]
   EV --> DBPKG
+  OR --> TN
+  TX --> OR
+  TX --> EV
   ID --> AUTH[("@ark-prudent/auth")]
 ```
 
-| Module        | Status                                             | Public interface                                                             |
-| ------------- | -------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Identity      | Implemented                                        | `AuthenticationGuard`, `@Public()`, `@CurrentActor()`, `GET /v1/identity/me` |
-| Tenancy       | Implemented                                        | `TenancyService.scopeOf(actor)`, `.inTenant(scope, fn)`                      |
-| Authorization | Implemented                                        | `@RequireRoles(...)`, `@AnyAuthenticated()`, `evaluateRouteAccess`           |
-| Audit trail   | Chain append and verify (nothing writes to it yet) | `EvidenceService.record(tx, scope, …)`, `.verify(scope)`                     |
+| Module        | Status                                                              | Public interface                                                                                  |
+| ------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Identity      | Implemented                                                         | `AuthenticationGuard`, `@Public()`, `@CurrentActor()`, `/v1/auth/*`                               |
+| Tenancy       | Implemented                                                         | `TenancyService.scopeOf(actor)`, `.inTenant(scope, fn)`                                           |
+| Authorization | Implemented                                                         | `@RequireRoles(...)`, `@AnyAuthenticated()`, `evaluateRouteAccess`                                |
+| Audit trail   | Implemented; written by `transaction.created`, `repayment.recorded` | `AuditTrailService.record(tx, scope, …)`, `.verify(scope)`                                        |
+| Organizations | Implemented                                                         | `MembershipService.asMember(actor, fn)`; `/v1/me`, `/v1/organizations…`                           |
+| Invitations   | Implemented                                                         | `Invitation` aggregate, `InvitationRepository`; `/v1/invitations/*`                               |
+| Transactions  | Implemented                                                         | `/v1/transactions…`, `/v1/portfolio/exposure`, `/v1/book/exposure`; `visibleTransactions(member)` |
 
 Module rules that are **enforced** (`pnpm boundaries`):
 
@@ -173,11 +183,17 @@ Module rules that are **enforced** (`pnpm boundaries`):
 
 ## Data model (implemented tables)
 
-| Table                  | Purpose                                   | Row-level security                     | Runtime grants                                                                                         |
-| ---------------------- | ----------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `tenants`              | Tenant registry                           | app: own row only                      | app: select, insert, update                                                                            |
-| `idempotency_records`  | Idempotency keys and stored responses     | app: tenant                            | app: select, insert, update                                                                            |
-| `outbox_events`        | Transactional outbox                      | app: tenant (insert only); worker: all | app: insert; worker: select, update                                                                    |
-| `inbox_receipts`       | Consumer deduplication                    | —                                      | worker: select, insert                                                                                 |
-| `evidence_chain_heads` | Per-tenant chain head (lock and sequence) | app: tenant                            | app: select, insert, update                                                                            |
-| `evidence_events`      | Append-only evidence chain                | app: tenant; worker: read              | app: select, insert; worker: select. **UPDATE, DELETE and TRUNCATE refused by trigger for every role** |
+| Table                       | Purpose                                            | Row-level security                                                      | Runtime grants                                                                                         |
+| --------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `tenants`                   | Tenant registry                                    | app: own row only                                                       | app: select, insert, update                                                                            |
+| `idempotency_records`       | Idempotency keys and stored responses              | app: tenant                                                             | app: select, insert, update                                                                            |
+| `outbox_events`             | Transactional outbox                               | app: tenant (insert only); worker: all                                  | app: insert; worker: select, update                                                                    |
+| `inbox_receipts`            | Consumer deduplication                             | —                                                                       | worker: select, insert                                                                                 |
+| `audit_chain_heads`         | Per-tenant chain head (lock and sequence)          | app: tenant                                                             | app: select, insert, update                                                                            |
+| `audit_events`              | Append-only audit chain                            | app: tenant; worker: read                                               | app: select, insert; worker: select. **UPDATE, DELETE and TRUNCATE refused by trigger for every role** |
+| `organizations`             | Prudent, investors and investees (`kind`)          | app: read tenant; write Prudent context only                            | app: select, insert, update                                                                            |
+| `users`                     | One per person; `external_id` = the token's `sub`  | app: read tenant; write Prudent context only                            | app: select, insert, update                                                                            |
+| `organization_memberships`  | User → one organization, role, status, window      | app: read tenant; write Prudent context only                            | app: select, insert, update                                                                            |
+| `transactions`              | One investee, one financing investor, kobo amounts | app: tenant **and** organization (`record_access`); writes Prudent only | app: select, insert, update. Parties immutable; capital cannot fall below repaid (trigger)             |
+| `transaction_access_grants` | An investor's contractual access to a transaction  | app: tenant and organization; writes Prudent only                       | app: select, insert, update. Cannot end while principal is outstanding (trigger)                       |
+| `principal_repayments`      | Append-only repayment ledger                       | app: tenant and organization; writes Prudent only                       | app: select, insert. Over-repayment refused under a row lock; UPDATE/DELETE/TRUNCATE refused (trigger) |

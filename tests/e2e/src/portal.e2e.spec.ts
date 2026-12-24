@@ -21,6 +21,7 @@ beforeAll(async () => {
     PORT: String(API_PORT),
     LOG_LEVEL: 'warn',
     DATABASE_URL: process.env.DATABASE_URL,
+    AUTH_SECRET: 'e2e-portal-secret-0123456789abcdefghijklmnopq',
   });
   await waitFor(httpOk(`http://127.0.0.1:${API_PORT}/health/live`), 'API');
 });

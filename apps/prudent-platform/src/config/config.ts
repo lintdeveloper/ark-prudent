@@ -1,7 +1,6 @@
 import {
   AppEnvironmentSchema,
   booleanFlagField,
-  isDeveloperEnvironment,
   httpUrlField,
   logLevelField,
   parseEnv,
@@ -28,43 +27,57 @@ export const PlatformConfigSchema = z
           .filter(Boolean),
       )
       .pipe(z.array(httpUrlField)),
-    AUTH_ISSUER: httpUrlField.optional(),
-    AUTH_JWKS_URL: httpUrlField.optional(),
-    /** Development-only token issuer (POST /dev/auth/token). Never in staging or production. */
-    DEV_AUTH_ENABLED: booleanFlagField.default(false),
+    /**
+     * Signs session tokens (Better Auth's secret, ADR-013). At least 32 characters of randomness:
+     * `openssl rand -base64 48`. Rotating it signs everyone out.
+     */
+    AUTH_SECRET: z.string().min(32, 'must be at least 32 characters'),
+    /** The API's own public URL (Better Auth's baseURL). */
+    API_PUBLIC_URL: httpUrlField.default('http://localhost:3100'),
+    /** Each portal's public origin: links in emails are built from these, never from a Host header. */
+    PORTAL_URL_ADMIN: httpUrlField.default('http://localhost:3101'),
+    PORTAL_URL_INVESTOR: httpUrlField.default('http://localhost:3102'),
+    PORTAL_URL_INVESTEE: httpUrlField.default('http://localhost:3103'),
+    /**
+     * Shared keys the portal SERVERS send as `x-portal-key`. Only a request carrying one is trusted
+     * to report the end user's IP in `x-forwarded-for` (for rate limiting); anyone else is limited
+     * by their own connection address. Comma-separated, each at least 32 characters.
+     */
+    PORTAL_KEYS: z
+      .string()
+      .default('')
+      .transform((s) =>
+        s
+          .split(',')
+          .map((k) => k.trim())
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.string().min(32, 'each portal key must be at least 32 characters'))),
+    /** Session lifetimes (ADR-013 §4, OWASP ranges). */
+    SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(120).default(30),
+    SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(24).default(8),
+    /** Sign-in attempts per client IP per minute. Tests raise it; the per-email limit stays fixed. */
+    AUTH_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(10_000).default(30),
   })
   .superRefine((c, ctx) => {
     // Refuse at boot what would otherwise be a documented-but-unenforced rule.
     const deployed = c.APP_ENV === 'staging' || c.APP_ENV === 'production';
-    if (deployed && (!c.AUTH_ISSUER || !c.AUTH_JWKS_URL)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['AUTH_ISSUER'],
-        message: 'required with AUTH_JWKS_URL in staging and production',
-      });
-    }
-    if ((c.AUTH_ISSUER === undefined) !== (c.AUTH_JWKS_URL === undefined)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['AUTH_JWKS_URL'],
-        message: 'set AUTH_ISSUER and AUTH_JWKS_URL together',
-      });
-    }
-    if (c.DEV_AUTH_ENABLED && !isDeveloperEnvironment(c.APP_ENV)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['DEV_AUTH_ENABLED'],
-        message: 'allowed only when APP_ENV is development or test',
-      });
-    }
-    // One source of trust at a time: a dev issuer beside a real provider would let anyone who can
-    // reach the API mint tokens the real provider's users are checked against.
-    if (c.DEV_AUTH_ENABLED && c.AUTH_ISSUER) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['DEV_AUTH_ENABLED'],
-        message: 'cannot be combined with AUTH_ISSUER; use one identity source',
-      });
+    if (deployed) {
+      for (const key of [
+        'API_PUBLIC_URL',
+        'PORTAL_URL_ADMIN',
+        'PORTAL_URL_INVESTOR',
+        'PORTAL_URL_INVESTEE',
+      ] as const) {
+        if (!c[key].startsWith('https://'))
+          ctx.addIssue({ code: 'custom', path: [key], message: 'must be https in staging and production' });
+      }
+      if (c.PORTAL_KEYS.length === 0)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PORTAL_KEYS'],
+          message: 'required in staging and production, or every user shares the portal server IP limit',
+        });
     }
     if (c.APP_ENV === 'production' && c.OPENAPI_ENABLED) {
       ctx.addIssue({ code: 'custom', path: ['OPENAPI_ENABLED'], message: 'must be false in production' });

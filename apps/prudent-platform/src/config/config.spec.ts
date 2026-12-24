@@ -1,61 +1,55 @@
 import { describe, expect, it } from 'vitest';
 import { loadPlatformConfig } from './config';
 
-const base = { APP_ENV: 'development', PORT: '3100', DATABASE_URL: 'postgresql://a:b@localhost:5434/x' };
+const SECRET = 'a'.repeat(48);
+const KEY = 'k'.repeat(40);
+const base = {
+  APP_ENV: 'development',
+  PORT: '3100',
+  DATABASE_URL: 'postgresql://a:b@localhost:5434/x',
+  AUTH_SECRET: SECRET,
+};
+const deployed = {
+  ...base,
+  APP_ENV: 'production',
+  API_PUBLIC_URL: 'https://api.example.com',
+  PORTAL_URL_ADMIN: 'https://admin.example.com',
+  PORTAL_URL_INVESTOR: 'https://investor.example.com',
+  PORTAL_URL_INVESTEE: 'https://investee.example.com',
+  PORTAL_KEYS: `${KEY},${KEY}2`,
+};
 
 describe('loadPlatformConfig', () => {
   it('loads a minimal development config with safe defaults', () => {
-    expect(loadPlatformConfig(base)).toMatchObject({ PORT: 3100, OPENAPI_ENABLED: false, CORS_ORIGINS: [] });
+    expect(loadPlatformConfig(base)).toMatchObject({
+      PORT: 3100,
+      OPENAPI_ENABLED: false,
+      CORS_ORIGINS: [],
+      SESSION_IDLE_MINUTES: 30,
+      SESSION_ABSOLUTE_HOURS: 8,
+      PORTAL_KEYS: [],
+    });
   });
 
-  it('refuses production without an identity provider', () => {
-    expect(() => loadPlatformConfig({ ...base, APP_ENV: 'production' })).toThrow(/AUTH_ISSUER/);
+  it('refuses to boot without a session secret, or with a short one', () => {
+    const { AUTH_SECRET: _, ...noSecret } = base;
+    expect(() => loadPlatformConfig(noSecret)).toThrow(/AUTH_SECRET/);
+    expect(() => loadPlatformConfig({ ...base, AUTH_SECRET: 'short' })).toThrow(/AUTH_SECRET/);
+  });
+
+  it('accepts a complete production config', () => {
+    expect(loadPlatformConfig(deployed).PORTAL_KEYS).toEqual([KEY, `${KEY}2`]);
+  });
+
+  it('refuses plain-http public URLs and missing portal keys in production', () => {
+    expect(() =>
+      loadPlatformConfig({ ...deployed, PORTAL_URL_INVESTOR: 'http://investor.example.com' }),
+    ).toThrow(/PORTAL_URL_INVESTOR/);
+    expect(() => loadPlatformConfig({ ...deployed, PORTAL_KEYS: '' })).toThrow(/PORTAL_KEYS/);
+    expect(() => loadPlatformConfig({ ...deployed, PORTAL_KEYS: 'too-short' })).toThrow(/PORTAL_KEYS/);
   });
 
   it('refuses OpenAPI in production', () => {
-    expect(() =>
-      loadPlatformConfig({
-        ...base,
-        APP_ENV: 'production',
-        OPENAPI_ENABLED: 'true',
-        AUTH_ISSUER: 'https://id.example.com',
-        AUTH_JWKS_URL: 'https://id.example.com/jwks',
-      }),
-    ).toThrow(/OPENAPI_ENABLED/);
-  });
-
-  it('allows the dev token issuer in development and test only', () => {
-    expect(loadPlatformConfig({ ...base, DEV_AUTH_ENABLED: 'true' }).DEV_AUTH_ENABLED).toBe(true);
-    expect(loadPlatformConfig({ ...base, APP_ENV: 'test', DEV_AUTH_ENABLED: 'true' }).DEV_AUTH_ENABLED).toBe(
-      true,
-    );
-    for (const APP_ENV of ['staging', 'production']) {
-      expect(() =>
-        loadPlatformConfig({
-          ...base,
-          APP_ENV,
-          DEV_AUTH_ENABLED: 'true',
-          AUTH_ISSUER: 'https://id.example.com',
-          AUTH_JWKS_URL: 'https://id.example.com/jwks',
-        }),
-      ).toThrow(/DEV_AUTH_ENABLED.*development or test/);
-    }
-  });
-
-  it('refuses the dev token issuer alongside a real identity provider', () => {
-    expect(() =>
-      loadPlatformConfig({
-        ...base,
-        DEV_AUTH_ENABLED: 'true',
-        AUTH_ISSUER: 'https://id.example.com',
-        AUTH_JWKS_URL: 'https://id.example.com/jwks',
-      }),
-    ).toThrow(/one identity source/);
-  });
-
-  it('refuses half-configured authentication', () => {
-    expect(() => loadPlatformConfig({ ...base, AUTH_ISSUER: 'https://id.example.com' })).toThrow(
-      /AUTH_JWKS_URL/,
-    );
+    expect(() => loadPlatformConfig({ ...deployed, OPENAPI_ENABLED: 'true' })).toThrow(/OPENAPI_ENABLED/);
   });
 });

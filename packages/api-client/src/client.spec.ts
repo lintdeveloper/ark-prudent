@@ -8,7 +8,7 @@ const json = (status: number, body: unknown, type = 'application/json') =>
 describe('createPrudentClient', () => {
   it('sends a correlation id and bearer token, and validates the response', async () => {
     const fetchMock = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
-      json(200, { id: 'a' }),
+      json(200, { status: true, message: 'Found', data: { id: 'a' } }),
     );
     const client = createPrudentClient({
       baseUrl: 'http://api/',
@@ -27,23 +27,49 @@ describe('createPrudentClient', () => {
     expect(headers.get('authorization')).toBe('Bearer tok');
   });
 
-  it('surfaces problem details on an error status', async () => {
+  it('surfaces the error envelope on an error status', async () => {
     const client = createPrudentClient({
       baseUrl: 'http://api',
       fetch: async () =>
-        json(
-          403,
-          { type: 'about:blank', title: 'Forbidden', status: 403, code: 'forbidden' },
-          'application/problem+json',
-        ),
+        json(403, {
+          status: false,
+          message: 'You are not allowed to do this.',
+          code: 'forbidden',
+          requestId: 'r1',
+        }),
     });
     const error = await client.request('/x', z.object({})).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PrudentApiError);
-    expect(error).toMatchObject({ status: 403, problem: { code: 'forbidden' } });
+    expect(error).toMatchObject({ status: 403, code: 'forbidden', error: { requestId: 'r1' } });
+  });
+
+  it('returns paging and the replay flag alongside the data', async () => {
+    const client = createPrudentClient({
+      baseUrl: 'http://api',
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            status: true,
+            message: 'Listed',
+            data: [{ id: 'a' }],
+            meta: { perPage: 1, nextCursor: 'a' },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json', 'idempotent-replayed': 'true' } },
+        ),
+    });
+    await expect(client.call('/x', z.array(z.object({ id: z.string() })))).resolves.toEqual({
+      message: 'Listed',
+      data: [{ id: 'a' }],
+      meta: { perPage: 1, nextCursor: 'a' },
+      replayed: true,
+    });
   });
 
   it('refuses a 2xx body that breaks the contract instead of passing it on', async () => {
-    const client = createPrudentClient({ baseUrl: 'http://api', fetch: async () => json(200, { id: 7 }) });
+    const client = createPrudentClient({
+      baseUrl: 'http://api',
+      fetch: async () => json(200, { status: true, message: 'x', data: { id: 7 } }),
+    });
     await expect(client.request('/x', z.object({ id: z.string() }))).rejects.toBeInstanceOf(
       ContractViolationError,
     );

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 /**
  * Canonical JSON in the spirit of RFC 8785 (JCS): object keys sorted by UTF-16 code unit, no
  * insignificant whitespace, `undefined` members dropped. Every party that hashes an action or an
- * evidence record must produce byte-identical output, so anything JSON cannot represent exactly is
+ * audit record must produce byte-identical output, so anything JSON cannot represent exactly is
  * REFUSED rather than coerced: non-finite numbers, bigint, functions, symbols, and numbers outside
  * the IEEE-754 safe-integer range (money travels as integer strings in subunits, never as floats).
  */
