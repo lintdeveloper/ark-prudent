@@ -25,7 +25,7 @@ export class DevAuthController {
       type: 'object',
       properties: {
         tenantId: { type: 'string', format: 'uuid', default: DEV_DEFAULT_TENANT_ID },
-        subject: { type: 'string', default: 'dev-user' },
+        externalId: { type: 'string', default: 'dev-user' },
         actorKind: { type: 'string', enum: ['user', 'service'], default: 'user' },
         roles: { type: 'array', items: { type: 'string' }, default: ['prudent_admin'] },
         expiresInSeconds: { type: 'integer', minimum: 60, maximum: 86400, default: 3600 },
@@ -46,7 +46,7 @@ export class DevAuthController {
     const r = parsed.data;
     const accessToken = await this.issuer.issue({
       tenantId: r.tenantId,
-      subject: r.subject,
+      externalId: r.externalId,
       actorKind: r.actorKind,
       roles: r.roles,
       audience: 'prudent-platform',
@@ -58,7 +58,7 @@ export class DevAuthController {
       expiresIn: r.expiresInSeconds,
       issuer: this.issuer.issuer,
       claims: {
-        sub: r.subject,
+        sub: r.externalId,
         tenant_id: r.tenantId,
         actor_kind: r.actorKind,
         roles: r.roles,

@@ -19,7 +19,7 @@ export type MembershipRow = {
 
 export type Member = {
   userId: string;
-  subject: string;
+  externalId: string;
   displayName: string;
   role: Role;
   organization: { id: string; kind: OrganizationKind; name: string; status: 'active' };
@@ -28,7 +28,7 @@ export type Member = {
 export type MembershipVerdict = { ok: true; member: Member } | { ok: false; code: string; detail: string };
 
 /**
- * Decide whether the authenticated subject may act, and as which organization. The organization
+ * Decide whether the authenticated user may act, and as which organization. The organization
  * comes ONLY from the persisted membership; nothing the client sends can choose it.
  *
  * The token's roles gate routes; the membership's role is the authority. They must agree: a token
@@ -36,7 +36,7 @@ export type MembershipVerdict = { ok: true; member: Member } | { ok: false; code
  * token cannot lift an external user into the Prudent book.
  */
 export function evaluateMembership(
-  subject: string,
+  externalId: string,
   row: MembershipRow | undefined,
   tokenRoles: readonly Role[],
   now: Date,
@@ -71,7 +71,7 @@ export function evaluateMembership(
     ok: true,
     member: {
       userId: row.userId,
-      subject,
+      externalId,
       displayName: row.displayName,
       role: row.role as Role,
       organization: {

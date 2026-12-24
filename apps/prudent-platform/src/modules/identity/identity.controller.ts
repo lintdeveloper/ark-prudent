@@ -15,7 +15,7 @@ export class IdentityController {
   me(@CurrentActor() actor: ActorContext) {
     return {
       kind: actor.kind,
-      subject: actor.subject,
+      externalId: actor.externalId,
       tenantId: actor.tenantId,
       roles: actor.roles,
     };

@@ -29,7 +29,7 @@ export class OrganizationsService {
   me(actor: ActorContext): Promise<Me> {
     return this.membership.asMember(actor, (_tx, { member }) =>
       Promise.resolve({
-        user: { id: member.userId, subject: member.subject, displayName: member.displayName },
+        user: { id: member.userId, displayName: member.displayName },
         organization: member.organization,
         role: member.role,
       }),
@@ -65,7 +65,7 @@ export class OrganizationsService {
         {
           id: string;
           userId: string;
-          subject: string;
+          externalId: string;
           displayName: string;
           role: string;
           status: 'active' | 'suspended' | 'ended';
@@ -73,7 +73,7 @@ export class OrganizationsService {
           effectiveTo: Date | string | null;
         }[]
       >`
-        SELECT m.id::text AS id, u.id::text AS "userId", u.subject, u.display_name AS "displayName", m.role,
+        SELECT m.id::text AS id, u.id::text AS "userId", u.external_id AS "externalId", u.display_name AS "displayName", m.role,
                m.status, m.effective_from AS "effectiveFrom", m.effective_to AS "effectiveTo"
           FROM organization_memberships m JOIN users u ON u.id = m.user_id
          WHERE m.organization_id = ${organizationId}::uuid

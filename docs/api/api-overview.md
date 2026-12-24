@@ -4,13 +4,13 @@
 
 ## Resources
 
-Every `/v1` business route resolves the caller as **token subject → user → active membership → organization** from the database (ADR-023). No route accepts an organization id to scope by. A record the caller may not see is a **404**, not a 403, so its existence does not leak.
+Every `/v1` business route resolves the caller as **token `sub` (our `externalId`) → user → active membership → organization** from the database (ADR-023). No route accepts an organization id to scope by. A record the caller may not see is a **404**, not a 403, so its existence does not leak.
 
 | Method and path                          | Roles                                                                              | Purpose                                                                                                              | Responses                                                                                                           |
 | ---------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `GET /health/live`                       | public                                                                             | The process is up. Never touches dependencies                                                                        | 200 `HealthStatus`                                                                                                  |
 | `GET /health/ready`                      | public                                                                             | The instance can serve traffic (PostgreSQL reachable within 2 s)                                                     | 200 or 503 `HealthStatus`                                                                                           |
-| `GET /v1/identity/me`                    | any authenticated                                                                  | How the token was read (no database)                                                                                 | 200 `{kind, subject, tenantId, roles}` · 401                                                                        |
+| `GET /v1/identity/me`                    | any authenticated                                                                  | How the token was read (no database)                                                                                 | 200 `{kind, externalId, tenantId, roles}` · 401                                                                     |
 | `GET /v1/me`                             | any authenticated                                                                  | The caller's user, organization and role, **from the database**                                                      | 200 `Me` · 403 `membership_required`, `membership_inactive`, `role_mismatch`                                        |
 | `GET /v1/organizations`                  | any authenticated                                                                  | Prudent: every organization. Others: their own plus counterparties on visible transactions                           | 200 `Organization[]`                                                                                                |
 | `GET /v1/organizations/:id`              | any authenticated                                                                  | One organization, same visibility                                                                                    | 200 `Organization` · 404                                                                                            |
@@ -109,7 +109,7 @@ Re-sending the same `reference` with the same amount and date returns the origin
 
 `AccessGrant`: `{id, transactionId, investor {id, name}, agreementReference, status: active|ended, effectiveFrom, effectiveTo, endedAt, endReason}`. There is no route that ends a grant yet. In the database, only active Prudent staff of the workspace can end one (by status, never by shortening its window), and only once outstanding principal is zero. A grant takes effect when the transaction is created, not at its start date.
 
-`Me`: `{user {id, subject, displayName}, organization {id, kind, name, status}, role}`.
+`Me`: `{user {id, displayName}, organization {id, kind, name, status}, role}`.
 
 `PortfolioExposure`: `{organization {id, name}, totals, transactions [{id, reference, outstandingPrincipalKobo}]}`.
 

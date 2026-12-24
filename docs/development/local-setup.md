@@ -113,7 +113,7 @@ Until an identity provider is chosen (ADR-013), use the development token issuer
 # Every field is optional. Roles: prudent_admin, prudent_analyst, prudent_verifier, investor, investee.
 # actorKind: user (default) or service. The default is a prudent_admin user.
 TOKEN=$(curl -s -X POST localhost:3100/dev/auth/token -H 'content-type: application/json' \
-  -d '{"subject":"ada","roles":["investor"],"tenantId":"0193f1a2-0000-7000-8000-000000000001"}' \
+  -d '{"externalId":"ada","roles":["investor"],"tenantId":"0193f1a2-0000-7000-8000-000000000001"}' \
   | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')
 
 curl -s localhost:3100/v1/identity/me -H "authorization: Bearer $TOKEN"
@@ -129,9 +129,9 @@ In Swagger (`/docs`), call `POST /dev/auth/token`, then paste `accessToken` into
 pnpm db:seed     # development/test only; idempotent; loads the assessment's book into the dev tenant
 ```
 
-Then mint a token for a seeded subject with the dev issuer (`DEV_AUTH_ENABLED=true`). The token's role must match the user's membership role:
+Then mint a token for a seeded user's external id with the dev issuer (`DEV_AUTH_ENABLED=true`). The token's role must match the user's membership role:
 
-| Subject                                                | Role                                                   | Organization                                          |
+| External id                                            | Role                                                   | Organization                                          |
 | ------------------------------------------------------ | ------------------------------------------------------ | ----------------------------------------------------- |
 | `prudent-admin`, `prudent-analyst`, `prudent-verifier` | `prudent_admin`, `prudent_analyst`, `prudent_verifier` | Prudent Monitoring                                    |
 | `investor-a`, `investor-b`                             | `investor`                                             | Investor A, Investor B                                |
@@ -139,7 +139,7 @@ Then mint a token for a seeded subject with the dev issuer (`DEV_AUTH_ENABLED=tr
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:3100/dev/auth/token -H 'content-type: application/json' \
-  -d '{"subject":"investor-a","roles":["investor"]}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')
+  -d '{"externalId":"investor-a","roles":["investor"]}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')
 curl -s localhost:3100/v1/portfolio/exposure -H "authorization: Bearer $TOKEN"
 ```
 

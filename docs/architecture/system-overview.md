@@ -149,7 +149,7 @@ flowchart TB
     AZ["authorization<br/>AuthorizationGuard, @RequireRoles, @AnyAuthenticated (default-deny)"]
     TN["tenancy<br/>TenancyService: scopeOf, inTenant"]
     EV["audit (audit trail)<br/>AuditTrailService (hash chain in caller's tx)"]
-    OR["organizations<br/>MembershipService.asMember: subject → user → membership → org"]
+    OR["organizations<br/>MembershipService.asMember: externalId → user → membership → org"]
     TX["transactions<br/>transactions, access grants, repayments, exposure"]
   end
   ID --> CFG
@@ -189,7 +189,7 @@ Module rules that are **enforced** (`pnpm boundaries`):
 | `audit_chain_heads`         | Per-tenant chain head (lock and sequence)          | app: tenant                                                             | app: select, insert, update                                                                            |
 | `audit_events`              | Append-only audit chain                            | app: tenant; worker: read                                               | app: select, insert; worker: select. **UPDATE, DELETE and TRUNCATE refused by trigger for every role** |
 | `organizations`             | Prudent, investors and investees (`kind`)          | app: read tenant; write Prudent context only                            | app: select, insert, update                                                                            |
-| `users`                     | One per token subject                              | app: read tenant; write Prudent context only                            | app: select, insert, update                                                                            |
+| `users`                     | One per person; `external_id` = the token's `sub`  | app: read tenant; write Prudent context only                            | app: select, insert, update                                                                            |
 | `organization_memberships`  | User → one organization, role, status, window      | app: read tenant; write Prudent context only                            | app: select, insert, update                                                                            |
 | `transactions`              | One investee, one financing investor, kobo amounts | app: tenant **and** organization (`record_access`); writes Prudent only | app: select, insert, update. Parties immutable; capital cannot fall below repaid (trigger)             |
 | `transaction_access_grants` | An investor's contractual access to a transaction  | app: tenant and organization; writes Prudent only                       | app: select, insert, update. Cannot end while principal is outstanding (trigger)                       |

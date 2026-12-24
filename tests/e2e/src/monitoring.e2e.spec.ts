@@ -44,30 +44,30 @@ const ROLE_OF: Record<string, string> = {
 };
 const tokens = new Map<string, string>();
 async function token(
-  subject: string,
+  externalId: string,
   tenantId: string = T1,
-  roles = [ROLE_OF[subject] ?? 'investor'],
+  roles = [ROLE_OF[externalId] ?? 'investor'],
 ): Promise<string> {
-  const key = `${tenantId}|${subject}|${roles.join(',')}`;
+  const key = `${tenantId}|${externalId}|${roles.join(',')}`;
   if (!tokens.has(key)) {
     const res = await fetch(`${API}/dev/auth/token`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ subject, tenantId, roles }),
+      body: JSON.stringify({ externalId, tenantId, roles }),
     });
     tokens.set(key, ((await res.json()) as { accessToken: string }).accessToken);
   }
   return tokens.get(key)!;
 }
 async function call(
-  subject: string,
+  externalId: string,
   path: string,
   init: RequestInit & { tenantId?: string; roles?: string[] } = {},
 ) {
   const res = await fetch(`${API}${path}`, {
     ...init,
     headers: {
-      authorization: `Bearer ${await token(subject, init.tenantId, init.roles)}`,
+      authorization: `Bearer ${await token(externalId, init.tenantId, init.roles)}`,
       'content-type': 'application/json',
       ...(init.headers ?? {}),
     },
@@ -171,7 +171,10 @@ describe('the caller cannot choose its own organization', () => {
     const escalated = await call('investor-a', '/v1/book/exposure', { roles: ['prudent_admin'] });
     expect(escalated.status).toBe(403);
     expect(code(escalated.body)).toBe('role_mismatch');
-    // /v1/me reports the organization from the database.
+    // /v1/me reports the organization from the database, and exposes our user id only, never the
+    // identity provider's id (externalId).
+    const me = (await call('investor-a', '/v1/me')).body as { user: Record<string, unknown> };
+    expect(Object.keys(me.user).sort()).toEqual(['displayName', 'id']);
     expect(MeSchema.parse((await call('investor-a', '/v1/me')).body).organization.id).toBe(
       sampleOrgId(T1, 'investor-a'),
     );
@@ -181,7 +184,7 @@ describe('the caller cannot choose its own organization', () => {
     const stranger = await call('nobody-at-all', '/v1/transactions', { roles: ['investor'] });
     expect(stranger.status).toBe(403);
     expect(code(stranger.body)).toBe('membership_required');
-    await owner.$executeRaw`INSERT INTO users (id, tenant_id, subject, display_name)
+    await owner.$executeRaw`INSERT INTO users (id, tenant_id, external_id, display_name)
       VALUES (${randomUUID()}::uuid, ${T1}::uuid, 'no-membership', 'No Membership')`;
     const noMembership = await call('no-membership', '/v1/me', { roles: ['investor'] });
     expect(noMembership.status).toBe(403);
@@ -190,7 +193,7 @@ describe('the caller cannot choose its own organization', () => {
 
   it('9. a suspended membership is denied', async () => {
     const userId = randomUUID();
-    await owner.$executeRaw`INSERT INTO users (id, tenant_id, subject, display_name)
+    await owner.$executeRaw`INSERT INTO users (id, tenant_id, external_id, display_name)
       VALUES (${userId}::uuid, ${T1}::uuid, 'suspended-investor', 'Suspended')`;
     await owner.$executeRaw`INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_kind, role, status)
       VALUES (${randomUUID()}::uuid, ${T1}::uuid, ${userId}::uuid, ${sampleOrgId(T1, 'investor-a')}::uuid, 'INVESTOR', 'investor', 'suspended')`;
@@ -207,7 +210,7 @@ describe('the caller cannot choose its own organization', () => {
     );
   });
 
-  it('13. tenants stay apart: the same subject in another tenant sees that tenant only', async () => {
+  it('13. tenants stay apart: the same external id in another tenant sees that tenant only', async () => {
     const other = await call('investor-a', '/v1/transactions', { tenantId: T2 });
     expect(
       TransactionSchema.array()
@@ -246,8 +249,8 @@ describe('exposure is calculated, not stored', () => {
 });
 
 describe('recording repayments (workflow step 8)', () => {
-  const repay = (body: object, subject = 'prudent-analyst', tx = txId('TX-ALPHA-SESAME', T2)) =>
-    call(subject, `/v1/transactions/${tx}/repayments`, {
+  const repay = (body: object, externalId = 'prudent-analyst', tx = txId('TX-ALPHA-SESAME', T2)) =>
+    call(externalId, `/v1/transactions/${tx}/repayments`, {
       method: 'POST',
       body: JSON.stringify(body),
       tenantId: T2,

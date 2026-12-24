@@ -267,11 +267,11 @@ describe('the repayment ledger (database arbiter)', () => {
 describe('structural invariants', () => {
   it('refuses a Prudent staff role inside an investor organization', async () => {
     await expect(
-      ownerDb.$executeRaw`INSERT INTO users (id, tenant_id, subject, display_name) VALUES (gen_random_uuid(), ${t1}::uuid, 'mixed-role', 'x')`.then(
+      ownerDb.$executeRaw`INSERT INTO users (id, tenant_id, external_id, display_name) VALUES (gen_random_uuid(), ${t1}::uuid, 'mixed-role', 'x')`.then(
         () =>
           ownerDb.$executeRaw`INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_kind, role)
             SELECT gen_random_uuid(), ${t1}::uuid, u.id, ${sampleOrgId(t1, 'investor-a')}::uuid, 'INVESTOR', 'prudent_admin'
-              FROM users u WHERE u.tenant_id = ${t1}::uuid AND u.subject = 'mixed-role'`,
+              FROM users u WHERE u.tenant_id = ${t1}::uuid AND u.external_id = 'mixed-role'`,
       ),
     ).rejects.toThrow(/organization_memberships_role_fits_kind/);
   });
@@ -328,7 +328,7 @@ describe('review hardening (S1/session-5)', () => {
         tenant,
         'alpha',
         (tx) =>
-          tx.$executeRaw`INSERT INTO users (id, tenant_id, subject, display_name) VALUES (gen_random_uuid(), ${tenant}::uuid, 'planted', 'x')`,
+          tx.$executeRaw`INSERT INTO users (id, tenant_id, external_id, display_name) VALUES (gen_random_uuid(), ${tenant}::uuid, 'planted', 'x')`,
       ),
     ).rejects.toThrow(/row-level security/);
     const [m] = await ownerDb.$queryRaw<{ role: string }[]>`SELECT role FROM organization_memberships

@@ -30,15 +30,15 @@ type OrgKey = (typeof SAMPLE_ORGANIZATIONS)[number]['key'];
 
 /** One account per person and per investor: Investor A and Investor B never share a login. */
 export const SAMPLE_USERS = [
-  { subject: 'prudent-admin', name: 'Prudent Administrator', org: 'prudent', role: 'prudent_admin' },
-  { subject: 'prudent-analyst', name: 'Prudent Analyst', org: 'prudent', role: 'prudent_analyst' },
-  { subject: 'prudent-verifier', name: 'Prudent Verifier', org: 'prudent', role: 'prudent_verifier' },
-  { subject: 'investor-a', name: 'Investor A User', org: 'investor-a', role: 'investor' },
-  { subject: 'investor-b', name: 'Investor B User', org: 'investor-b', role: 'investor' },
-  { subject: 'alpha-user', name: 'Alpha Commodities User', org: 'alpha', role: 'investee' },
-  { subject: 'horizon-user', name: 'Horizon Trading User', org: 'horizon', role: 'investee' },
-  { subject: 'meridian-user', name: 'Meridian Minerals User', org: 'meridian', role: 'investee' },
-] as const satisfies readonly { subject: string; name: string; org: OrgKey; role: string }[];
+  { externalId: 'prudent-admin', name: 'Prudent Administrator', org: 'prudent', role: 'prudent_admin' },
+  { externalId: 'prudent-analyst', name: 'Prudent Analyst', org: 'prudent', role: 'prudent_analyst' },
+  { externalId: 'prudent-verifier', name: 'Prudent Verifier', org: 'prudent', role: 'prudent_verifier' },
+  { externalId: 'investor-a', name: 'Investor A User', org: 'investor-a', role: 'investor' },
+  { externalId: 'investor-b', name: 'Investor B User', org: 'investor-b', role: 'investor' },
+  { externalId: 'alpha-user', name: 'Alpha Commodities User', org: 'alpha', role: 'investee' },
+  { externalId: 'horizon-user', name: 'Horizon Trading User', org: 'horizon', role: 'investee' },
+  { externalId: 'meridian-user', name: 'Meridian Minerals User', org: 'meridian', role: 'investee' },
+] as const satisfies readonly { externalId: string; name: string; org: OrgKey; role: string }[];
 
 export const SAMPLE_TRANSACTIONS = [
   {
@@ -95,7 +95,8 @@ export function sampleId(tenantId: string, key: string): string {
 }
 
 export const sampleOrgId = (tenantId: string, key: OrgKey) => sampleId(tenantId, `org:${key}`);
-export const sampleUserId = (tenantId: string, subject: string) => sampleId(tenantId, `user:${subject}`);
+export const sampleUserId = (tenantId: string, externalId: string) =>
+  sampleId(tenantId, `user:${externalId}`);
 export const sampleTransactionId = (tenantId: string, reference: string) =>
   sampleId(tenantId, `tx:${reference}`);
 
@@ -113,14 +114,14 @@ export async function seedSampleData(
         ON CONFLICT (id) DO NOTHING`;
     }
     for (const u of SAMPLE_USERS) {
-      const userId = sampleUserId(tenantId, u.subject);
+      const userId = sampleUserId(tenantId, u.externalId);
       const kind = SAMPLE_ORGANIZATIONS.find((o) => o.key === u.org)!.kind;
       await tx.$executeRaw`
-        INSERT INTO users (id, tenant_id, subject, display_name)
-        VALUES (${userId}::uuid, ${tenantId}::uuid, ${u.subject}, ${u.name}) ON CONFLICT (id) DO NOTHING`;
+        INSERT INTO users (id, tenant_id, external_id, display_name)
+        VALUES (${userId}::uuid, ${tenantId}::uuid, ${u.externalId}, ${u.name}) ON CONFLICT (id) DO NOTHING`;
       await tx.$executeRaw`
         INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_kind, role, effective_from)
-        VALUES (${sampleId(tenantId, `membership:${u.subject}`)}::uuid, ${tenantId}::uuid, ${userId}::uuid,
+        VALUES (${sampleId(tenantId, `membership:${u.externalId}`)}::uuid, ${tenantId}::uuid, ${userId}::uuid,
                 ${sampleOrgId(tenantId, u.org)}::uuid, ${kind}, ${u.role}, '2026-01-01T00:00:00Z')
         ON CONFLICT (id) DO NOTHING`;
     }

@@ -136,11 +136,11 @@ model Organization {
   @@map("organizations")
 }
 
-/// A person who signs in. `subject` is the identity provider's `sub` claim.
+/// A person who signs in. `externalId` is the identity provider's id for them (the token's `sub` claim).
 model User {
   id          String   @id @db.Uuid
   tenantId    String   @map("tenant_id") @db.Uuid
-  subject     String   @db.VarChar(128)
+  externalId  String   @map("external_id") @db.VarChar(128)
   displayName String   @map("display_name") @db.VarChar(120)
   email       String?  @db.VarChar(254)
   status      String   @default("active") @db.VarChar(20)
@@ -153,7 +153,7 @@ model User {
   endedGrants         TransactionAccessGrant[] @relation("GrantEndedBy")
   recordedRepayments  PrincipalRepayment[]
 
-  @@unique([tenantId, subject])
+  @@unique([tenantId, externalId])
   @@map("users")
 }
 

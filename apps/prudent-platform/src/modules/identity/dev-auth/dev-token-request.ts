@@ -8,7 +8,7 @@ export const DEV_DEFAULT_TENANT_ID = '01940000-0000-7000-8000-00000000de01';
 export const DevTokenRequestSchema = z
   .object({
     tenantId: z.uuid().default(DEV_DEFAULT_TENANT_ID),
-    subject: z
+    externalId: z
       .string()
       .regex(/^[A-Za-z0-9._:@-]{1,128}$/, 'letters, digits and . _ : @ - only (max 128)')
       .default('dev-user'),

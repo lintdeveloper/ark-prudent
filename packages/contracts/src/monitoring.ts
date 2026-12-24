@@ -33,7 +33,7 @@ export const OrganizationRefSchema = z.object({ id: z.uuid(), name: z.string() }
 
 /** GET /v1/me: who the caller is, as resolved from the database (not from the token alone). */
 export const MeSchema = z.object({
-  user: z.object({ id: z.uuid(), subject: z.string(), displayName: z.string() }),
+  user: z.object({ id: z.uuid(), displayName: z.string() }),
   organization: OrganizationSchema,
   role: z.string(),
 });
@@ -42,7 +42,7 @@ export type Me = z.infer<typeof MeSchema>;
 export const MembershipSchema = z.object({
   id: z.uuid(),
   userId: z.uuid(),
-  subject: z.string(),
+  externalId: z.string(),
   displayName: z.string(),
   role: z.string(),
   status: z.enum(['active', 'suspended', 'ended']),

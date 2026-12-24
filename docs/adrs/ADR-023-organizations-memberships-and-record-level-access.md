@@ -22,7 +22,8 @@ and ADR-013 (the organization comes from the database, never from a token or req
 
 - **Tenant** = one Prudent workspace (unchanged from ADR-007).
 - **Organization** (`organizations`) has a `kind`: `PRUDENT`, `INVESTOR` or `INVESTEE`.
-- **User** (`users`) is keyed by `(tenant_id, subject)`, the token's `sub`.
+- **User** (`users`) is keyed by `(tenant_id, external_id)`: the identity provider's id for the person, carried in the
+  token's `sub` claim (renamed from `subject` in S1/session-5 for readability).
 - **OrganizationMembership** links a user to exactly **one** organization, with a role, a status
   (`active`, `suspended`, `ended`) and an effective window. A CHECK pins the role to the kind:
   `prudent_*` roles only in `PRUDENT`, `investor` only in `INVESTOR`, `investee` only in `INVESTEE`.
@@ -38,7 +39,7 @@ and ADR-013 (the organization comes from the database, never from a token or req
 - **PrincipalRepayment** is an append-only ledger. Outstanding principal is always computed
   (capital deployed − Σ repayments); no running balance is stored.
 
-**Resolution (per request).** Token subject → `users` → the single active, in-window membership →
+**Resolution (per request).** The token's `sub` (our `externalId`) → `users` → the single active, in-window membership →
 its organization. The organization id, kind and role used for every decision come **only** from that
 row. No route reads an organization id from a header, query string or body for scoping; request
 bodies are `.strict()`, so an unexpected `organizationId` is a 400. The token's roles must include

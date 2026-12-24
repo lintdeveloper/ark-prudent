@@ -36,8 +36,8 @@ export class MembershipService {
           FROM users u
           LEFT JOIN organization_memberships m ON m.user_id = u.id
           LEFT JOIN organizations o ON o.id = m.organization_id
-         WHERE u.subject = ${actor.subject}`;
-      const verdict = evaluateMembership(actor.subject, rows[0], actor.roles, new Date());
+         WHERE u.external_id = ${actor.externalId}`;
+      const verdict = evaluateMembership(actor.externalId, rows[0], actor.roles, new Date());
       if (!verdict.ok) throw new ProblemException(403, verdict.code, 'Not allowed to act', verdict.detail);
       const scope = organizationScope(tenant, verdict.member.organization.id);
       await setOrganizationContext(tx, scope);

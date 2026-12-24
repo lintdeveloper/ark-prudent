@@ -5,7 +5,7 @@ import { visibleGrants, visibleTransactions } from './visibility';
 const ORG = '0193f1a2-0000-7000-8000-000000000c01';
 const member = (kind: 'PRUDENT' | 'INVESTOR' | 'INVESTEE'): Member => ({
   userId: 'u',
-  subject: 's',
+  externalId: 's',
   displayName: 'd',
   role: kind === 'PRUDENT' ? 'prudent_admin' : kind === 'INVESTOR' ? 'investor' : 'investee',
   organization: { id: ORG, kind, name: 'n', status: 'active' },
