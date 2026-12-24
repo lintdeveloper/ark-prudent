@@ -21,6 +21,7 @@
     "db:generate": "turbo run db:generate",
     "db:migrate": "pnpm --filter @ark-prudent/database db:migrate:deploy",
     "db:migrate:status": "pnpm --filter @ark-prudent/database db:migrate:status",
+    "docs:check": "node scripts/check-docs.mjs",
     "boundaries": "depcruise apps packages tests --config .dependency-cruiser.cjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
