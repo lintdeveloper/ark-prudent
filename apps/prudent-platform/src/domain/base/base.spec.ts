@@ -60,4 +60,11 @@ describe('domain base classes', () => {
     expect(events[0]!.aggregateId.value).toBe(UUID);
     expect(thing.pullDomainEvents()).toEqual([]);
   });
+
+  it('never lets a caller change the event buffer through the domainEvents view', () => {
+    const thing = new Thing(ThingId.create());
+    thing.act();
+    (thing.domainEvents as unknown as unknown[]).length = 0;
+    expect(thing.pullDomainEvents()).toHaveLength(1);
+  });
 });

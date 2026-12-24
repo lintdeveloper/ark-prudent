@@ -6,6 +6,13 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-9: review of the domain model
+
+- Independent review of session 8: no defects in money, locking, error codes or responses. Three small
+  behaviour changes that ADR-025 had called "unchanged" are now recorded as changes, and the canonical
+  audit amount is pinned by a test. `AggregateRoot.domainEvents` returns a copy, so callers cannot
+  empty the buffer. ADR-023 accepted by the owner. Unit tests 104 → 106.
+
 ### S1/session-8: the domain model (ADR-025)
 
 - **Shared kernel** (`src/domain/base/`): `ValueObject`, `Id`, `Entity`, `AggregateRoot` with a
@@ -21,7 +28,9 @@ is released yet.
 - **Repositories**: interface and token in `domain/repositories/`, Prisma implementation in
   `infrastructure/`. Membership rules moved to `organizations/domain/`.
 - New dependency rules `domain-is-pure` and `domain-types-only-from-database`.
-- No change to any HTTP response. Unit tests 85 → 104.
+- Two small behaviour changes, recorded in ADR-025: audit entries record amounts and invitation ids in
+  their stored (canonical) form, and opening a transaction checks the caller's membership before the
+  dates. Unit tests 85 → 104.
 
 ### S1/session-7: an organization has a `type`
 

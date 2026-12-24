@@ -28,14 +28,16 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-020](ADR-020-product-scope-prudent-monitoring.md)                  | Product scope is Prudent Monitoring, as defined by the Ark assessment                       | Accepted — resolved in S1/session-4                                                                                                                  |
 | [ADR-021](ADR-021-proof-over-assertion.md)                              | Engineering practices: proof over assertion                                                 | Accepted — applied since S1/session-1                                                                                                                |
 | [ADR-022](ADR-022-session-based-delivery-workflow.md)                   | Session-based delivery: branches, gradual commits, ADRs and a changelog                     | Accepted — adopted in S1/session-2                                                                                                                   |
-| [ADR-023](ADR-023-organizations-memberships-and-record-level-access.md) | Organizations, memberships and record-level access inside a tenant                          | Proposed — built in S1/session-5, amended in S1/session-7; awaiting owner acceptance                                                                 |
+| [ADR-023](ADR-023-organizations-memberships-and-record-level-access.md) | Organizations, memberships and record-level access inside a tenant                          | Accepted — built in S1/session-5, amended in S1/session-7, accepted by the owner in S1/session-9; merged to develop, not deployed yet                |
 | [ADR-024](ADR-024-api-response-envelope-and-money-on-the-wire.md)       | API response envelope, errors and money on the wire                                         | Accepted — built in S1/session-6; not deployed yet                                                                                                   |
-| [ADR-025](ADR-025-tactical-domain-model.md)                             | Value objects, aggregates and repositories where the business rules live                    | Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; not merged or deployed yet                                |
+| [ADR-025](ADR-025-tactical-domain-model.md)                             | Value objects, aggregates and repositories where the business rules live                    | Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; merged to develop, not deployed yet                       |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-27 · S1/session-9 · ADR-023 Accepted by the owner as built (sessions 5 and 7). ADR-025
+  merged to `develop` in PR #3. Neither is deployed.
 - 2026-12-27 · S1/session-8 · ADR-025 Accepted and built: shared kernel (`ValueObject`, `Id`,
   `Entity`, `AggregateRoot`, `DomainEvent`); `Money`; typed UUIDv7 ids; `Transaction` and `Invitation`
   aggregates whose domain events are the audit entries; repository interfaces with tokens, Prisma

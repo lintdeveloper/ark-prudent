@@ -179,6 +179,15 @@ describe('Transaction.recordRepayment', () => {
     expect(t.outstandingPrincipal.isZero()).toBe(true);
   });
 
+  it('records amounts in their canonical form, as they are stored, not as they were typed', () => {
+    const opened = Transaction.open(opening({ capitalDeployed: '0010000' }));
+    expect(opened.pullDomainEvents()[0]!.payload).toMatchObject({ capitalDeployed: '10000' });
+    const t = stored();
+    t.recordRepayment(pay('RCPT-1', '0100'));
+    expect(t.pullDomainEvents()[0]!.payload).toMatchObject({ amount: '100', outstandingPrincipal: '9900' });
+    expect(t.recordRepayment(pay('RCPT-1', '100')).replayed).toBe(true); // same amount, either spelling
+  });
+
   it('refuses a zero repayment', () => {
     expect(failure(() => stored().recordRepayment(pay('RCPT-0', '0'))).fields).toEqual([
       { field: 'amount', code: 'invalid_value', message: 'The amount must be more than zero.' },

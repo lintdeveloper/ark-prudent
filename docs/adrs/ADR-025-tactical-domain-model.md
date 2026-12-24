@@ -1,6 +1,6 @@
 # ADR-025: Value objects, aggregates and repositories where the business rules live
 
-**Status:** Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; not merged or deployed yet
+**Status:** Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; merged to develop, not deployed yet
 **Date:** 2026-12-27 · **Session:** S1/session-8
 **Supersedes / amends:** records a decision that S1/session-1 to S1/session-5 never made: the API was
 built as services over SQL, and no ADR chose that. Builds on ADR-023 (organizations and record-level
@@ -60,10 +60,12 @@ access) and ADR-024 (money on the wire).
      `requirePrudentOperator`. These are policies over a row, not an aggregate.
 5. **Domain events are the audit entries.** After a successful save, the service pulls the aggregate's
    events and records each in the audit trail under `getEventName()` with its payload, in the same
-   database transaction. The event names and payloads are the audit events that existed before
-   (`transaction.created`, `repayment.recorded`, `invitation.created`/`resent`/`revoked`), so the audit
-   trail's contents did not change. Events are not published on a bus; integration events still go
-   through the outbox (ADR-008).
+   database transaction. The event names and payload keys are the audit events that existed before
+   (`transaction.created`, `repayment.recorded`, `invitation.created`/`resent`/`revoked`). Two values
+   are now canonical, recording what was stored rather than what was typed: amounts drop leading zeros
+   (`"0100"` is recorded as `"100"`), and invitation ids are the database's lowercase form even when
+   the route was called with an uppercase UUID. Events are not published on a bus; integration events
+   still go through the outbox (ADR-008).
 6. **Repositories.** An interface and a `Symbol` token in `domain/repositories/`
    (`ITransactionRepository`/`TRANSACTION_REPOSITORY`, `IInvitationRepository`/`INVITATION_REPOSITORY`);
    the Prisma implementation in `infrastructure/`, bound in the module with
@@ -87,8 +89,8 @@ access) and ADR-024 (money on the wire).
 
 ## Consequences
 
-- The rules for money are unit-tested with no database. Base classes have 3 tests, `Money` 5, the
-  `Transaction` aggregate 10 and `Invitation` 6; they run in milliseconds. The e2e and integration
+- The rules for money are unit-tested with no database. Base classes have 4 tests, `Money` 5, the
+  `Transaction` aggregate 11 and `Invitation` 6; they run in milliseconds. The e2e and integration
   suites still prove the same rules against the real database and concurrency.
 - A new business rule has an obvious home. One placed in a service where an aggregate exists is a
   review finding.
@@ -118,5 +120,17 @@ access) and ADR-024 (money on the wire).
   replay branch; reporting the pre-repayment outstanding principal in the event; dropping the revoke
   event; importing the Prisma repository or a runtime `@ark-prudent/database` function into the
   aggregate.
-- ✓ The existing e2e and integration suites pass unchanged: the HTTP behaviour and the audit trail did
-  not change.
+- ✓ The existing e2e and integration suites pass unchanged.
+- ✓ Reviewed independently in S1/session-9. It found no change to money, locking, an error code, a
+  response field or an event name, and three small changes that this ADR had wrongly called
+  "unchanged", now recorded above and below. `domainEvents` now returns a copy of the buffer.
+
+## Behaviour that changed
+
+- **Audit values are canonical** (Decision 5). This is pinned by a test that fails if the event records
+  the typed string.
+- **Authorization before validation when opening a transaction.** The maturity-before-start check used
+  to run before the membership check. It now runs inside `Transaction.open`, after `asMember` and
+  `requirePrudentOperator`. A caller whose token says Prudent operator but whose live membership does
+  not now gets the membership or `forbidden` error instead of `validation_failed`. Someone who may not
+  act learns nothing about their input; for permitted callers the order is unchanged.
