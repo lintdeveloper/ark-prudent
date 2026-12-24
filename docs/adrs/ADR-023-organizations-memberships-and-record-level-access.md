@@ -2,7 +2,7 @@
 
 **Status:** Proposed — built in S1/session-5; awaiting owner acceptance
 **Date:** 2026-12-24 · **Session:** S1/session-5
-**Supersedes / amends:** amended by ADR-013 (S1/session-6: sessions carry no roles, so the `role_mismatch` cross-check below is retired when ADR-013 is built); amends ADR-007 (adds a second, record-level layer under the tenant boundary)
+**Supersedes / amends:** amended by ADR-013 (S1/session-6, built: sessions carry no roles, so the `role_mismatch` cross-check below is retired and route roles come from the membership); amends ADR-007 (adds a second, record-level layer under the tenant boundary)
 and ADR-013 (the organization comes from the database, never from a token or request field)
 
 ## Context

@@ -164,7 +164,7 @@ describe('invitations', () => {
 
     const mail = await sink.waitFor(inv.email);
     const link = linkIn(mail);
-    expect(link.startsWith('https://investor.e2e.test/invitation?token=')).toBe(true);
+    expect(link.startsWith('https://investor.e2e.test/invite?token=')).toBe(true);
     await waitFor(async () => {
       const [row] = await owner.$queryRaw<{ link: string | null }[]>`
         SELECT envelope->'payload'->>'link' AS link FROM outbox_events

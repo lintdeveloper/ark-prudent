@@ -216,7 +216,7 @@ export class InvitationsService {
     const payload: EmailRequestedPayload = {
       to: s.email,
       displayName: s.displayName,
-      link: `${portalUrlFor(this.config, s.organizationKind)}/invitation?token=${encodeURIComponent(token)}`,
+      link: `${portalUrlFor(this.config, s.organizationKind)}/invite?token=${encodeURIComponent(token)}`,
       organizationName,
       invitedBy: by.displayName,
       expiresAt: s.expiresAt.toISOString(),

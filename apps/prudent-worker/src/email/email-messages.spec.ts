@@ -7,12 +7,12 @@ describe('buildEmail', () => {
   it('builds an invitation with the link, and escapes names in the HTML', () => {
     const m = buildEmail('invitation.email_requested', {
       ...base,
-      link: 'https://investor.example.com/invitation?token=abc',
+      link: 'https://investor.example.com/invite?token=abc',
       organizationName: 'Investor A',
       invitedBy: 'Prudent Administrator',
     });
     expect(m.subject).toBe('You have been invited to Ark Prudent');
-    expect(m.text).toContain('https://investor.example.com/invitation?token=abc');
+    expect(m.text).toContain('https://investor.example.com/invite?token=abc');
     expect(m.text).toContain('27 Dec 2026, 10:00 WAT');
     expect(m.html).toContain('Ada &lt;b&gt;');
     expect(m.html).not.toContain('<b>');

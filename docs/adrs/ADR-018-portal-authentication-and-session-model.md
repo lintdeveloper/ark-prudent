@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — chosen in S1/session-6 with ADR-013; not built yet
+**Status:** Accepted — API side built in S1/session-6; portal screens not built yet
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -58,27 +58,27 @@ The admin portal also has **Team and invitations**: invite, list pending, resend
 
 ## Resources (API)
 
-Better Auth's routes, under `/v1/auth` (ADR-013):
+As built in S1/session-6. Every response uses the envelope (ADR-024). Better Auth's own routes are
+**not mounted** (ADR-013 §2); these are our controllers calling it server-side.
 
-| Method and path                        | Use                                                               |
-| -------------------------------------- | ----------------------------------------------------------------- |
-| `POST /v1/auth/sign-in/email`          | Sign in. Returns the session token in the `set-auth-token` header |
-| `POST /v1/auth/sign-out`               | Revoke the current session                                        |
-| `POST /v1/auth/request-password-reset` | Send a reset link. The same answer for any email                  |
-| `POST /v1/auth/reset-password`         | Set a new password with the token. Revokes all sessions           |
-| `POST /v1/auth/sign-up/email`          | **Disabled** (`disableSignUp`)                                    |
+| Method and path                                | Who                  | Success                                           | Errors                                                                                                            |
+| ---------------------------------------------- | -------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/auth/sign-in`                        | public, rate-limited | 200 `Signed in` · `{token, expiresAt, user}`      | 400 · 401 `invalid_credentials` · 429                                                                             |
+| `POST /v1/auth/sign-out`                       | any valid session    | 200 `Signed out` · `null`                         | 401                                                                                                               |
+| `POST /v1/auth/password-reset`                 | public, rate-limited | 200, the same body for any email                  | 400 · 429                                                                                                         |
+| `POST /v1/auth/password-reset/confirm`         | public, rate-limited | 200 · every session of the account ended          | 400 weak password · 410 `reset_link_unavailable` · 429                                                            |
+| `POST /v1/invitations`                         | `prudent_admin`      | 201 `Invitation sent` · Invitation                | 400 · 404 organization · 409 `already_member` / `invitation_pending` · 422 `role_mismatch_kind` / `invalid_party` |
+| `GET /v1/invitations?status=&perPage=&cursor=` | `prudent_admin`      | 200, paged                                        | 400                                                                                                               |
+| `POST /v1/invitations/:id/resend`              | `prudent_admin`      | 200 · new link, old one dead                      | 404 · 409 `invitation_not_pending`                                                                                |
+| `POST /v1/invitations/:id/revoke`              | `prudent_admin`      | 200                                               | 404 · 409 `invitation_not_pending`                                                                                |
+| `POST /v1/invitations/lookup`                  | public, rate-limited | 200 · InvitationPreview                           | 410 `invitation_unavailable` · 429                                                                                |
+| `POST /v1/invitations/accept`                  | public, rate-limited | 200 `Welcome. Your account is ready.` · a session | 400 weak password · 409 `already_member` · 410 · 429                                                              |
+| `GET /v1/me`                                   | any member           | 200                                               | 401 · 403 `membership_required` / `membership_inactive`                                                           |
 
-Ours:
-
-| Method and path                     | Who                  | Responses                                                                                        |
-| ----------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------ |
-| `POST /v1/invitations`              | `prudent_admin`      | 201 · 400 invalid body · 409 `already_member` or `invitation_pending` · 422 `role_mismatch_kind` |
-| `GET /v1/invitations?status=`       | Prudent staff        | 200, paged                                                                                       |
-| `POST /v1/invitations/:id/resend`   | `prudent_admin`      | 200 (new token; old one dead) · 409 not pending                                                  |
-| `POST /v1/invitations/:id/revoke`   | `prudent_admin`      | 200 · 409 not pending                                                                            |
-| `GET /v1/invitations/lookup?token=` | public, rate-limited | 200 · 410 `invitation_unavailable`                                                               |
-| `POST /v1/invitations/accept`       | public, rate-limited | 201 with a session · 400 weak password · 410                                                     |
-| `GET /v1/me`                        | any signed-in user   | 200 (unchanged shape)                                                                            |
+Changes from the decision draft: the routes are ours, not Better Auth's names; the token comes back in
+the body (`data.token`), not a `set-auth-token` header; **lookup is a POST** so the link token never
+sits in a URL that access logs or proxies keep; **accept answers 200**, not 201, because it returns a
+session rather than creating a resource the caller addresses; listing is `prudent_admin` only.
 
 ## Workflows, with sample data
 
@@ -89,19 +89,22 @@ The seeded workspace has Prudent staff, Investor A, Investor B, Alpha Agro, Hori
 ```http
 GET https://investor.arkprudent.app/                       → 307 /sign-in?returnTo=%2F
 POST https://investor.arkprudent.app/sign-in  (email, password; Origin checked)
-  → POST /v1/auth/sign-in/email
+  → POST /v1/auth/sign-in
     { "email": "investor.a@demo.arkprudent.app", "password": "••••••••••••" }
-  ← 200  set-auth-token: Wm9…sig
-         { "user": { "id": "0194…a1", "email": "investor.a@demo.arkprudent.app", "name": "Investor A User" } }
+  ← 200 { "status": true, "message": "Signed in",
+          "data": { "token": "Wm9…sig", "expiresAt": "2026-12-26T09:30:00.000Z",
+                    "user": { "email": "investor.a@demo.arkprudent.app", "displayName": "Investor A User" } } }
   → GET /v1/me   Authorization: Bearer Wm9…sig
-  ← 200 { "organization": { "kind": "INVESTOR", "name": "Investor A" }, "role": "investor", … }
+  ← 200 { "status": true, "message": "Profile retrieved",
+          "data": { "organization": { "kind": "INVESTOR", "name": "Investor A", … }, "role": "investor", … } }
 ← 303 /    Set-Cookie: __session=<encrypted>; HttpOnly; Secure; SameSite=Lax; Path=/
 ```
 
 A wrong password, or an unknown email, gets the same response:
 
 ```json
-401 { "type": "about:blank", "code": "invalid_credentials", "title": "Email or password is incorrect" }
+401 { "status": false, "message": "Email or password is incorrect.", "code": "invalid_credentials",
+      "requestId": "8c1e…" }
 ```
 
 ### W2. Wrong portal
@@ -116,47 +119,54 @@ sign in at investee.arkprudent.app".
 POST /v1/invitations          (Prudent admin's session)
 { "email": "ngozi@investor-a.example", "displayName": "Ngozi Okafor",
   "organizationId": "1a6f71bb-…", "role": "investor" }
-← 201 { "id": "0194…c7", "status": "pending", "expiresAt": "2026-12-27T16:00:00Z",
-        "organization": { "kind": "INVESTOR", "name": "Investor A" }, "role": "investor" }
+← 201 { "status": true, "message": "Invitation sent",
+        "data": { "id": "0194…c7", "email": "ngozi@investor-a.example", "displayName": "Ngozi Okafor",
+                  "organization": { "id": "1a6f71bb-…", "name": "Investor A", "kind": "INVESTOR" },
+                  "role": "investor", "status": "pending", "expiresAt": "2026-12-27T16:00:00.000Z",
+                  "invitedBy": { "id": "…", "displayName": "Prudent Administrator" },
+                  "acceptedAt": null, "revokedAt": null,
+                  "createdAt": "2026-12-24T16:00:00.000Z", "updatedAt": "2026-12-24T16:00:00.000Z" } }
 ```
 
-The response never contains the token. The worker sends the email through the outbox:
-"Prudent Administrator invited you to join Investor A", with a link to
-`https://investor.arkprudent.app/invite?token=Xk3…`.
+The response never contains the token. The worker sends the email through the outbox
+("Prudent Administrator has invited you to Investor A on Ark Prudent") with a link to
+`https://investor.arkprudent.app/invite?token=Xk3…`, then deletes the link from the stored event.
 
 ```http
-GET /v1/invitations/lookup?token=Xk3…
-← 200 { "email": "ngozi@investor-a.example", "displayName": "Ngozi Okafor",
-        "organization": { "name": "Investor A", "kind": "INVESTOR" }, "role": "investor",
-        "expiresAt": "2026-12-27T16:00:00Z" }
+POST /v1/invitations/lookup   { "token": "Xk3…" }
+← 200 { "status": true, "message": "Invitation found",
+        "data": { "email": "ngozi@investor-a.example", "displayName": "Ngozi Okafor",
+                  "organization": { "name": "Investor A", "kind": "INVESTOR" }, "role": "investor",
+                  "expiresAt": "2026-12-27T16:00:00.000Z" } }
 
 POST /v1/invitations/accept   { "token": "Xk3…", "password": "••••••••••••" }
-← 201  set-auth-token: Qp2…sig
-       { "user": { "id": "…", "displayName": "Ngozi Okafor" },
-         "organization": { "kind": "INVESTOR", "name": "Investor A" }, "role": "investor" }
+← 200 { "status": true, "message": "Welcome. Your account is ready.",
+        "data": { "token": "Qp2…sig", "expiresAt": "…",
+                  "user": { "email": "ngozi@investor-a.example", "displayName": "Ngozi Okafor" } } }
 ```
 
 Using the same link again, or an expired or revoked one, gives one answer:
 
 ```json
-410 { "code": "invitation_unavailable", "title": "This invitation can no longer be used",
-      "detail": "Ask Prudent to send a new invitation." }
+410 { "status": false, "message": "This invitation can no longer be used. Ask Prudent to send a new one.",
+      "code": "invitation_unavailable", "requestId": "…" }
 ```
 
 ### W4. Forgotten password
 
 ```http
-POST /v1/auth/request-password-reset
-{ "email": "investor.a@demo.arkprudent.app", "redirectTo": "/reset" }
-← 200 { "status": true }          (the same body for an unknown email)
+POST /v1/auth/password-reset   { "email": "investor.a@demo.arkprudent.app" }
+← 200 { "status": true, "data": null,
+        "message": "If an account exists for that email, we have sent a link to reset the password." }
+                                  (the same body for an unknown email)
 ```
 
 The worker emails `https://investor.arkprudent.app/reset?token=Rt9…`. The token works once and expires
 after one hour.
 
 ```http
-POST /v1/auth/reset-password   { "token": "Rt9…", "newPassword": "••••••••••••" }
-← 200 { "status": true }
+POST /v1/auth/password-reset/confirm   { "token": "Rt9…", "password": "••••••••••••" }
+← 200 { "status": true, "message": "Password updated. Sign in with your new password.", "data": null }
 ```
 
 This revokes all of the user's sessions, and they sign in again (W1).
@@ -202,12 +212,14 @@ A Prudent admin suspends Investor A's membership.
 
 ## Email
 
-- **Development and test:** emails go to **Mailpit**, a local mail catcher in Docker Compose. E2E
-  tests read the invitation and reset links from its API.
+- **Development:** emails go to **Mailpit** in Docker Compose (inbox at http://localhost:8025).
+- **Tests:** the e2e suite starts a small in-process SMTP sink and reads the links from the emails
+  the worker really sent, so it needs no Docker.
 - **Production:** a transactional provider (Resend or Postmark) on a domain we own, with SPF, DKIM
   and DMARC set up. **This needs an account and a domain from the owner.**
-- **Until that exists:** the admin portal shows "copy invitation link" once, right after inviting, and
-  the demo accounts are seeded.
+- **Until that exists:** the demo accounts are seeded. The "copy invitation link" fallback in the admin
+  portal is **not built**; it would need the API to return the link once, which it deliberately does not
+  today.
 
 ## Consequences
 
@@ -232,6 +244,6 @@ A Prudent admin suspends Investor A's membership.
 
 - W1 to W7 as written, including that the old token gets 401 after sign-out.
 - Wrong-portal admission refuses for all three portals.
-- The full invitation path reads its link from Mailpit.
+- The full invitation path reads its link from the email (done at the API level in S1/session-6).
 - Reset revokes the old sessions.
 - The browser never receives the API token: no response body or non-HttpOnly cookie contains it.

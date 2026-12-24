@@ -1,6 +1,6 @@
 # ADR-024: API response envelope, errors and money on the wire
 
-**Status:** Accepted — chosen in S1/session-6; not built yet
+**Status:** Accepted — built in S1/session-6; not merged or deployed yet
 **Date:** 2026-12-24 · **Session:** S1/session-6
 **Supersedes / amends:** replaces the unrecorded RFC 9457 problem-details format in
 `packages/contracts/src/problem.ts` and the bare-resource success responses built in S1/session-1 to
@@ -67,7 +67,9 @@ Lists, with cursor paging in `meta`:
 
 Rules for what goes inside `data`:
 
-1. **A resource** carries `id`, `createdAt` and `updatedAt`.
+1. **A resource** carries `id` and `createdAt`, and `updatedAt` **only if it can change** (a
+   transaction, an invitation). Append-only records (repayments) and records that only end (grants,
+   which carry `endedAt`) have no `updatedAt`, so the field never claims a change that cannot happen.
 2. **A create or an action** returns the resource it created or changed: repaying returns the
    repayment; revoking or resending returns the invitation. No ad-hoc wrappers.
 3. **Side effects are nested by name**: the repayment carries
@@ -75,15 +77,23 @@ Rules for what goes inside `data`:
 4. **Replays** return 200, the original `data`, and the header `Idempotent-Replayed: true`, on every
    idempotent endpoint. The `replayed` body field is removed.
 5. **Views** (`/v1/me`, exposure) are single objects in `data`.
+6. **Exempt:** `/health/live` and `/health/ready` keep their own body, because orchestrators read them
+   with their own contract (`@RawResponse()`). Nothing else is exempt; a route without a
+   `@ResponseMessage` fails loudly instead of shipping an unwrapped body.
+7. **Paging as built:** lists are read whole for their access check and paged in memory by cursor
+   (the cursor is the last item's id). Correct, and fine at this size; SQL keyset paging is the known
+   step for large lists. Unknown query parameters are refused (`not_allowed`), so a forged filter such
+   as `?organizationId=` is an error, not silently ignored.
 
 ### 3. Errors
 
 ```json
 422
-{ "status": false, "message": "₦20,000,000.00 is more than the ₦18,000,000.00 still outstanding on TX-HORIZON-MAIZE.",
+{ "status": false, "message": "The repayment is more than the outstanding principal.",
   "code": "repayment_exceeds_outstanding",
-  "meta": { "outstandingPrincipal": "1800000000", "attempted": "2000000000", "currency": "NGN" },
-  "requestId": "01JG8Z4KE0" }
+  "fields": [ { "field": "amount", "code": "too_big", "message": "More than the outstanding principal." } ],
+  "meta": { "outstandingPrincipal": "1800000000", "currency": "NGN" },
+  "requestId": "5f0c2d1e-…" }
 ```
 
 ```json
@@ -96,8 +106,13 @@ Rules for what goes inside `data`:
 
 - **One catalogue** of codes in `packages/contracts` (code → HTTP status, default message, retryable).
   Adding a code is additive; renaming one is a breaking change.
-- **Better Auth errors** (ADR-013) are translated into this shape at the `/v1/auth` mount, e.g.
-  `INVALID_EMAIL_OR_PASSWORD` → `401 invalid_credentials`. Its success responses are wrapped too.
+- **Better Auth errors** (ADR-013) are translated by our auth controllers, which call it server-side
+  (its handler is not mounted): a 401/403 from sign-in → `401 invalid_credentials`; a bad reset token →
+  `410 reset_link_unavailable`.
+- **Framework errors** (unknown route, malformed JSON, a bad UUID in a path) are mapped to catalogue
+  codes, and their wording is replaced: a framework message can echo the request and is not written
+  for an end user.
+- A 429 also sets the `Retry-After` header from `meta.retryAfterSeconds`.
 - **Unexpected errors** answer `500 internal_error` with a generic message. Stack traces, SQL and
   internal messages never reach the client; the full error is logged under the same `requestId`.
 
@@ -126,8 +141,15 @@ Rules for what goes inside `data`:
 
 ## Verification
 
-- **Unit:** every catalogue code has a status and default message; the envelope helpers; money
-  parsing refuses decimals, negatives, exponents and numbers.
-- **E2E:** the existing 50 tests move to the envelope with **no drop in count**; a test asserts every
-  response in the suite (success and error) matches the envelope schema; a Better Auth error comes back
-  in our shape; a replay carries `Idempotent-Replayed: true`; a 500 leaks no internal message.
+As built in S1/session-6:
+
+- ✓ **Unit:** the error filter (catalogue status per code, framework errors mapped and reworded, a 500
+  leaks nothing), field-level validation (`required`, `invalid_format`, `not_allowed` per unknown key,
+  `invalid_amount` for a JSON number), cursor paging, the API client reading the envelope.
+- ✓ **E2E:** the shared e2e client checks **every** response it receives against the envelope
+  (success or error, strict), so any endpoint that drifts fails the test that called it; replay carries
+  `Idempotent-Replayed: true` and the original record; money as a JSON number is refused naming the
+  field; paging walks two pages without gaps; malformed JSON gets `validation_failed` without a parser
+  message. The suite grew from 50 to 60 with no test dropped.
+- ○ A 500 leaking nothing is proven at unit level only; there is no route that can be made to fail on
+  demand end to end.

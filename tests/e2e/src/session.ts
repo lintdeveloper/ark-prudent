@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { hashPassword } from '@ark-prudent/auth';
+import { ApiErrorSchema, PageMetaSchema } from '@ark-prudent/contracts';
+import { z } from 'zod';
 import { type DatabaseClient, type SampleUserKey, sampleUserEmail } from '@ark-prudent/database';
 
 /**
@@ -35,6 +37,27 @@ export type Reply = {
 /** `[field, code]` pairs of a validation error, for compact assertions. */
 export const fieldCodes = (r: Reply) => (r.body.fields ?? []).map((f) => [f.field, f.code]);
 
+/** ADR-024: every success is `{ status: true, message, data, meta? }` and nothing else. */
+const SuccessEnvelopeSchema = z
+  .object({
+    status: z.literal(true),
+    message: z.string().min(1),
+    data: z.unknown(),
+    meta: PageMetaSchema.optional(),
+  })
+  .strict();
+
+/**
+ * Every response this client sees is checked against the envelope, so a single endpoint that drifts
+ * from it fails whichever test happened to call it.
+ */
+function assertEnvelope(status: number, body: unknown, path: string): void {
+  const ok = status < 400 ? SuccessEnvelopeSchema.safeParse(body) : ApiErrorSchema.strict().safeParse(body);
+  if (!ok.success)
+    throw new Error(`${path} answered ${status} outside the envelope: ${JSON.stringify(body)}`);
+  if (status < 400 && !('data' in (body as object))) throw new Error(`${path} answered without data`);
+}
+
 export function apiClient(api: string) {
   const tokens = new Map<string, string>();
 
@@ -48,6 +71,7 @@ export function apiClient(api: string) {
       },
     });
     const envelope = (await res.json()) as Json;
+    assertEnvelope(res.status, envelope, path);
     const data = envelope.status === true ? envelope.data : envelope;
     return {
       status: res.status,
