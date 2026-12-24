@@ -3,7 +3,9 @@ import { createDatabaseClient } from '@ark-prudent/database';
 import { LoggerModule } from 'nestjs-pino';
 import { WORKER_CONFIG, type WorkerConfig } from './config';
 import { DATABASE } from './database';
-import { EVENT_CONSUMERS, FOUNDATION_CONSUMERS } from './outbox/event-handlers';
+import { emailConsumers } from './email/email-consumers';
+import { smtpMailer } from './email/smtp-mailer';
+import { EVENT_CONSUMERS } from './outbox/event-handlers';
 import { OutboxRelayService } from './outbox/outbox-relay.service';
 
 @Module({})
@@ -27,7 +29,7 @@ export class WorkerModule {
               maxConnections: config.DB_POOL_MAX,
             }),
         },
-        { provide: EVENT_CONSUMERS, useValue: FOUNDATION_CONSUMERS },
+        { provide: EVENT_CONSUMERS, useValue: emailConsumers(smtpMailer(config.SMTP_URL, config.MAIL_FROM)) },
         OutboxRelayService,
       ],
     };

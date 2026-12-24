@@ -14,9 +14,3 @@ export type EventConsumer = {
 };
 
 export const EVENT_CONSUMERS = Symbol('EVENT_CONSUMERS');
-
-/**
- * No consumers are registered in the foundation milestone. Notification, approval-timer and
- * webhook consumers are added with the features that emit their events.
- */
-export const FOUNDATION_CONSUMERS: readonly EventConsumer[] = [];

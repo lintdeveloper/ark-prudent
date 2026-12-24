@@ -24,5 +24,13 @@ services:
       timeout: 3s
       retries: 30
 
+  # Catches every email the worker sends (invitations, password resets). Nothing leaves the laptop.
+  # Inbox UI: http://localhost:8025 · SMTP: 127.0.0.1:1025 (the worker's default SMTP_URL).
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+
 volumes:
   postgres-data:
