@@ -370,3 +370,164 @@ describe('a grant ended any OTHER way ends sight, closed or not', () => {
     expect(await references(tenant, 'horizon')).toEqual([HORIZON]);
   });
 });
+
+describe('alerts left on a closed transaction (Session 17.1): only a true acknowledgement or resolution', () => {
+  let tenant: string;
+  let analyst: string;
+  // One alert per case, all raised while the transaction was active, so each attack starts clean.
+  const ids = {
+    ackOk: randomUUID(),
+    ackSeverity: randomUUID(),
+    resolveOk: randomUUID(),
+    resolveAcknowledged: randomUUID(),
+    resolveCleared: randomUUID(),
+    price: randomUUID(),
+    priceCleared: randomUUID(), // a cleared milestone alert
+  };
+  const manual = (tx: Tx, id: string) =>
+    tx.$executeRaw`INSERT INTO risk_alerts (id, tenant_id, transaction_id, rule, status, severity, raised_by_user_id, title, detail, updated_at)
+      VALUES (${id}::uuid, ${tenant}::uuid, ${txId(tenant)}::uuid, 'manual', 'open', 'medium', ${analyst}::uuid,
+              'Buyer delay', 'The offtaker paid late.', now())`;
+  const price = (tx: Tx, id: string) =>
+    tx.$executeRaw`INSERT INTO risk_alerts (id, tenant_id, transaction_id, rule, status, severity, threshold_bps, title, facts, updated_at)
+      VALUES (${id}::uuid, ${tenant}::uuid, ${txId(tenant)}::uuid, 'adverse_price', 'open', 'medium', 1000,
+              'Soybeans below plan', '{"fallBps": 1500}'::jsonb, now())`;
+  const update = (sql: string, id: string, writer: 'app' | 'owner' = 'app') => {
+    const statement = `UPDATE risk_alerts SET ${sql} WHERE id = '${id}'::uuid`;
+    return writer === 'owner'
+      ? ownerDb.$executeRawUnsafe(statement)
+      : as(tenant, 'prudent', (tx) => tx.$executeRawUnsafe(statement));
+  };
+  const ack = (by: string) =>
+    `status = 'acknowledged', acknowledged_by_user_id = '${by}'::uuid, acknowledged_at = now(), acknowledged_note = 'Calling them', updated_at = now()`;
+  const resolve = (by: string) =>
+    `status = 'resolved', resolved_by_user_id = '${by}'::uuid, resolved_at = now(), resolution_reason = 'Settled', cleared_at = NULL, cleared_by_report_id = NULL, updated_at = now()`;
+  const read = async (id: string) =>
+    (
+      await ownerDb.$queryRaw<
+        {
+          status: string;
+          severity: string;
+          ackBy: string | null;
+          note: string | null;
+          cleared: Date | null;
+        }[]
+      >`SELECT status, severity, acknowledged_by_user_id::text AS "ackBy", acknowledged_note AS note, cleared_at AS cleared
+          FROM risk_alerts WHERE id = ${id}::uuid`
+    )[0]!;
+  const CLOSED = /the transaction is closed/;
+
+  beforeAll(async () => {
+    tenant = await repaidTenant('closed-alerts');
+    analyst = sampleUserId(tenant, 'prudent-analyst');
+    await as(tenant, 'prudent', async (tx) => {
+      for (const id of [ids.ackOk, ids.ackSeverity, ids.resolveOk, ids.resolveAcknowledged])
+        await manual(tx, id);
+      await price(tx, ids.price);
+      // Only one unresolved price alert per transaction, so the cleared cases are milestone alerts,
+      // each on its own milestone, cancelled before the closure (an open milestone blocks it).
+      for (const id of [ids.priceCleared, ids.resolveCleared]) {
+        const milestone = randomUUID();
+        await tx.$executeRaw`INSERT INTO milestones (id, tenant_id, transaction_id, kind, title, due_date, status, created_by_user_id)
+          VALUES (${milestone}::uuid, ${tenant}::uuid, ${txId(tenant)}::uuid, 'activity', 'Offtake', '2026-11-01', 'open', ${analyst}::uuid)`;
+        await tx.$executeRaw`INSERT INTO risk_alerts (id, tenant_id, transaction_id, rule, status, severity, milestone_id, title, facts, updated_at)
+          VALUES (${id}::uuid, ${tenant}::uuid, ${txId(tenant)}::uuid, 'milestone_overdue', 'open', 'medium', ${milestone}::uuid,
+                  'Offtake overdue', '{"daysOverdue": 3}'::jsonb, now())`;
+        await tx.$executeRaw`UPDATE milestones SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'Not needed',
+          cancelled_by_user_id = ${admin(tenant)}::uuid, updated_at = now() WHERE id = ${milestone}::uuid`;
+      }
+      await tx.$executeRawUnsafe(
+        `UPDATE risk_alerts SET ${ack(analyst)} WHERE id = '${ids.resolveAcknowledged}'::uuid`,
+      );
+      for (const id of [ids.priceCleared, ids.resolveCleared])
+        await tx.$executeRaw`UPDATE risk_alerts SET status = 'cleared', cleared_at = now(), updated_at = now() WHERE id = ${id}::uuid`;
+    });
+    await close(tenant);
+  });
+
+  it('acknowledges an open alert, and nothing else changes', async () => {
+    expect(await update(ack(admin(tenant)), ids.ackOk)).toBe(1);
+    expect(await read(ids.ackOk)).toMatchObject({
+      status: 'acknowledged',
+      severity: 'medium',
+      ackBy: admin(tenant),
+    });
+  });
+
+  it('resolves an alert from open, from acknowledged (keeping who acknowledged it) and from cleared', async () => {
+    expect(await update(resolve(admin(tenant)), ids.resolveOk)).toBe(1);
+    expect(await update(resolve(admin(tenant)), ids.resolveAcknowledged)).toBe(1);
+    expect(await read(ids.resolveAcknowledged)).toMatchObject({
+      status: 'resolved',
+      ackBy: analyst,
+      note: 'Calling them',
+    });
+    expect(await update(resolve(admin(tenant)), ids.resolveCleared)).toBe(1);
+    expect(await read(ids.resolveCleared)).toMatchObject({ status: 'resolved', cleared: null });
+  });
+
+  it('refuses an acknowledgement that also changes severity, threshold or the reading', async () => {
+    await expect(update(`${ack(admin(tenant))}, severity = 'high'`, ids.ackSeverity)).rejects.toThrow(CLOSED);
+    await expect(
+      update(`${ack(admin(tenant))}, severity = 'high'`, ids.ackSeverity, 'owner'),
+    ).rejects.toThrow(CLOSED);
+    await expect(update(`${ack(admin(tenant))}, threshold_bps = 500`, ids.price)).rejects.toThrow(
+      /closed|identity and origin never change/,
+    );
+    await expect(update(`${ack(admin(tenant))}, facts = '{"fallBps": 1}'::jsonb`, ids.price)).rejects.toThrow(
+      CLOSED,
+    );
+    expect(await read(ids.ackSeverity)).toMatchObject({ status: 'open', severity: 'medium', ackBy: null });
+  });
+
+  it('refuses a resolution that also changes severity, threshold, the reading or the acknowledgement', async () => {
+    await expect(update(`${resolve(admin(tenant))}, severity = 'high'`, ids.price)).rejects.toThrow(CLOSED);
+    await expect(update(`${resolve(admin(tenant))}, severity = 'high'`, ids.price, 'owner')).rejects.toThrow(
+      CLOSED,
+    );
+    await expect(update(`${resolve(admin(tenant))}, threshold_bps = 500`, ids.price)).rejects.toThrow(
+      /closed|identity and origin never change/,
+    );
+    await expect(
+      update(`${resolve(admin(tenant))}, facts = '{"fallBps": 1}'::jsonb`, ids.price),
+    ).rejects.toThrow(CLOSED);
+    // Acknowledgement and resolution fields together, on an alert nobody acknowledged.
+    await expect(
+      update(
+        `${resolve(admin(tenant))}, acknowledged_by_user_id = '${admin(tenant)}'::uuid, acknowledged_at = now()`,
+        ids.price,
+      ),
+    ).rejects.toThrow(CLOSED);
+    expect(await read(ids.price)).toMatchObject({ status: 'open', severity: 'medium', ackBy: null });
+  });
+
+  it('refuses rewriting identity, origin, transaction or content, for the runtime role and the owner', async () => {
+    for (const [sql, writer] of [
+      [`${ack(admin(tenant))}, title = 'Something else'`, 'app'],
+      [`${ack(admin(tenant))}, transaction_id = '${txId(tenant, ALPHA)}'::uuid`, 'owner'],
+      [`${ack(admin(tenant))}, raised_by_user_id = '${admin(tenant)}'::uuid`, 'owner'],
+      [`${ack(admin(tenant))}, raised_at = now() - interval '1 day'`, 'app'],
+    ] as const)
+      await expect(update(sql, ids.ackSeverity, writer), sql).rejects.toThrow(
+        /closed|identity and origin never change|row-level security/,
+      );
+    expect(await read(ids.ackSeverity)).toMatchObject({ status: 'open', ackBy: null });
+  });
+
+  it('refuses re-opening, clearing, or touching an alert without a status change', async () => {
+    await expect(
+      update(`status = 'open', cleared_at = NULL, updated_at = now()`, ids.priceCleared),
+    ).rejects.toThrow(CLOSED);
+    await expect(update(`status = 'cleared', cleared_at = now()`, ids.price)).rejects.toThrow(CLOSED);
+    await expect(update(`severity = 'high'`, ids.price, 'owner')).rejects.toThrow(CLOSED);
+  });
+
+  it('keeps a resolved alert final', async () => {
+    await expect(update(`resolution_reason = 'Rewritten'`, ids.resolveOk, 'owner')).rejects.toThrow(
+      /closed|resolved risk alert never changes/,
+    );
+    await expect(update(ack(admin(tenant)), ids.resolveOk)).rejects.toThrow(
+      /closed|resolved risk alert never changes/,
+    );
+  });
+});

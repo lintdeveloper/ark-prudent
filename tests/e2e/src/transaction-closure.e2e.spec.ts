@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AccessGrantSchema,
   ActivityEntrySchema,
   AuditVerificationSchema,
   MarketExposureSchema,
+  MonitoringReportSchema,
   TransactionSchema,
 } from '@ark-prudent/contracts';
 import {
@@ -33,6 +34,7 @@ const owner = createDatabaseClient({
 });
 const T = randomUUID();
 let api: Started;
+let evidenceDir: string;
 const client = apiClient(API);
 const call = (key: SampleUserKey, path: string, init: RequestInit = {}) => client.as(T, key, path, init);
 const post = (key: SampleUserKey, path: string, body?: unknown) =>
@@ -72,7 +74,79 @@ const inMarketExposure = async (key: SampleUserKey) => {
   );
 };
 
+const report = (body: unknown) => MonitoringReportSchema.parse(body);
+// A real JPEG header followed by filler: the server recognises it by its bytes.
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('closure warehouse photo')]);
+const REPORT = {
+  periodStart: '2026-12-01',
+  periodEnd: '2026-12-20',
+  visitDates: ['2026-12-18'],
+  siteLocation: 'Bodija warehouse, Ibadan',
+  summary: 'Stock counted against plan.',
+  findings: [],
+};
+async function draftReport(transactionId: string, body: object): Promise<string> {
+  const res = await post('prudent-analyst', `/v1/transactions/${transactionId}/reports`, {
+    ...REPORT,
+    ...body,
+  });
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return report(res.body).id;
+}
+async function attachEvidence(reportId: string): Promise<{ id: string; sha256: string }> {
+  const form = new FormData();
+  form.append('kind', 'photo');
+  form.append('file', new Blob([new Uint8Array(JPEG)]), 'bay-1.jpg');
+  const res = await call('prudent-analyst', `/v1/reports/${reportId}/evidence`, {
+    method: 'POST',
+    body: form,
+  });
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  // The upload answers with the report; its evidence list holds the new item.
+  const [evidence] = report(res.body).evidence;
+  return { id: evidence!.id, sha256: evidence!.sha256 };
+}
+async function publish(reportId: string): Promise<void> {
+  expect((await post('prudent-analyst', `/v1/reports/${reportId}/submit`)).status).toBe(200);
+  const res = await post('prudent-verifier', `/v1/reports/${reportId}/publish`, { issuesFound: true });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+}
+/** A fresh transaction for Horizon Trading, financed by Investor A, with `paid` of 1000 repaid. */
+async function fresh(paid: string): Promise<string> {
+  const opened = await post('prudent-admin', '/v1/transactions', {
+    reference: `TX-RACE-${randomUUID().slice(0, 8).toUpperCase()}`,
+    investeeOrganizationId: sampleOrgId(T, 'horizon'),
+    investorOrganizationId: sampleOrgId(T, 'investor-a'),
+    commodity: 'Soybeans',
+    capitalDeployed: '1000',
+    expectedVolume: '10',
+    procurementPrice: '100',
+    projectedSalePrice: '120',
+    startDate: '2026-12-01',
+    maturityDate: '2027-06-30',
+    deviationThresholdBps: 1000,
+    agreementReference: 'IB-RACE',
+  });
+  expect(opened.status, JSON.stringify(opened.body)).toBe(201);
+  const id = (opened.body as { id: string }).id;
+  if (paid !== '0')
+    expect(
+      (
+        await post('prudent-admin', `/v1/transactions/${id}/repayments`, {
+          amount: paid,
+          receivedOn: '2026-12-20',
+          reference: 'RCPT-RACE-1',
+        })
+      ).status,
+    ).toBe(201);
+  return id;
+}
+
 beforeAll(async () => {
+  const { mkdtemp } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  evidenceDir = await mkdtemp(join(tmpdir(), 'e2e-closure-evidence-'));
   const passwordHash = await runPasswordHash();
   await seedSampleData(owner, T, `e2e-closure-${T.slice(0, 8)}`, { passwordHash });
   api = startProcess('apps/prudent-platform/dist/main.js', {
@@ -83,13 +157,20 @@ beforeAll(async () => {
     AUTH_SECRET: 'e2e-closure-secret-0123456789abcdefghijklmnopq',
     AUTH_RATE_LIMIT_PER_IP: '10000',
     ALERT_SWEEP_INTERVAL_SECONDS: '0',
+    EVIDENCE_DIR: evidenceDir,
   });
   await waitFor(httpOk(`${API}/health/live`), 'API');
 });
 afterAll(async () => {
   expect(await api.stop()).toBe(0);
   await owner.$disconnect();
+  const { rm } = await import('node:fs/promises');
+  await rm(evidenceDir, { recursive: true, force: true });
 });
+
+// The monitoring record the investor must keep: a report returned once and then published with
+// evidence (R1), and its amendment (R2), which supersedes it.
+const history = { r1: '', r2: '', evidence: { id: '', sha256: '' } };
 
 describe('closing a transaction', () => {
   let milestoneId: string;
@@ -144,6 +225,27 @@ describe('closing a transaction', () => {
     expect(blank.status).toBe(400);
     expect(await row(HORIZON())).toMatchObject({ status: 'active', grant: 'active', kind: null });
     expect(await auditOf('transaction.closed', HORIZON())).toBe(0);
+  });
+
+  it('first publishes a monitoring history with evidence; a draft never reaches the investor', async () => {
+    history.r1 = await draftReport(HORIZON(), { verifiedVolume: '80' });
+    history.evidence = await attachEvidence(history.r1);
+    expect((await post('prudent-analyst', `/v1/reports/${history.r1}/submit`)).status).toBe(200);
+    expect(
+      (await post('prudent-verifier', `/v1/reports/${history.r1}/return`, { remarks: 'Recount bay 1' }))
+        .status,
+    ).toBe(200);
+    await publish(history.r1);
+    history.r2 = await draftReport(HORIZON(), {
+      verifiedVolume: '85',
+      supersedesReportId: history.r1,
+      amendmentReason: 'Bay 1 recounted',
+    });
+    expect((await call('investor-a', `/v1/reports/${history.r2}`)).status).toBe(404);
+    // An unfinished report blocks the closure.
+    const blocked = await post('prudent-admin', `/v1/transactions/${HORIZON()}/close`, { reason: 'Done' });
+    expect(blocked.body).toMatchObject({ code: 'transaction_open_work', meta: { unfinishedReports: 1 } });
+    await publish(history.r2);
   });
 
   it('closes once nothing is owed or open: the closure, the end of access and both audit entries together', async () => {
@@ -303,6 +405,68 @@ describe('the history a closure leaves', () => {
     ).toBe(403);
   });
 
+  it('keeps the published and superseded reports and their evidence, byte for byte, read-only', async () => {
+    const listed = await call('investor-a', `/v1/transactions/${HORIZON()}/reports`);
+    expect(listed.status).toBe(200);
+    expect(
+      listed.items
+        .map((r) => report(r))
+        .map((r) => [r.id, r.status])
+        .sort(),
+    ).toEqual(
+      [
+        [history.r1, 'superseded'],
+        [history.r2, 'published'],
+      ].sort(),
+    );
+    const r1 = await call('investor-a', `/v1/reports/${history.r1}`);
+    expect(r1.status).toBe(200);
+    // The evidence is there; Prudent's review notes (the return) are not.
+    expect(report(r1.body)).toMatchObject({ evidence: [{ id: history.evidence.id }], returns: [] });
+    const file = await client.raw(
+      T,
+      'investor-a',
+      `/v1/reports/${history.r1}/evidence/${history.evidence.id}/content`,
+    );
+    expect(file.status).toBe(200);
+    const bytes = Buffer.from(await file.arrayBuffer());
+    expect(bytes.equals(JPEG)).toBe(true);
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(history.evidence.sha256);
+
+    // Read-only: the investor reaches no write on them.
+    const form = new FormData();
+    form.append('kind', 'photo');
+    form.append('file', new Blob([new Uint8Array(JPEG)]), 'forged.jpg');
+    expect(
+      (await call('investor-a', `/v1/reports/${history.r2}/evidence`, { method: 'POST', body: form })).status,
+    ).toBe(403);
+
+    // Another investor of the tenant: nothing.
+    expect((await call('investor-b', `/v1/reports/${history.r1}`)).status).toBe(404);
+    expect((await call('investor-b', `/v1/transactions/${HORIZON()}/reports`)).status).toBe(404);
+    expect(
+      (await client.raw(T, 'investor-b', `/v1/reports/${history.r1}/evidence/${history.evidence.id}/content`))
+        .status,
+    ).toBe(404);
+  });
+
+  it('lets staff acknowledge and then resolve an alert left open, through the API, and nothing else', async () => {
+    const alerts = await call('prudent-admin', `/v1/transactions/${HORIZON()}/alerts`);
+    const open = (alerts.items as { id: string; status: string }[]).filter((a) => a.status === 'open');
+    expect(open.length, 'the 80 t verification leaves a shortfall alert open').toBeGreaterThan(0);
+    const id = open[0]!.id;
+    expect((await post('investor-a', `/v1/alerts/${id}/acknowledge`, { note: 'mine' })).status).toBe(403);
+    const acked = await post('prudent-admin', `/v1/alerts/${id}/acknowledge`, { note: 'Deal repaid' });
+    expect(acked.status, JSON.stringify(acked.body)).toBe(200);
+    const resolved = await post('prudent-admin', `/v1/alerts/${id}/resolve`, { reason: 'Repaid in full' });
+    expect(resolved.status, JSON.stringify(resolved.body)).toBe(200);
+    const [after] = await owner.$queryRaw<{ status: string; acked: string | null }[]>`
+      SELECT status, acknowledged_note AS acked FROM risk_alerts WHERE id = ${id}::uuid`;
+    expect(after).toEqual({ status: 'resolved', acked: 'Deal repaid' });
+    // The investor still reads it.
+    expect((await call('investor-a', `/v1/alerts/${id}`)).status).toBe(200);
+  });
+
   it('stays with its investee, and reaches no other investor', async () => {
     expect((await call('horizon-user', `/v1/transactions/${HORIZON()}`)).status).toBe(200);
     const theirs = await call('horizon-user', `/v1/transactions/${HORIZON()}/activity`);
@@ -314,38 +478,30 @@ describe('the history a closure leaves', () => {
   });
 });
 
-describe('closure racing other writes', () => {
-  /** A fresh transaction for Horizon Trading, financed by Investor A, with `paid` of 1000 repaid. */
-  async function fresh(paid: string): Promise<string> {
-    const opened = await post('prudent-admin', '/v1/transactions', {
-      reference: `TX-RACE-${randomUUID().slice(0, 8).toUpperCase()}`,
-      investeeOrganizationId: sampleOrgId(T, 'horizon'),
-      investorOrganizationId: sampleOrgId(T, 'investor-a'),
-      commodity: 'Soybeans',
-      capitalDeployed: '1000',
-      expectedVolume: '10',
-      procurementPrice: '100',
-      projectedSalePrice: '120',
-      startDate: '2026-12-01',
-      maturityDate: '2027-06-30',
-      deviationThresholdBps: 1000,
-      agreementReference: 'IB-RACE',
-    });
-    expect(opened.status, JSON.stringify(opened.body)).toBe(201);
-    const id = (opened.body as { id: string }).id;
-    if (paid !== '0')
-      expect(
-        (
-          await post('prudent-admin', `/v1/transactions/${id}/repayments`, {
-            amount: paid,
-            receivedOn: '2026-12-20',
-            reference: 'RCPT-RACE-1',
-          })
-        ).status,
-      ).toBe(201);
-    return id;
-  }
+describe('a grant ended any other way', () => {
+  it('ends sight of the reports and evidence, and a later closure does not bring it back', async () => {
+    const id = await fresh('1000');
+    const r = await draftReport(id, { verifiedVolume: '10' });
+    const evidence = await attachEvidence(r);
+    await publish(r);
+    expect((await call('investor-a', `/v1/reports/${r}`)).status).toBe(200);
+    // There is no route for this: ending access early is a direct, guarded database write (ADR-023).
+    await owner.$executeRaw`UPDATE transaction_access_grants SET status = 'ended', end_kind = 'access_ended',
+        ended_at = now(), ended_by_user_id = ${sampleUserId(T, 'prudent-admin')}::uuid, end_reason = 'Assigned'
+      WHERE transaction_id = ${id}::uuid`;
+    const closed = await post('prudent-admin', `/v1/transactions/${id}/close`, { reason: 'Repaid' });
+    expect(closed.status, JSON.stringify(closed.body)).toBe(200);
+    expect(await row(id)).toMatchObject({ status: 'closed', grant: 'ended', kind: 'access_ended' });
+    expect((await call('investor-a', `/v1/transactions/${id}`)).status).toBe(404);
+    expect((await call('investor-a', `/v1/reports/${r}`)).status).toBe(404);
+    expect(
+      (await client.raw(T, 'investor-a', `/v1/reports/${r}/evidence/${evidence.id}/content`)).status,
+    ).toBe(404);
+    expect((await call('horizon-user', `/v1/reports/${r}`)).status).toBe(200);
+  });
+});
 
+describe('closure racing other writes', () => {
   it('decides a final repayment and a closure one after the other: the closure sees the repayment or refuses', async () => {
     for (let round = 0; round < 6; round++) {
       const id = await fresh('600');

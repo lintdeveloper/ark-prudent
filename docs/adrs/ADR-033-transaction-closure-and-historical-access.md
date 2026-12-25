@@ -1,6 +1,6 @@
 # ADR-033: A transaction closes when nothing is owed or open, and its investor keeps reading it
 
-**Status:** Accepted — built in S1/session-17; not merged, not deployed yet
+**Status:** Accepted — built in S1/session-17 and merged to develop (PR #13); hardened in S1/session-17.1; not deployed yet
 **Date:** 2026-12-25 · **Session:** S1/session-17
 **Supersedes / amends:** amends ADR-023 (a grant records HOW it ended, and an investor whose grant
 ended by closure keeps read-only sight); resolves gap 1 of ADR-032's "Remaining backend gaps"
@@ -106,14 +106,45 @@ never sees the transaction.
 - **Deliberately not built:** reopening a closed transaction (a mistaken closure needs a new ADR, not
   an override); reversing a repayment (session 18 decides); closing more than one transaction at once.
 
+## Session 17.1 hardening (2026-12-25)
+
+**Alerts on a closed transaction: an allowlist, not a status test.** The first guard allowed any
+UPDATE of such an alert whose status moved to `acknowledged` or `resolved`, whatever else the
+statement changed. The general alert guard keeps identity, origin, title, detail and threshold
+fixed, but not `severity`, `facts`, the cleared pair or the acknowledgement fields. Reproduced as
+the schema owner, each statement rolled back: acknowledge + `severity`, acknowledge + `facts`,
+resolve + `severity`, resolve + `facts`, and resolve + a forged acknowledgement all succeeded.
+Migration `20270104090000_closed_alert_update_allowlist` replaces the guard with what the
+application actually writes:
+
+- **acknowledge** (`open` → `acknowledged`): only the three acknowledgement fields and `updated_at`;
+- **resolve** (`open`, `acknowledged` or `cleared` → `resolved`): only the three resolution fields,
+  `updated_at`, and the cleared pair set to NULL; an earlier acknowledgement is kept exactly
+  (`acknowledged_at` compared to the millisecond, because the application writes back every column
+  it loaded through a JavaScript `Date`).
+
+Everything else is refused with `transaction_closed`. The general guard and CHECK constraints still
+apply on top, so resolved stays final.
+
+**Drift.** `pnpm db:drift` runs `prisma migrate diff --from-config-datasource --to-schema
+prisma/schema.prisma --script --exit-code`, which exits 0 when the database and the schema agree
+(and 2 when they differ) and then prints `-- This is an empty migration.` The "1" reported in
+Session 17 was a `grep -c` of that line, i.e. one empty-migration line: no drift. It was never a
+count of differences.
+
 ## Verification
 
 - Unit: `transaction.aggregate.spec.ts` (`Transaction.close`), `visibility.spec.ts` (history clause).
-- Integration, as `prudent_app` and the owner: `tests/integration/src/closure.int.spec.ts` (15 tests).
-- E2E against the built API: `tests/e2e/src/transaction-closure.e2e.spec.ts` (7 tests, including
-  concurrent repayment against closure and two closures at once), and `alert-rules.e2e.spec.ts`,
+- Integration, as `prudent_app` and the owner: `tests/integration/src/closure.int.spec.ts` (22 tests;
+  7 added in Session 17.1 for alerts on a closed transaction).
+- E2E against the built API: `tests/e2e/src/transaction-closure.e2e.spec.ts` (11 tests, including
+  concurrent repayment against closure and two closures at once; Session 17.1 added the investor's
+  published and superseded reports with evidence downloaded byte for byte, the alert acknowledged and
+  resolved through the API after closure, and a grant ended otherwise staying blind after closure), and `alert-rules.e2e.spec.ts`,
   which now closes through the route.
 - Proven by injection, each restored and re-run green: the outstanding, open-work and finality checks
   in the aggregate; the history clause in the application predicate; the active-transaction check on
-  drafting; the grant ending inside the closure; closed deals left out of market exposure; the RLS history clause; the repayment trigger; the
-  commit-time check.
+  drafting; the grant ending inside the closure; closed deals left out of market exposure; the RLS
+  history clause; the repayment trigger; the commit-time check. Session 17.1: the vulnerable alert
+  guard restored fails 4 of the 7 alert tests, and the application history clause removed fails the
+  report and evidence history e2e.

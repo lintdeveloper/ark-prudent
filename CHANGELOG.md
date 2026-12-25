@@ -6,6 +6,19 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-17.1: closure hardening (ADR-033)
+
+- **Alerts on a closed transaction change only by a true acknowledgement or resolution.** The
+  database previously let a statement that acknowledged or resolved such an alert also change its
+  severity or reading, or forge an acknowledgement. Migration
+  `20270104090000_closed_alert_update_allowlist` allows exactly the fields the application writes
+  for each, and nothing else.
+- **Report and evidence history proven.** E2E: after closure the financing investor lists and reads
+  the published and superseded reports, and downloads their evidence byte for byte (SHA-256
+  checked); Prudent's review notes stay hidden; another investor gets 404; a grant ended otherwise
+  stays blind after a later closure.
+- ADR-033 status corrected: merged to develop in PR #13, not deployed.
+
 ### S1/session-17: closing a transaction, and the history it leaves (ADR-033)
 
 - **Closing.** `POST /v1/transactions/:id/close` with a reason, for Prudent administrators. Refused
