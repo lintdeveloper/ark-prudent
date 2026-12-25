@@ -24,7 +24,7 @@ export class UpdateOrganizationContactHandler implements IUseCase<
 
   execute(command: UpdateOrganizationContactCommand): Promise<OrganizationProfile> {
     return this.membership.asMember(command.actor, async (tx, { member, scope }) => {
-      if (command.organizationId !== member.organization.id) {
+      if (command.organizationId.toLowerCase() !== member.organization.id.toLowerCase()) {
         await organizationProfile(tx, member, command.organizationId);
         throw new ApiException('forbidden', {
           message: "Only your own organization's contact details can be changed here.",

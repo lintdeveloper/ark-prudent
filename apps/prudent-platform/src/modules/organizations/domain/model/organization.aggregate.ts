@@ -45,6 +45,7 @@ type State = Omit<OrganizationSnapshot, 'id' | 'createdAt' | 'updatedAt'>;
 export type ProfileChanges = {
   name?: string;
   tradingName?: string | null;
+  country?: string;
   registrationType?: RegistrationType | null;
   registrationNumber?: string | null;
   taxId?: string | null;
@@ -57,6 +58,7 @@ export type ProfileChanges = {
 const PROFILE_FIELDS = {
   name: 'name',
   tradingName: 'tradingName',
+  country: 'country',
   registrationType: 'registrationType',
   registrationNumber: 'registrationNumber',
   taxId: 'taxId',
@@ -161,6 +163,7 @@ export class Organization extends AggregateRoot<OrganizationId> {
     const next: State = { ...this.state };
     if (changes.name !== undefined) next.name = changes.name.trim();
     if (changes.tradingName !== undefined) next.tradingName = clean(changes.tradingName);
+    if (changes.country !== undefined) next.country = changes.country;
     if (changes.registrationType !== undefined) next.registrationType = changes.registrationType;
     if (changes.registrationNumber !== undefined) next.registrationNumber = changes.registrationNumber;
     if (changes.taxId !== undefined) next.taxId = clean(changes.taxId);

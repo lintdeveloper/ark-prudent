@@ -12,12 +12,41 @@ export const REGISTRATION_TYPES = ['RC', 'BN', 'IT', 'LLP', 'LP'] as const;
 export type RegistrationType = (typeof REGISTRATION_TYPES)[number];
 
 const text = (max: number) => z.string().trim().min(1).max(max);
+const CountrySchema = z.string().regex(/^[A-Z]{2}$/, 'an ISO 3166 two-letter country code');
+const PREFIX = /^(RC|BN|IT|LLP|LP)[\s-]*/i;
 /** The CAC number as the register prints it, digits only; a pasted "RC 1234567" is accepted. */
 const RegistrationNumberSchema = z
   .string()
   .trim()
-  .transform((v) => v.replace(/^(RC|BN|IT|LLP|LP)[\s-]*/i, '').replace(/\s+/g, ''))
-  .pipe(z.string().regex(/^[0-9]{1,8}$/, 'up to 8 digits'));
+  .refine((v) => /^[0-9]{1,8}$/.test(v.replace(PREFIX, '').replace(/\s+/g, '')), 'up to 8 digits');
+/** The number without its prefix. */
+const digitsOf = (v: string) => v.replace(PREFIX, '').replace(/\s+/g, '');
+/**
+ * A pasted prefix must agree with `registrationType`: "BN 1234567" sent as an RC registration is a
+ * different company, so it is refused rather than silently re-typed. A prefixed number sent
+ * without a type is refused too, as the prefix cannot be checked against the type on record.
+ */
+function registrationAgrees(
+  v: { registrationType?: string | null; registrationNumber?: string | null },
+  ctx: z.RefinementCtx,
+): void {
+  const prefix = v.registrationNumber?.match(PREFIX)?.[1]?.toUpperCase();
+  if (!prefix) return;
+  if (!v.registrationType)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['registrationType'],
+      message: `give the registration type with a number that names one (${prefix})`,
+    });
+  else if (prefix !== v.registrationType)
+    ctx.addIssue({
+      code: 'custom',
+      path: ['registrationNumber'],
+      message: `the number names a ${prefix} registration, not ${v.registrationType}`,
+    });
+}
+const stripPrefix = <T extends { registrationNumber?: string | null }>(v: T): T =>
+  v.registrationNumber ? { ...v, registrationNumber: digitsOf(v.registrationNumber) } : v;
 const ContactSchema = z
   .object({
     name: text(160).nullable().optional(),
@@ -54,10 +83,7 @@ export const CreateOrganizationRequestSchema = z
     type: z.enum(['investor', 'investee']),
     name: text(200),
     tradingName: text(200).optional(),
-    country: z
-      .string()
-      .regex(/^[A-Z]{2}$/, 'an ISO 3166 two-letter country code')
-      .default('NG'),
+    country: CountrySchema.default('NG'),
     registrationType: z.enum(REGISTRATION_TYPES).optional(),
     registrationNumber: RegistrationNumberSchema.optional(),
     taxId: text(40).optional(),
@@ -67,7 +93,9 @@ export const CreateOrganizationRequestSchema = z
     /** Create it even though an organization with a very similar name exists. */
     confirmDuplicate: z.boolean().default(false),
   })
-  .strict();
+  .strict()
+  .superRefine(registrationAgrees)
+  .transform(stripPrefix);
 export type CreateOrganizationRequest = z.infer<typeof CreateOrganizationRequestSchema>;
 
 /** Prudent's change to a profile. `null` clears an optional field. A reason is always recorded. */
@@ -75,6 +103,7 @@ export const UpdateOrganizationRequestSchema = z
   .object({
     name: text(200).optional(),
     tradingName: text(200).nullable().optional(),
+    country: CountrySchema.optional(),
     registrationType: z.enum(REGISTRATION_TYPES).nullable().optional(),
     registrationNumber: RegistrationNumberSchema.nullable().optional(),
     taxId: text(40).nullable().optional(),
@@ -84,7 +113,9 @@ export const UpdateOrganizationRequestSchema = z
     reason: text(1000),
   })
   .strict()
-  .refine((v) => Object.keys(v).some((k) => k !== 'reason'), { message: 'change at least one field' });
+  .refine((v) => Object.keys(v).some((k) => k !== 'reason'), { message: 'change at least one field' })
+  .superRefine(registrationAgrees)
+  .transform(stripPrefix);
 export type UpdateOrganizationRequest = z.infer<typeof UpdateOrganizationRequestSchema>;
 
 /** A member keeping its own organization's contact details current. */

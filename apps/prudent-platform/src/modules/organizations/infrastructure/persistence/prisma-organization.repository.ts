@@ -53,15 +53,23 @@ export class PrismaOrganizationRepository implements IOrganizationRepository {
     const s = org.toSnapshot();
     const clash = await this.conflict(s, tx);
     if (clash !== 'ok') return clash;
-    await tx.$executeRaw`
-      UPDATE organizations
-         SET name = ${s.name}, trading_name = ${s.tradingName}, registration_type = ${s.registrationType},
-             registration_number = ${s.registrationNumber}, tax_id = ${s.taxId}, address = ${s.address},
-             contact_name = ${s.contactName}, contact_email = ${s.contactEmail}, contact_phone = ${s.contactPhone},
-             commodities = ${s.commodities}::varchar[], status = ${s.status}, verified_at = ${s.verifiedAt},
-             verified_by_user_id = ${s.verifiedByUserId}::uuid, verification_reference = ${s.verificationReference},
-             updated_at = ${s.updatedAt}
-       WHERE id = ${s.id}::uuid`;
+    // The check above cannot see a concurrent edit claiming the same key; the unique index decides,
+    // and its refusal becomes the same answer rather than a 500.
+    try {
+      await tx.$executeRaw`
+        UPDATE organizations
+           SET name = ${s.name}, trading_name = ${s.tradingName}, country = ${s.country}, registration_type = ${s.registrationType},
+               registration_number = ${s.registrationNumber}, tax_id = ${s.taxId}, address = ${s.address},
+               contact_name = ${s.contactName}, contact_email = ${s.contactEmail}, contact_phone = ${s.contactPhone},
+               commodities = ${s.commodities}::varchar[], status = ${s.status}, verified_at = ${s.verifiedAt},
+               verified_by_user_id = ${s.verifiedByUserId}::uuid, verification_reference = ${s.verificationReference},
+               updated_at = ${s.updatedAt}
+         WHERE id = ${s.id}::uuid`;
+    } catch (e) {
+      const clash = uniqueViolation(e);
+      if (clash) return clash;
+      throw e;
+    }
     return 'ok';
   }
 
@@ -98,4 +106,21 @@ export class PrismaOrganizationRepository implements IOrganizationRepository {
     if (row!.name) return 'name_taken';
     return 'ok';
   }
+}
+
+/**
+ * Which organization key a unique violation hit, if that is what `error` is. Prisma 7 with the pg
+ * adapter reports a raw query's failure as P2010 and puts PostgreSQL's code and the index in
+ * `meta.driverAdapterError.cause`.
+ */
+export function uniqueViolation(error: unknown): 'registration_taken' | 'name_taken' | null {
+  const cause = (
+    error as {
+      meta?: { driverAdapterError?: { cause?: { originalCode?: string; constraint?: { index?: string } } } };
+    }
+  )?.meta?.driverAdapterError?.cause;
+  if (cause?.originalCode !== '23505') return null;
+  if (cause.constraint?.index === 'organizations_registration_key') return 'registration_taken';
+  if (cause.constraint?.index === 'organizations_tenant_id_name_key') return 'name_taken';
+  return null;
 }

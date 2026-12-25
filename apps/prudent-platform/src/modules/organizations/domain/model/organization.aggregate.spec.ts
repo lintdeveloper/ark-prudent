@@ -122,6 +122,22 @@ describe('Organization.update', () => {
     });
     expect(org.pullDomainEvents()[0]!.payload).toMatchObject({ verificationCleared: true });
   });
+
+  it('corrects the country, which clears a verification and must still fit the registration', () => {
+    const investor = Organization.create({
+      ...investee,
+      type: 'investor',
+      registrationType: undefined,
+      registrationNumber: undefined,
+    });
+    investor.verify('Companies House search', 'admin', now);
+    investor.update({ country: 'GB' }, 'Entered as Nigerian by default', 'u', now);
+    expect(investor.toSnapshot()).toMatchObject({ country: 'GB', verificationReference: null });
+    // A company with a CAC registration is Nigerian.
+    expect(failure(() => Organization.create(investee).update({ country: 'GH' }, 'r', 'u', now)).field).toBe(
+      'registrationType',
+    );
+  });
 });
 
 describe('Organization contact, verification and status', () => {
