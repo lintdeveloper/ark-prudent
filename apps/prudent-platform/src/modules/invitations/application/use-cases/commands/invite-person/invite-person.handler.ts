@@ -35,7 +35,7 @@ export class InvitePersonHandler implements IUseCase<InvitePersonCommand, Invita
       const org = await findOrganization(tx, input.organizationId);
       if (!org) throw new ApiException('not_found', { message: 'Organization not found.' });
       if (org.status !== 'active')
-        throw new ApiException('invalid_party', { message: 'That organization is suspended.' });
+        throw new ApiException('invalid_party', { message: `That organization is ${org.status}.` });
       const existing = await existingPerson(tx, input.email);
       if (existing === 'member') throw new ApiException('already_member');
       if (existing === 'pending') throw pendingAlready();
