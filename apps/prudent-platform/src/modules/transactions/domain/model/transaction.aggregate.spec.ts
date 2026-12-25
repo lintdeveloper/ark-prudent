@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Money } from '../../../../domain/value-objects/money.vo';
 import { ApiException } from '../../../../infrastructure/api-exception';
-import { RepaymentRecorded, TransactionOpened } from '../events';
+import { RepaymentRecorded, TransactionAmended, TransactionOpened } from '../events';
 import { Repayment } from './repayment.entity';
-import { type Party, Transaction } from './transaction.aggregate';
+import { type AmendmentContext, type Party, Transaction } from './transaction.aggregate';
 
 const investee: Party = { id: 'org-investee', type: 'investee', status: 'active' };
 const investor: Party = { id: 'org-investor', type: 'investor', status: 'active' };
@@ -192,5 +192,155 @@ describe('Transaction.recordRepayment', () => {
     expect(failure(() => stored().recordRepayment(pay('RCPT-0', '0'))).fields).toEqual([
       { field: 'amount', code: 'invalid_value', message: 'The amount must be more than zero.' },
     ]);
+  });
+});
+
+describe('Transaction.amend (ADR-031)', () => {
+  const none: AmendmentContext = {
+    hasReport: false,
+    latestReportPeriodEnd: null,
+    openMilestones: [],
+    investorAccessEnded: false,
+    archivedParty: null,
+  };
+  const correction = (changes: Record<string, unknown>) =>
+    ({ kind: 'correction', reason: 'Typo at entry', changes }) as Parameters<Transaction['amend']>[0];
+  const amendment = (changes: Record<string, unknown>) =>
+    ({ kind: 'amendment', amendmentReference: 'AMD-1', effectiveDate: '2026-12-15', changes }) as Parameters<
+      Transaction['amend']
+    >[0];
+  const withRepayment = () => {
+    const t = stored();
+    t.recordRepayment(pay('RCPT-1', '2000', '2026-12-01'));
+    return Transaction.fromPersistence(t.toSnapshot(), [...t.newRepayments()]);
+  };
+
+  it('changes the terms, records only what changed with old and new, and raises one event', () => {
+    const t = stored();
+    const a = t.amend(
+      correction({ procurementPrice: '110', expectedVolume: '100.0', deviationThresholdBps: 1500 }),
+      none,
+      'user-2',
+    );
+    expect(a).toMatchObject({
+      kind: 'correction',
+      reason: 'Typo at entry',
+      amendmentReference: null,
+      effectiveDate: null,
+    });
+    expect(a.changes).toEqual({
+      procurementPrice: { from: '100', to: '110' },
+      deviationThresholdBps: { from: 1000, to: 1500 },
+    });
+    expect(t.toSnapshot()).toMatchObject({ procurementPrice: '110', deviationThresholdBps: 1500 });
+    expect(t.pendingAmendment).toBe(a);
+    const [event] = t.pullDomainEvents();
+    expect(event).toBeInstanceOf(TransactionAmended);
+    expect(event!.getEventName()).toBe('transaction.amended');
+    expect(event!.payload).toMatchObject({ amendmentId: a.id.value, kind: 'correction', byUserId: 'user-2' });
+  });
+
+  it('records an agreed amendment with its reference and effective date', () => {
+    const t = stored();
+    const a = t.amend(amendment({ maturityDate: '2027-06-30' }), none, 'user-2');
+    expect(a).toMatchObject({
+      kind: 'amendment',
+      amendmentReference: 'AMD-1',
+      effectiveDate: '2026-12-15',
+      reason: null,
+    });
+    expect(a.changes).toEqual({ maturityDate: { from: '2027-03-31', to: '2027-06-30' } });
+  });
+
+  it('refuses a change of nothing, and never changes the investor', () => {
+    expect(
+      failure(() => stored().amend(correction({ expectedVolume: '100', unit: 'tonne' }), none, 'u'))
+        .fields?.[0]?.field,
+    ).toBe('changes');
+    expect(
+      failure(() => stored().amend(correction({ investorOrganizationId: 'org-other' }), none, 'u')).code,
+    ).toBe('transaction_transfer_not_supported');
+  });
+
+  it('fixes commodity, unit and start date once a report or a repayment exists', () => {
+    for (const [t, ctx] of [
+      [withRepayment(), none],
+      [stored(), { ...none, hasReport: true }],
+    ] as const) {
+      const refused = failure(() =>
+        t.amend(correction({ commodity: 'Soybeans', startDate: '2026-10-02' }), ctx, 'u'),
+      );
+      expect(refused.code).toBe('transaction_term_locked');
+      expect(refused.fields?.map((f) => f.field)).toEqual(['changes.commodity', 'changes.startDate']);
+    }
+    expect(stored().amend(correction({ commodity: 'Soybeans' }), none, 'u').changes).toHaveProperty(
+      'commodity',
+    );
+  });
+
+  it('keeps the term around every repayment, report period and open milestone', () => {
+    const field = (fn: () => unknown) => failure(fn).fields?.[0];
+    expect(
+      field(() => withRepayment().amend(amendment({ maturityDate: '2026-11-30' }), none, 'u'))?.message,
+    ).toMatch(/received on 2026-12-01/);
+    expect(
+      field(() =>
+        stored().amend(
+          amendment({ maturityDate: '2026-12-01' }),
+          { ...none, latestReportPeriodEnd: '2026-12-20' },
+          'u',
+        ),
+      )?.message,
+    ).toMatch(/ending 2026-12-20/);
+    const milestones = {
+      ...none,
+      openMilestones: [{ title: 'Harvest', dueDate: '2027-02-01', targetAmount: null }],
+    };
+    expect(
+      field(() => stored().amend(amendment({ maturityDate: '2027-01-31' }), milestones, 'u'))?.message,
+    ).toMatch(/"Harvest" is due on 2027-02-01, after/);
+    expect(field(() => stored().amend(correction({ startDate: '2027-02-02' }), milestones, 'u'))?.field).toBe(
+      'changes.startDate',
+    );
+    expect(
+      field(() => stored().amend(correction({ maturityDate: '2026-09-30' }), none, 'u'))?.message,
+    ).toMatch(/before the start date/);
+    // Moving maturity LATER is never blocked by evidence.
+    expect(
+      withRepayment().amend(amendment({ maturityDate: '2027-04-30' }), milestones, 'u').changes,
+    ).toHaveProperty('maturityDate');
+  });
+
+  it('keeps capital at or above the principal repaid and every open repayment target', () => {
+    const field = (fn: () => unknown) => failure(fn).fields?.[0];
+    expect(
+      field(() => withRepayment().amend(correction({ capitalDeployed: '1999' }), none, 'u'))?.field,
+    ).toBe('changes.capitalDeployed');
+    expect(withRepayment().amend(correction({ capitalDeployed: '2000' }), none, 'u').changes).toEqual({
+      capitalDeployed: { from: '10000', to: '2000' },
+    });
+    const target = {
+      ...none,
+      openMilestones: [{ title: 'Half repaid', dueDate: '2027-01-31', targetAmount: 5000n }],
+    };
+    expect(
+      field(() => stored().amend(correction({ capitalDeployed: '4999' }), target, 'u'))?.message,
+    ).toMatch(/"Half repaid"/);
+    expect(stored().amend(correction({ capitalDeployed: '5000' }), target, 'u').changes).toHaveProperty(
+      'capitalDeployed',
+    );
+    expect(
+      field(() =>
+        stored().amend(correction({ capitalDeployed: '12000' }), { ...none, investorAccessEnded: true }, 'u'),
+      )?.message,
+    ).toMatch(/access has ended/);
+    const archived = { ...none, archivedParty: 'Kano Grains Ltd' };
+    expect(failure(() => stored().amend(correction({ capitalDeployed: '12000' }), archived, 'u')).code).toBe(
+      'organization_archived',
+    );
+    // A change that reopens nothing is still allowed.
+    expect(stored().amend(correction({ deviationThresholdBps: 1500 }), archived, 'u').changes).toHaveProperty(
+      'deviationThresholdBps',
+    );
   });
 });

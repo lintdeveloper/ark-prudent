@@ -60,7 +60,11 @@ export function evaluateMembership(
   if (row.effectiveTo && new Date(row.effectiveTo) <= now)
     return { ok: false, code: 'membership_inactive', detail: 'The membership has ended' };
   if (row.organizationStatus !== 'active')
-    return { ok: false, code: 'membership_inactive', detail: 'The organization is suspended' };
+    return {
+      ok: false,
+      code: 'membership_inactive',
+      detail: `The organization is ${row.organizationStatus ?? 'not available'}`,
+    };
   return {
     ok: true,
     member: {
@@ -87,6 +91,12 @@ export const ALL_ROLES: readonly Role[] = [...PRUDENT_STAFF, 'investor', 'invest
 export function requirePrudentOperator(member: Member): void {
   if (member.organization.type !== 'prudent' || !PRUDENT_OPERATORS.includes(member.role))
     throw new ApiException('forbidden', { message: 'Only Prudent operators can do this.' });
+}
+
+/** Suspending, reactivating and archiving an organization is a Prudent administrator's decision. */
+export function requirePrudentAdmin(member: Member): void {
+  if (member.organization.type !== 'prudent' || member.role !== 'prudent_admin')
+    throw new ApiException('forbidden', { message: 'Only a Prudent administrator can do this.' });
 }
 
 /** Verifying and publishing monitoring work needs Prudent staff who review: an admin or a verifier. */

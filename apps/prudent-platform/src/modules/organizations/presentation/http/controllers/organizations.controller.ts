@@ -1,7 +1,7 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { ActorContext } from '@ark-prudent/auth';
-import { PageQuerySchema } from '@ark-prudent/contracts';
+import { OrganizationListQuerySchema, PageQuerySchema } from '@ark-prudent/contracts';
 import { ResponseMessage, paginate } from '../../../../../infrastructure/response-envelope';
 import { parseInput } from '../../../../../infrastructure/validation';
 import {
@@ -43,9 +43,12 @@ export class OrganizationsController {
   @AnyAuthenticated()
   @ResponseMessage('Organizations retrieved')
   async list(@CurrentActor() actor: ActorContext, @Query() query: unknown) {
-    const paging = parseInput(PageQuerySchema.strict(), query);
+    const { type, status, ...paging } = parseInput(
+      OrganizationListQuerySchema.extend(PageQuerySchema.shape).strict(),
+      query,
+    );
     return paginate(
-      await this.listOrganizations.execute(new ListOrganizationsQuery(actor)),
+      await this.listOrganizations.execute(new ListOrganizationsQuery(actor, { type, status })),
       (o) => o.id,
       paging,
     );

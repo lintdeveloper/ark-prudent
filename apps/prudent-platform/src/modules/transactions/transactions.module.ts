@@ -1,3 +1,5 @@
+import { AmendTransactionHandler } from './application/use-cases/commands/amend-transaction/amend-transaction.handler';
+import { ListAmendmentsHandler } from './application/use-cases/queries/list-amendments/list-amendments.handler';
 import { Module } from '@nestjs/common';
 import { AuditTrailModule } from '../audit/audit-trail.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
@@ -19,6 +21,8 @@ import { PrismaTransactionRepository } from './infrastructure/persistence/prisma
   imports: [OrganizationsModule, AuditTrailModule],
   controllers: [TransactionsController, ExposureController],
   providers: [
+    AmendTransactionHandler,
+    ListAmendmentsHandler,
     OpenTransactionHandler,
     RecordRepaymentHandler,
     ListTransactionsHandler,

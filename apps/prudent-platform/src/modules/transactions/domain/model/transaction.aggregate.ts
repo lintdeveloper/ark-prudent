@@ -1,9 +1,9 @@
-import type { OrganizationType } from '@ark-prudent/contracts';
+import type { AmendTransactionRequest, OrganizationType } from '@ark-prudent/contracts';
 import { AggregateRoot } from '../../../../domain/base/aggregate-root.base';
 import { Money } from '../../../../domain/value-objects/money.vo';
 import { ApiException } from '../../../../infrastructure/api-exception';
-import { RepaymentRecorded, TransactionOpened } from '../events';
-import { AccessGrantId, TransactionId } from '../value-objects';
+import { RepaymentRecorded, TransactionAmended, TransactionOpened } from '../events';
+import { AccessGrantId, AmendmentId, TransactionId } from '../value-objects';
 import { Repayment } from './repayment.entity';
 
 /** An organization as a transaction needs to see it: what it is, and whether it can take part. */
@@ -16,6 +16,36 @@ export type InitialAccessGrant = {
   investeeOrgId: string;
   agreementReference: string;
 };
+
+/**
+ * What else the record holds that a change of terms must not contradict: evidence already filed
+ * against the transaction, and the milestones still open on it. Repayments are the aggregate's own.
+ */
+export type AmendmentContext = {
+  hasReport: boolean;
+  latestReportPeriodEnd: string | null;
+  openMilestones: { title: string; dueDate: string; targetAmount: bigint | null }[];
+  investorAccessEnded: boolean;
+  /** A party to the transaction that is archived, if any: it owes nothing, for good. */
+  archivedParty: string | null;
+};
+
+/** Each changed term, old and new, in its wire form (money as subunit digits). */
+export type TermChanges = Record<string, { from: string | number; to: string | number }>;
+
+/** A correction or amendment decided by `amend`, for the repository to record with the new terms. */
+export type PendingAmendment = {
+  id: AmendmentId;
+  kind: AmendTransactionRequest['kind'];
+  reason: string | null;
+  amendmentReference: string | null;
+  effectiveDate: string | null;
+  changes: TermChanges;
+  byUserId: string;
+};
+
+/** Terms locked once a report or repayment exists: what was financed, and from when. */
+const LOCKED_BY_EVIDENCE = ['commodity', 'unit', 'startDate'] as const;
 
 /** The stored form: what the repository reads and writes. Money is digits in `currency`'s subunit. */
 export interface TransactionSnapshot {
@@ -62,20 +92,21 @@ export class Transaction extends AggregateRoot<TransactionId> {
   private readonly _reference: string;
   private readonly _investeeOrgId: string;
   private readonly _investorOrgId: string;
-  private readonly _commodity: string;
-  private readonly _unit: string;
+  private _commodity: string;
+  private _unit: string;
   private readonly _currency: string;
-  private readonly _capitalDeployed: Money;
-  private readonly _expectedVolume: string;
-  private readonly _procurementPrice: Money;
-  private readonly _projectedSalePrice: Money;
-  private readonly _startDate: string;
-  private readonly _maturityDate: string;
-  private readonly _deviationThresholdBps: number;
+  private _capitalDeployed: Money;
+  private _expectedVolume: string;
+  private _procurementPrice: Money;
+  private _projectedSalePrice: Money;
+  private _startDate: string;
+  private _maturityDate: string;
+  private _deviationThresholdBps: number;
   private readonly _createdByUserId: string;
   private readonly _ledger: Repayment[];
   private readonly _added: Repayment[] = [];
   private _initialAccessGrant: InitialAccessGrant | null = null;
+  private _pendingAmendment: PendingAmendment | null = null;
 
   private constructor(
     id: TransactionId,
@@ -263,6 +294,187 @@ export class Transaction extends AggregateRoot<TransactionId> {
     return { repayment, replayed: false };
   }
 
+  /**
+   * Change the terms, as a CORRECTION (a data-entry error, with a reason) or an AMENDMENT (a change
+   * the parties agreed, with its reference and effective date) (ADR-031). Records old and new for
+   * every term that changes; a request that changes nothing is refused. Each rule here is also
+   * enforced by `prudent_guard_transaction_update`, which also refuses any change of terms that
+   * is not recorded as one of the two.
+   *
+   * - The investor never changes: a new financier is a transfer, which this platform does not do.
+   * - Commodity, unit and start date are fixed once a report or repayment exists.
+   * - The term still covers every repayment received, every report period and every open
+   *   milestone; capital still covers the principal repaid and every open repayment target.
+   */
+  amend(request: AmendTransactionRequest, context: AmendmentContext, byUserId: string): PendingAmendment {
+    const { investorOrganizationId, ...terms } = request.changes;
+    if (investorOrganizationId !== undefined)
+      throw new ApiException('transaction_transfer_not_supported', {
+        message:
+          "A transaction's investor never changes. Financing by another investor is a new transaction, not an amendment.",
+        fields: [
+          {
+            field: 'changes.investorOrganizationId',
+            code: 'invalid_value',
+            message: 'The investor cannot change.',
+          },
+        ],
+      });
+    if (this._pendingAmendment) throw new Error('one amendment per load');
+
+    const money = (digits: string) => Money.fromDigits(digits, this._currency);
+    const before = this.terms();
+    const next = { ...before };
+    if (terms.commodity !== undefined) next.commodity = terms.commodity;
+    if (terms.unit !== undefined) next.unit = terms.unit;
+    if (terms.capitalDeployed !== undefined) next.capitalDeployed = money(terms.capitalDeployed).toString();
+    if (terms.expectedVolume !== undefined) next.expectedVolume = canonicalDecimal(terms.expectedVolume);
+    if (terms.procurementPrice !== undefined)
+      next.procurementPrice = money(terms.procurementPrice).toString();
+    if (terms.projectedSalePrice !== undefined)
+      next.projectedSalePrice = money(terms.projectedSalePrice).toString();
+    if (terms.startDate !== undefined) next.startDate = terms.startDate;
+    if (terms.maturityDate !== undefined) next.maturityDate = terms.maturityDate;
+    if (terms.deviationThresholdBps !== undefined) next.deviationThresholdBps = terms.deviationThresholdBps;
+
+    const changes: TermChanges = {};
+    for (const key of Object.keys(next) as (keyof typeof next)[])
+      if (next[key] !== before[key]) changes[key] = { from: before[key], to: next[key] };
+    if (Object.keys(changes).length === 0)
+      throw invalidField('changes', 'Nothing would change: every value given is the current one.');
+
+    const locked = LOCKED_BY_EVIDENCE.filter((k) => k in changes);
+    const hasRepayment = this.repayments().length > 0;
+    if (locked.length > 0 && (context.hasReport || hasRepayment))
+      throw new ApiException('transaction_term_locked', {
+        message: `The ${locked.join(', ')} ${locked.length > 1 ? 'are' : 'is'} fixed once a ${
+          context.hasReport ? 'monitoring report' : 'repayment'
+        } exists against the transaction.`,
+        fields: locked.map((k) => ({
+          field: `changes.${k}`,
+          code: 'invalid_value',
+          message: 'Fixed once evidence exists.',
+        })),
+      });
+
+    if (next.maturityDate < next.startDate)
+      throw invalidField('changes.maturityDate', 'The maturity date is before the start date.');
+    if (next.startDate > before.startDate) {
+      const early = context.openMilestones.filter((m) => m.dueDate < next.startDate).sort(byDue)[0];
+      if (early)
+        throw invalidField(
+          'changes.startDate',
+          `Milestone "${early.title}" is due on ${early.dueDate}, before the new start date.`,
+        );
+    }
+    if (next.maturityDate < before.maturityDate) {
+      const lastRepayment = this.repayments()
+        .map((r) => r.receivedOn)
+        .sort()
+        .at(-1);
+      if (lastRepayment && lastRepayment > next.maturityDate)
+        throw invalidField(
+          'changes.maturityDate',
+          `A repayment was received on ${lastRepayment}, after the new maturity date.`,
+        );
+      if (context.latestReportPeriodEnd && context.latestReportPeriodEnd > next.maturityDate)
+        throw invalidField(
+          'changes.maturityDate',
+          `A monitoring report covers a period ending ${context.latestReportPeriodEnd}, after the new maturity date.`,
+        );
+      const late = context.openMilestones.filter((m) => m.dueDate > next.maturityDate).sort(byDue)[0];
+      if (late)
+        throw invalidField(
+          'changes.maturityDate',
+          `Milestone "${late.title}" is due on ${late.dueDate}, after the new maturity date.`,
+        );
+    }
+    if ('capitalDeployed' in changes) {
+      const capital = money(next.capitalDeployed);
+      const repaid = this.principalRepaid;
+      if (repaid.isGreaterThan(capital))
+        throw invalidField(
+          'changes.capitalDeployed',
+          `Principal of ${repaid.toString()} has already been repaid.`,
+        );
+      if (capital.isGreaterThan(repaid) && context.investorAccessEnded)
+        throw invalidField(
+          'changes.capitalDeployed',
+          "The investor's access has ended, so the capital cannot reopen an obligation that was settled.",
+        );
+      if (capital.isGreaterThan(repaid) && context.archivedParty !== null)
+        throw new ApiException('organization_archived', {
+          message: `${context.archivedParty} is archived, so the capital cannot reopen an obligation it is party to.`,
+          fields: [
+            { field: 'changes.capitalDeployed', code: 'invalid_value', message: 'A party is archived.' },
+          ],
+        });
+      const over = context.openMilestones
+        .filter((m) => m.targetAmount !== null && m.targetAmount > capital.amount)
+        .sort((a, b) => (b.targetAmount! > a.targetAmount! ? 1 : -1))[0];
+      if (over)
+        throw invalidField(
+          'changes.capitalDeployed',
+          `Repayment milestone "${over.title}" targets more than the new capital.`,
+        );
+    }
+
+    this._commodity = next.commodity;
+    this._unit = next.unit;
+    this._capitalDeployed = money(next.capitalDeployed);
+    this._expectedVolume = next.expectedVolume;
+    this._procurementPrice = money(next.procurementPrice);
+    this._projectedSalePrice = money(next.projectedSalePrice);
+    this._startDate = next.startDate;
+    this._maturityDate = next.maturityDate;
+    this._deviationThresholdBps = next.deviationThresholdBps;
+    this.touch();
+
+    const amendment: PendingAmendment = {
+      id: AmendmentId.create(),
+      kind: request.kind,
+      reason: request.reason?.trim() ?? null,
+      amendmentReference: request.kind === 'amendment' ? request.amendmentReference.trim() : null,
+      effectiveDate: request.kind === 'amendment' ? request.effectiveDate : null,
+      changes,
+      byUserId,
+    };
+    this._pendingAmendment = amendment;
+    this.addDomainEvent(
+      new TransactionAmended(this.id, {
+        transactionId: this.id.value,
+        amendmentId: amendment.id.value,
+        kind: amendment.kind,
+        reason: amendment.reason,
+        amendmentReference: amendment.amendmentReference,
+        effectiveDate: amendment.effectiveDate,
+        changes,
+        byUserId,
+      }),
+    );
+    return amendment;
+  }
+
+  /** The correction or amendment made since loading, to record with the new terms. */
+  get pendingAmendment(): PendingAmendment | null {
+    return this._pendingAmendment;
+  }
+
+  /** The terms a correction or amendment may change, in wire form. */
+  private terms() {
+    return {
+      commodity: this._commodity,
+      unit: this._unit,
+      capitalDeployed: this._capitalDeployed.toString(),
+      expectedVolume: canonicalDecimal(this._expectedVolume),
+      procurementPrice: this._procurementPrice.toString(),
+      projectedSalePrice: this._projectedSalePrice.toString(),
+      startDate: this._startDate,
+      maturityDate: this._maturityDate,
+      deviationThresholdBps: this._deviationThresholdBps,
+    };
+  }
+
   /** What changed since loading: the repayments to append. The ledger is never updated in place. */
   newRepayments(): readonly Repayment[] {
     return [...this._added];
@@ -294,6 +506,16 @@ export class Transaction extends AggregateRoot<TransactionId> {
   private repayments(): Repayment[] {
     return [...this._ledger, ...this._added];
   }
+}
+
+const byDue = (a: { dueDate: string }, b: { dueDate: string }) => a.dueDate.localeCompare(b.dueDate);
+
+/** A decimal without insignificant zeros: "1000.500" and "1000.5" are one volume. */
+function canonicalDecimal(v: string): string {
+  const [whole, fraction = ''] = v.split('.');
+  const digits = fraction.replace(/0+$/, '');
+  const integer = whole!.replace(/^0+(?=\d)/, '');
+  return digits ? `${integer}.${digits}` : integer;
 }
 
 function requireParty(party: Party | undefined, type: 'investee' | 'investor', field: string): Party {

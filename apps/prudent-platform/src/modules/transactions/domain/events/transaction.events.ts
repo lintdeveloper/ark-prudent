@@ -37,3 +37,22 @@ export class RepaymentRecorded extends DomainEvent<
     return 'repayment.recorded';
   }
 }
+
+/** The terms changed, as a correction or an amendment (ADR-031): every changed term, old and new. */
+export class TransactionAmended extends DomainEvent<
+  TransactionId,
+  {
+    transactionId: string;
+    amendmentId: string;
+    kind: string;
+    reason: string | null;
+    amendmentReference: string | null;
+    effectiveDate: string | null;
+    changes: Record<string, { from: string | number; to: string | number }>;
+    byUserId: string;
+  }
+> {
+  getEventName(): string {
+    return 'transaction.amended';
+  }
+}

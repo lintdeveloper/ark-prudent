@@ -6,6 +6,47 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-15: organization profiles and transaction amendments (ADR-031)
+
+Closes assessment §3A, "create and manage investee profiles and transaction records", which no
+earlier session had built (acceptance check A11).
+
+- **Organization profiles.** Prudent operators record investees and investors: legal and trading
+  name, country, CAC registration (type and number together; required for a Nigerian investee),
+  tax ID, address, contact and, for an investee, the commodities it trades. No personal identifiers
+  (BVN, NIN) are stored.
+- **No duplicates.** One record per CAC registration and per legal name. A look-alike name ("KANO
+  GRAINS LIMITED" against "Kano Grains Ltd") is held with `organization_possible_duplicate` until
+  the caller confirms it is a different company.
+- **Verification** records who checked the company against the register, when, and the reference;
+  changing the name, registration or country clears it.
+- **Lifecycle.** Administrators suspend (no new transactions, members refused), reactivate, and
+  archive (read-only for good, refused while any transaction it is party to has principal
+  outstanding). Nothing is deleted.
+- **Self-service contact.** A member updates its own organization's contact details, and nothing
+  else.
+- **Transaction corrections and amendments.** `POST /v1/transactions/:id/amendments` records a
+  correction (with a reason) or an agreed amendment (with its reference and effective date). Every
+  changed term is kept old and new; both parties read the history. The investor never changes
+  (`transaction_transfer_not_supported`); commodity, unit and start date are fixed once a report or
+  repayment exists (`transaction_term_locked`); maturity and capital cannot move below what the
+  record already holds. A change of terms without a correction or amendment is refused at commit by
+  the database, for any writer.
+- **Routes**: `POST /v1/organizations`; `PATCH /v1/organizations/:id` and `/:id/contact`;
+  `POST /v1/organizations/:id/verify`, `/suspend`, `/reactivate`, `/archive`; `type` and `status`
+  filters on `GET /v1/organizations`; `POST`/`GET /v1/transactions/:id/amendments`.
+- **Fixed in-session, found by A11**: the first version of the organization read policy refused
+  every investor and investee at sign-in, because a membership is resolved before an organization
+  is set. A follow-up migration restores reads at that step only, with a regression test.
+- **Hardened after the independent review**: a change of terms must be recorded field by field, old
+  and new (any amendment row used to satisfy the database); an archived organization can never owe
+  again through an amendment; opening a transaction locks its parties, so it cannot race a
+  suspension or archive; an organization's country is correctable; concurrent key clashes are a
+  409, not a 500; a contradicting registration prefix is refused.
+- ADR-030 amended: a transaction's term can no longer move under an open milestone.
+- **Deferred by design**: transfer to another investor, four-eyes approval, effective-dated terms,
+  merging duplicates, amendment emails, CAC registry status, and the portal screens.
+
 ### S1/session-14: milestones (ADR-030)
 
 - **Milestones agreed on a transaction**, in three kinds: a procurement volume, a cumulative

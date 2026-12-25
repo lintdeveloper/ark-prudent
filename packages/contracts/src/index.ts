@@ -5,5 +5,7 @@ export * from './http';
 export * from './market';
 export * from './milestones';
 export * from './monitoring';
+export * from './organizations';
+export * from './transaction-amendments';
 export * from './envelope';
 export * from './auth';

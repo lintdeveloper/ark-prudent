@@ -1,6 +1,6 @@
 import type { Tx } from '@ark-prudent/database';
 import type { Member } from '../../../organizations/domain/membership';
-import type { Party, Transaction } from '../model';
+import type { AmendmentContext, Party, Transaction } from '../model';
 import type { TransactionId } from '../value-objects';
 
 export const TRANSACTION_REPOSITORY = Symbol('TRANSACTION_REPOSITORY');
@@ -28,6 +28,12 @@ export interface ITransactionRepository {
    */
   findVisibleForUpdate(member: Member, id: TransactionId, tx: Tx): Promise<Transaction | null>;
 
-  /** Appends the repayments recorded since loading. The ledger is never updated in place. */
+  /**
+   * Appends the repayments recorded since loading (the ledger is never updated in place), and
+   * writes a correction or amendment: the new terms with the record of what changed.
+   */
   saveInTransaction(transaction: Transaction, tx: Tx): Promise<void>;
+
+  /** What a change of terms must not contradict. Read under the transaction row's lock. */
+  findAmendmentContext(id: TransactionId, tx: Tx): Promise<AmendmentContext>;
 }

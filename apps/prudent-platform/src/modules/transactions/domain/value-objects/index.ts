@@ -1,1 +1,1 @@
-export { AccessGrantId, RepaymentId, TransactionId } from './identifiers';
+export { AccessGrantId, AmendmentId, RepaymentId, TransactionId } from './identifiers';
