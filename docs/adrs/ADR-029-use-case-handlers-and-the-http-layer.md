@@ -1,6 +1,6 @@
 # ADR-029: One handler per use case, called by a thin HTTP layer, in four layers per module
 
-**Status:** Accepted — built in S1/session-13; not merged yet
+**Status:** Accepted — built in S1/session-13 and merged to develop (PR #8); not deployed yet
 **Date:** 2026-12-25 · **Session:** S1/session-13
 **Supersedes / amends:** amends ADR-025 §5 and §10: the "service" that saved an aggregate and
 recorded its events is now a use-case handler, and the boundary rules grow from two to five. The

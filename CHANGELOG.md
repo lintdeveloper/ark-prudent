@@ -6,6 +6,32 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-14: milestones (ADR-030)
+
+- **Milestones agreed on a transaction**, in three kinds: a procurement volume, a cumulative
+  principal repayment, or a commercial activity. Each has a title, a due date inside the
+  transaction's term, and a target that fits its kind.
+- **Progress comes from verified facts only.** Procurement reads the current published report (the
+  same figure the verified metrics use). A repayment milestone is met on the date of the repayment
+  that first reaches the target. An activity is confirmed by Prudent citing a published report on the
+  same transaction. A draft never moves a milestone.
+- **Status is computed when read**: `upcoming`, `overdue`, `achieved` or `cancelled`, with days to
+  due, progress in basis points, the date it was met, whether that was late, and the report or
+  repayment it rests on.
+- **Prudent operators set, revise (with a reason, each old value audited), confirm and cancel.**
+  Investors and investees read the milestones on their own transactions. Nothing is deleted.
+- Seven routes: `POST`/`GET /v1/transactions/:id/milestones`, `GET /v1/milestones`,
+  `GET`/`PATCH /v1/milestones/:id`, `POST /v1/milestones/:id/achieve` and `/cancel`. New error
+  codes: `milestone_not_open`, `milestone_met_by_data`, `milestone_target_not_applicable`.
+- **Guarded by the database** for any writer: CHECKs, the `prudent_guard_milestone` trigger, no
+  delete, and RLS. The second migration closes a NULL-passing CHECK that the integration suite found.
+  It runs in one transaction and refuses to deploy over targetless rows.
+- **Hardened after the independent review**: the guard now refuses a milestone on another tenant's
+  transaction (it used to skip its checks when RLS hid the row), checks the term only when the due
+  date or target changes, locks the cited report, and keeps a canceller and a note with their
+  status. The set audit entry carries the description.
+- **Deferred:** an alert when a milestone becomes overdue (needs a scheduled job), and the screens.
+
 ### S1/session-13: one handler per use case, and a thin HTTP layer (ADR-029)
 
 - **Every feature-module operation is a use case**: 46 handlers (23 commands, 23 queries) under

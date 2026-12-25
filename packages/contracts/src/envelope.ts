@@ -112,6 +112,15 @@ export const ERROR_CATALOGUE = {
   alert_already_resolved: { status: 409, message: 'This alert is already resolved.' },
   recommendation_not_open: { status: 409, message: 'This recommendation is already closed.' },
   recommendation_already_answered: { status: 409, message: 'The investee has already responded.' },
+  milestone_not_open: { status: 409, message: 'This milestone is already achieved or cancelled.' },
+  milestone_met_by_data: {
+    status: 409,
+    message: 'Volume and repayment milestones are met by verified figures, not marked by hand.',
+  },
+  milestone_target_not_applicable: {
+    status: 422,
+    message: 'That target does not apply to this kind of milestone.',
+  },
   maker_checker_required: {
     status: 403,
     message: 'A report must be published by someone who did not prepare it.',
