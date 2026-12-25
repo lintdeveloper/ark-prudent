@@ -4,14 +4,14 @@
 
 The scope is defined by [the Ark assessment](docs/product/ark-assessment.md).
 
-> **Status: first business milestone.** The foundation (five applications, tenant isolation, audit trail, outbox, tests) plus organizations, memberships, transactions, investor access grants, principal repayments and exposure, with record-level access enforced in the API and by row-level security. **Not built yet:** monitoring reports, evidence uploads, risk alerts, recommendations, commodity prices and the portal screens. See [Status](#status).
+> **Status: the backend is built; the portal screens are not.** The foundation (five applications, tenant isolation, audit trail, outbox, tests); organizations, memberships, transactions, investor access grants, principal repayments and exposure; monitoring reports with evidence and four-eyes publication; risk alerts and recommendations; commodity prices; milestones; activity history; and closing a transaction, after which its investor keeps read-only access (ADR-033). Record-level access is enforced in the API and by row-level security. **Not built yet:** the portal screens. See [Status](#status).
 
 ## Repository
 
 ```
 ark-prudent/
 ├── apps/
-│   ├── prudent-platform/       NestJS API: identity, tenancy, authorization, audit trail (monitoring domain to come)
+│   ├── prudent-platform/       NestJS API: identity, tenancy, authorization, audit trail, the monitoring domain
 │   ├── prudent-worker/         NestJS application context (no HTTP): outbox relay, consumers, retries
 │   ├── prudent-admin-portal/   Next.js: Prudent management portal
 │   ├── investor-portal/        Next.js
@@ -77,13 +77,15 @@ pnpm dev:api · pnpm dev:worker · pnpm dev:admin · pnpm dev:investor · pnpm d
 
 ## Status
 
-| Area                                                                                      | State                                                                                                                                                                                                               |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workspace, Turborepo pipeline, configs, CI workflow                                       | Built. The repository is on GitHub (private). The workflow has **not run yet**: nothing has been pushed since it was published, and no PR has been opened. It can now also be started by hand (`workflow_dispatch`) |
-| prudent-platform bootstrap: config, logging, errors, correlation, health, OpenAPI, guards | Built and e2e-tested                                                                                                                                                                                                |
-| prudent-worker: relay, retries, dead-letter, inbox, heartbeat, graceful drain             | Built and e2e-tested. No consumers yet                                                                                                                                                                              |
-| Three portals: shell, API status, health, standalone output                               | Built and e2e-tested. No product screens, no auth                                                                                                                                                                   |
-| Tenant isolation, roles, outbox, idempotency, audit trail (database)                      | Built and integration-tested; guards proven by injection                                                                                                                                                            |
-| Identity provider, portal auth, hosting, telemetry backend, API contract style            | **Awaiting approval** (ADR-013, ADR-018, ADR-019, ADR-017, ADR-014)                                                                                                                                                 |
-| Organizations, memberships, transactions, access grants, repayments, exposure (API)       | Built in S1/session-5 (ADR-023); integration- and e2e-tested, access layers proven by injection. Sample book: `pnpm db:seed`                                                                                        |
-| Monitoring reports, evidence, alerts, recommendations, commodity prices, portal screens   | **Not built.** Next sessions, in the order of the [assessment workflow](docs/product/ark-assessment.md#6-required-end-to-end-workflow)                                                                              |
+| Area                                                                                      | State                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspace, Turborepo pipeline, configs, CI workflow                                       | Built. The repository is on GitHub (private). The workflow runs on every pull request to `develop` and can be started by hand (`workflow_dispatch`); it passed on PR #11 and PR #12 |
+| prudent-platform bootstrap: config, logging, errors, correlation, health, OpenAPI, guards | Built and e2e-tested                                                                                                                                                                |
+| prudent-worker: relay, retries, dead-letter, inbox, heartbeat, graceful drain             | Built and e2e-tested. No consumers yet                                                                                                                                              |
+| Three portals: shell, API status, health, standalone output                               | Built and e2e-tested. No product screens, no auth                                                                                                                                   |
+| Tenant isolation, roles, outbox, idempotency, audit trail (database)                      | Built and integration-tested; guards proven by injection                                                                                                                            |
+| Identity provider, portal auth, hosting, telemetry backend, API contract style            | **Awaiting approval** (ADR-013, ADR-018, ADR-019, ADR-017, ADR-014)                                                                                                                 |
+| Organizations, memberships, transactions, access grants, repayments, exposure (API)       | Built in S1/session-5 (ADR-023); integration- and e2e-tested, access layers proven by injection. Sample book: `pnpm db:seed`                                                        |
+| Monitoring reports, evidence, alerts, recommendations, commodity prices, milestones (API) | Built in S1/session-10 to S1/session-16 (ADR-026, ADR-027, ADR-028, ADR-030, ADR-031, ADR-032); integration- and e2e-tested                                                         |
+| Transaction closure and the investor's historical access (API)                            | Built in S1/session-17 (ADR-033); integration- and e2e-tested, guards proven by injection                                                                                           |
+| Portal screens                                                                            | **Not built**                                                                                                                                                                       |

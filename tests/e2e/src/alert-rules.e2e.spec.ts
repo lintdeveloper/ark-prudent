@@ -11,7 +11,6 @@ import {
   type SampleUserKey,
   createDatabaseClient,
   sampleTransactionId,
-  sampleUserId,
   seedSampleData,
 } from '@ark-prudent/database';
 import { REPO_ROOT, type Started, httpOk, startProcess, waitFor } from './processes';
@@ -302,18 +301,31 @@ describe('an adverse market price', () => {
 
 describe('evaluation', () => {
   it('leaves a closed transaction alone, and refuses a manual alert on one', async () => {
-    // There is no route that closes a transaction yet; the owner closes Meridian directly.
+    // Closed the real way (ADR-033): its remaining principal repaid, then closed by an administrator.
     const meridian = sampleTransactionId(T, 'TX-MERIDIAN-LITHIUM');
     await evaluate();
     const before = await rows(T, 'adverse_price', meridian);
-    await owner.$executeRaw`UPDATE transactions SET status = 'closed' WHERE id = ${meridian}::uuid`;
+    const paid = await send('POST', 'prudent-admin', `/v1/transactions/${meridian}/repayments`, {
+      amount: '5000000000',
+      receivedOn: '2026-12-24',
+      reference: 'RCPT-MERIDIAN-FINAL',
+    });
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    const closed = await send('POST', 'prudent-admin', `/v1/transactions/${meridian}/close`, {
+      reason: 'Repaid in full',
+    });
+    expect(closed.status, JSON.stringify(closed.body)).toBe(200);
     await amend(HORIZON(), { deviationThresholdBps: 1000 }); // something to evaluate elsewhere
     await evaluate();
     expect(await rows(T, 'adverse_price', meridian)).toEqual(before);
-    await owner.$executeRaw`INSERT INTO milestones (id, tenant_id, transaction_id, kind, title, due_date, status,
-        created_by_user_id)
-      SELECT ${randomUUID()}::uuid, tenant_id, id, 'activity', 'Offtake contract', '2026-10-01', 'open',
-        ${sampleUserId(T, 'prudent-analyst')}::uuid FROM transactions WHERE id = ${meridian}::uuid`;
+    // Nothing new is recorded under it, so no milestone can come due on it either.
+    const milestone = await send('POST', 'prudent-analyst', `/v1/transactions/${meridian}/milestones`, {
+      kind: 'activity',
+      title: 'Offtake contract',
+      dueDate: '2026-10-01',
+    });
+    expect(milestone.status).toBe(409);
+    expect((milestone.body as { code: string }).code).toBe('transaction_closed');
     await evaluate();
     expect(
       (await alerts('prudent-admin', '?rule=milestone_overdue')).filter((a) => a.transactionId === meridian),

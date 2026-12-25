@@ -1,6 +1,8 @@
 export { Repayment } from './repayment.entity';
 export {
   type AmendmentContext,
+  type ClosureContext,
+  type PendingClosure,
   type InitialAccessGrant,
   type PendingAmendment,
   type TermChanges,

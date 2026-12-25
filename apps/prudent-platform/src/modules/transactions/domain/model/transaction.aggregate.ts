@@ -2,7 +2,13 @@ import type { AmendTransactionRequest, OrganizationType } from '@ark-prudent/con
 import { AggregateRoot } from '../../../../domain/base/aggregate-root.base';
 import { Money } from '../../../../domain/value-objects/money.vo';
 import { ApiException } from '../../../../infrastructure/api-exception';
-import { RepaymentRecorded, TransactionAmended, TransactionOpened } from '../events';
+import {
+  AccessGrantEnded,
+  RepaymentRecorded,
+  TransactionAmended,
+  TransactionClosed,
+  TransactionOpened,
+} from '../events';
 import { AccessGrantId, AmendmentId, TransactionId } from '../value-objects';
 import { Repayment } from './repayment.entity';
 
@@ -44,6 +50,20 @@ export type PendingAmendment = {
   byUserId: string;
 };
 
+/**
+ * What else the record holds that closing must not leave behind (ADR-033): the work still open on
+ * it, and the investor's active grant, which the closure ends. Read under the transaction's lock.
+ */
+export type ClosureContext = {
+  openMilestones: number;
+  unfinishedReports: number;
+  openRecommendations: number;
+  activeGrant: { id: string; investorOrgId: string } | null;
+};
+
+/** A closure decided by `close`, for the repository to write with the grant it ends. */
+export type PendingClosure = { reason: string; byUserId: string; grantId: string | null };
+
 /** Terms locked once a report or repayment exists: what was financed, and from when. */
 const LOCKED_BY_EVIDENCE = ['commodity', 'unit', 'startDate'] as const;
 
@@ -64,6 +84,8 @@ export interface TransactionSnapshot {
   startDate: string;
   maturityDate: string;
   deviationThresholdBps: number;
+  /** `closed` is final (ADR-033). */
+  status: 'active' | 'closed';
   createdByUserId: string;
   createdAt: Date;
   updatedAt: Date;
@@ -102,11 +124,13 @@ export class Transaction extends AggregateRoot<TransactionId> {
   private _startDate: string;
   private _maturityDate: string;
   private _deviationThresholdBps: number;
+  private _status: 'active' | 'closed';
   private readonly _createdByUserId: string;
   private readonly _ledger: Repayment[];
   private readonly _added: Repayment[] = [];
   private _initialAccessGrant: InitialAccessGrant | null = null;
   private _pendingAmendment: PendingAmendment | null = null;
+  private _pendingClosure: PendingClosure | null = null;
 
   private constructor(
     id: TransactionId,
@@ -137,6 +161,7 @@ export class Transaction extends AggregateRoot<TransactionId> {
     this._startDate = props.startDate;
     this._maturityDate = props.maturityDate;
     this._deviationThresholdBps = props.deviationThresholdBps;
+    this._status = props.status;
     this._createdByUserId = props.createdByUserId;
     this._ledger = props.ledger;
   }
@@ -184,6 +209,7 @@ export class Transaction extends AggregateRoot<TransactionId> {
       startDate: input.startDate,
       maturityDate: input.maturityDate,
       deviationThresholdBps: input.deviationThresholdBps,
+      status: 'active',
       createdByUserId: input.byUserId,
       ledger: [],
     });
@@ -237,6 +263,10 @@ export class Transaction extends AggregateRoot<TransactionId> {
     return this._capitalDeployed;
   }
 
+  get status(): 'active' | 'closed' {
+    return this._status;
+  }
+
   /** Set only on a transaction just opened: the grant to write with it. */
   get initialAccessGrant(): InitialAccessGrant | null {
     return this._initialAccessGrant;
@@ -258,6 +288,7 @@ export class Transaction extends AggregateRoot<TransactionId> {
     repayment: Repayment;
     replayed: boolean;
   } {
+    this.requireActive();
     const amount = Money.fromDigits(input.amount, this._currency);
     if (amount.isZero()) throw invalidField('amount', 'The amount must be more than zero.');
     const existing = this.repayments().find((r) => r.reference === input.reference);
@@ -307,6 +338,7 @@ export class Transaction extends AggregateRoot<TransactionId> {
    *   milestone; capital still covers the principal repaid and every open repayment target.
    */
   amend(request: AmendTransactionRequest, context: AmendmentContext, byUserId: string): PendingAmendment {
+    this.requireActive();
     const { investorOrganizationId, ...terms } = request.changes;
     if (investorOrganizationId !== undefined)
       throw new ApiException('transaction_transfer_not_supported', {
@@ -455,6 +487,80 @@ export class Transaction extends AggregateRoot<TransactionId> {
     return amendment;
   }
 
+  /**
+   * Close the transaction (ADR-033). Only an active transaction closes, only once its principal is
+   * repaid IN FULL — the outstanding amount is derived from the ledger loaded under the
+   * transaction's lock, never taken from the request — and only with nothing left open on it: no
+   * open milestone, no draft or submitted report, no open recommendation. Closing ends the
+   * financing investor's active grant, as an ending BY the closure, so the investor keeps
+   * read-only sight of the history. `prudent_guard_transaction_update` enforces every rule again.
+   */
+  close(input: { reason: string; byUserId: string }, context: ClosureContext): PendingClosure {
+    this.requireActive();
+    if (this._pendingClosure || this._pendingAmendment || this._added.length > 0)
+      throw new Error('a closure is the only change in its load');
+    const reason = input.reason.trim();
+    if (!reason) throw invalidField('reason', 'Give a reason for closing the transaction.');
+    const outstanding = this.outstandingPrincipal;
+    if (!outstanding.isZero())
+      throw new ApiException('transaction_principal_outstanding', {
+        message: `Principal of ${outstanding.toString()} is still outstanding, so the transaction cannot close.`,
+        meta: { outstandingPrincipal: outstanding.toString(), currency: this._currency },
+      });
+    const open = {
+      openMilestones: context.openMilestones,
+      unfinishedReports: context.unfinishedReports,
+      openRecommendations: context.openRecommendations,
+    };
+    if (open.openMilestones + open.unfinishedReports + open.openRecommendations > 0)
+      throw new ApiException('transaction_open_work', {
+        message: `The transaction still has ${describeOpenWork(open)}. Finish or cancel it before closing.`,
+        meta: open,
+      });
+
+    this._status = 'closed';
+    this.touch();
+    const closure: PendingClosure = {
+      reason,
+      byUserId: input.byUserId,
+      grantId: context.activeGrant?.id ?? null,
+    };
+    this._pendingClosure = closure;
+    this.addDomainEvent(
+      new TransactionClosed(this.id, {
+        transactionId: this.id.value,
+        reason,
+        principalRepaid: this.principalRepaid.toString(),
+        byUserId: input.byUserId,
+      }),
+    );
+    if (context.activeGrant)
+      this.addDomainEvent(
+        new AccessGrantEnded(this.id, {
+          transactionId: this.id.value,
+          accessGrantId: context.activeGrant.id,
+          investorOrganizationId: context.activeGrant.investorOrgId,
+          endKind: 'transaction_closed',
+          reason,
+          byUserId: input.byUserId,
+        }),
+      );
+    return closure;
+  }
+
+  /** The closure decided since loading, to write with the grant it ends. */
+  get pendingClosure(): PendingClosure | null {
+    return this._pendingClosure;
+  }
+
+  /** A closed transaction is final: nothing is recorded against it again. */
+  private requireActive(): void {
+    if (this._status === 'closed')
+      throw new ApiException('transaction_closed', {
+        message: 'The transaction is closed, so nothing more can be recorded against it.',
+      });
+  }
+
   /** The correction or amendment made since loading, to record with the new terms. */
   get pendingAmendment(): PendingAmendment | null {
     return this._pendingAmendment;
@@ -497,6 +603,7 @@ export class Transaction extends AggregateRoot<TransactionId> {
       startDate: this._startDate,
       maturityDate: this._maturityDate,
       deviationThresholdBps: this._deviationThresholdBps,
+      status: this._status,
       createdByUserId: this._createdByUserId,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
@@ -506,6 +613,20 @@ export class Transaction extends AggregateRoot<TransactionId> {
   private repayments(): Repayment[] {
     return [...this._ledger, ...this._added];
   }
+}
+
+function describeOpenWork(o: {
+  openMilestones: number;
+  unfinishedReports: number;
+  openRecommendations: number;
+}) {
+  const parts: string[] = [];
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  if (o.openMilestones) parts.push(n(o.openMilestones, 'open milestone', 'open milestones'));
+  if (o.unfinishedReports) parts.push(n(o.unfinishedReports, 'unfinished report', 'unfinished reports'));
+  if (o.openRecommendations)
+    parts.push(n(o.openRecommendations, 'open recommendation', 'open recommendations'));
+  return parts.join(', ');
 }
 
 const byDue = (a: { dueDate: string }, b: { dueDate: string }) => a.dueDate.localeCompare(b.dueDate);

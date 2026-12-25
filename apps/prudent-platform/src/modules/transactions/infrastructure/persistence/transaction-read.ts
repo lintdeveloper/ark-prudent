@@ -27,6 +27,10 @@ type TransactionRow = {
   thresholdBps: number;
   createdAt: Date;
   updatedAt: Date;
+  closedAt: Date | null;
+  closedById: string | null;
+  closedByName: string | null;
+  closureReason: string | null;
   verifiedReportId: string | null;
   verifiedReference: string | null;
   verifiedRevision: number | null;
@@ -60,11 +64,14 @@ export async function readTransactions(tx: Tx, member: Member, id?: string): Pro
            to_char(t.maturity_date, 'YYYY-MM-DD') AS "maturityDate",
            t.deviation_threshold_bps AS "thresholdBps",
            t.created_at AS "createdAt", t.updated_at AS "updatedAt",
+           t.closed_at AS "closedAt", cb.id::text AS "closedById", cb.display_name AS "closedByName",
+           t.closure_reason AS "closureReason",
            v.id::text AS "verifiedReportId", v.reference AS "verifiedReference", v.revision AS "verifiedRevision",
            v.verified_volume::text AS "verifiedVolume", v.published_at AS "verifiedAt"
       FROM transactions t
       JOIN organizations ie ON ie.id = t.investee_org_id
       JOIN organizations ir ON ir.id = t.investor_org_id
+      LEFT JOIN users cb ON cb.id = t.closed_by_user_id
       -- The current PUBLISHED verification (A3: drafts never move a metric; a superseded report has
       -- been replaced by its amendment). Current means the latest PERIOD, so amending an older
       -- report never displaces a later one.
@@ -119,6 +126,14 @@ function toView(r: TransactionRow): TransactionView {
               revision: r.verifiedRevision!,
             },
             publishedAt: r.verifiedAt.toISOString(),
+          }
+        : null,
+    closed:
+      r.closedAt && r.closedById
+        ? {
+            at: r.closedAt.toISOString(),
+            by: { id: r.closedById, name: r.closedByName ?? '' },
+            reason: r.closureReason ?? '',
           }
         : null,
     createdAt: r.createdAt.toISOString(),

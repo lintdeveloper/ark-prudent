@@ -1,6 +1,6 @@
 import type { Tx } from '@ark-prudent/database';
 import type { Member } from '../../../organizations/domain/membership';
-import type { AmendmentContext, Party, Transaction } from '../model';
+import type { AmendmentContext, ClosureContext, Party, Transaction } from '../model';
 import type { TransactionId } from '../value-objects';
 
 export const TRANSACTION_REPOSITORY = Symbol('TRANSACTION_REPOSITORY');
@@ -30,10 +30,14 @@ export interface ITransactionRepository {
 
   /**
    * Appends the repayments recorded since loading (the ledger is never updated in place), and
-   * writes a correction or amendment: the new terms with the record of what changed.
+   * writes a correction or amendment: the new terms with the record of what changed, or a closure:
+   * the status and its record, then the grant it ends (ADR-033).
    */
   saveInTransaction(transaction: Transaction, tx: Tx): Promise<void>;
 
   /** What a change of terms must not contradict. Read under the transaction row's lock. */
   findAmendmentContext(id: TransactionId, tx: Tx): Promise<AmendmentContext>;
+
+  /** What closing must not leave behind, and the grant it ends. Read under the transaction row's lock. */
+  findClosureContext(id: TransactionId, tx: Tx): Promise<ClosureContext>;
 }

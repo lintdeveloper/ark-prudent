@@ -6,6 +6,30 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-17: closing a transaction, and the history it leaves (ADR-033)
+
+- **Closing.** `POST /v1/transactions/:id/close` with a reason, for Prudent administrators. Refused
+  with 409 while principal is outstanding (`transaction_principal_outstanding`, amount in `meta`) or
+  while a milestone, a draft or submitted report or a recommendation is open
+  (`transaction_open_work`, counts in `meta`). It ends the investor's access in the same database
+  transaction and records `transaction.closed` and `access_grant.ended` in the audit trail.
+- **Closed is final.** Nothing new is recorded under a closed transaction: repayments, amendments,
+  milestones, reports, evidence, recommendations and alerts are refused with 409
+  `transaction_closed`. Open alerts can still be acknowledged or resolved. Database triggers enforce
+  this, and every closure rule, for every role including the schema owner.
+- **History for the investor.** The investor whose access ended with the closure keeps read-only
+  sight of the transaction and all its records: details, repayments, published reports and
+  evidence, milestones, alerts, recommendations and activity. Access ended any other way still
+  removes sight. The rule is in the application queries and in row-level security.
+- **Market exposure** leaves closed transactions out; their stock is sold.
+- **Contract.** `Transaction.closed` (`{at, by, reason}` or `null`); `AccessGrant.endKind`
+  (`transaction_closed`, `access_ended` or `null`).
+- **Migrations** `20270103090000_transaction_closure`, `20270103090100_closure_ends_active_access`,
+  `20270103090200_closed_guard_field_access`. The first refuses to run while any transaction is
+  already `closed`, since such a row has no closer or reason.
+- **Docs corrected.** README status (the monitoring domain is built; CI has run) and the security
+  gaps (four eyes and evidence uploads are built).
+
 ### S1/session-16: the backend before the portals (ADR-032)
 
 - **People can leave.** Prudent administrators suspend, reactivate and end memberships, and change a

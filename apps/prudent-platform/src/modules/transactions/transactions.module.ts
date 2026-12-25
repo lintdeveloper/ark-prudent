@@ -1,3 +1,4 @@
+import { CloseTransactionHandler } from './application/use-cases/commands/close-transaction/close-transaction.handler';
 import { AmendTransactionHandler } from './application/use-cases/commands/amend-transaction/amend-transaction.handler';
 import { ListAmendmentsHandler } from './application/use-cases/queries/list-amendments/list-amendments.handler';
 import { Module } from '@nestjs/common';
@@ -22,6 +23,7 @@ import { PrismaTransactionRepository } from './infrastructure/persistence/prisma
   controllers: [TransactionsController, ExposureController],
   providers: [
     AmendTransactionHandler,
+    CloseTransactionHandler,
     ListAmendmentsHandler,
     OpenTransactionHandler,
     RecordRepaymentHandler,

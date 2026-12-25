@@ -7,6 +7,8 @@ const Timestamp = z.iso.datetime({ offset: true });
 export const PARTY_ACTIVITY_TYPES = [
   'transaction.created',
   'transaction.amended',
+  'transaction.closed',
+  'access_grant.ended',
   'repayment.recorded',
   'milestone.set',
   'milestone.revised',

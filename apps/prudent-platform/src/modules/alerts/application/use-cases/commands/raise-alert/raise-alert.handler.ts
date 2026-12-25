@@ -1,11 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { RiskAlert as AlertView } from '@ark-prudent/contracts';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
-import { ApiException } from '../../../../../../infrastructure/api-exception';
 import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
 import { requirePrudentOperator } from '../../../../../organizations/domain/membership';
-import { requireVisibleTransaction } from '../../../../../transactions/infrastructure/persistence/visibility';
+import { requireActiveTransaction } from '../../../../../transactions/infrastructure/persistence/visibility';
 import { RiskAlert } from '../../../../domain/model';
 import { type IRiskAlertRepository, RISK_ALERT_REPOSITORY } from '../../../../domain/repositories';
 import { alertView } from '../../../alert-access';
@@ -26,11 +25,8 @@ export class RaiseAlertHandler implements IUseCase<RaiseAlertCommand, AlertView>
   execute({ actor, transactionId, input }: RaiseAlertCommand): Promise<AlertView> {
     return this.membership.asMember(actor, async (tx, { member, scope }) => {
       requirePrudentOperator(member);
-      await requireVisibleTransaction(tx, member, transactionId);
-      const [t] = await tx.$queryRaw<{ status: string }[]>`
-        SELECT status FROM transactions WHERE id = ${transactionId}::uuid`;
-      if (t?.status !== 'active')
-        throw new ApiException('transaction_closed', { message: 'The transaction is closed.' });
+      // Visible and still active, locked FOR SHARE against a closure (ADR-033).
+      await requireActiveTransaction(tx, member, transactionId);
       const alert = RiskAlert.raiseManually({
         tenantId: scope.tenantId,
         transactionId,

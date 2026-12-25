@@ -56,3 +56,38 @@ export class TransactionAmended extends DomainEvent<
     return 'transaction.amended';
   }
 }
+
+/** The transaction closed (ADR-033): principal repaid, nothing left open. Final. */
+export class TransactionClosed extends DomainEvent<
+  TransactionId,
+  {
+    transactionId: string;
+    reason: string;
+    principalRepaid: string;
+    byUserId: string;
+  }
+> {
+  getEventName(): string {
+    return 'transaction.closed';
+  }
+}
+
+/**
+ * The financing investor's access grant ended. Raised by a closure (`endKind: transaction_closed`),
+ * after which the investor keeps read-only sight of the closed transaction (ADR-033).
+ */
+export class AccessGrantEnded extends DomainEvent<
+  TransactionId,
+  {
+    transactionId: string;
+    accessGrantId: string;
+    investorOrganizationId: string;
+    endKind: 'transaction_closed';
+    reason: string;
+    byUserId: string;
+  }
+> {
+  getEventName(): string {
+    return 'access_grant.ended';
+  }
+}

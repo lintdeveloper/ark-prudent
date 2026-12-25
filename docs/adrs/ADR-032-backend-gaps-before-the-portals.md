@@ -1,6 +1,6 @@
 # ADR-032: Before the portals — people leave, history is readable, queues span the book, alerts come from more than reports, and evidence can live in a bucket
 
-**Status:** Accepted — built in S1/session-16; merged to develop (PR #11); not deployed yet
+**Status:** Accepted — built in S1/session-16; merged to develop (PR #11); not deployed yet; gap 1 resolved by ADR-033
 **Date:** 2026-12-25 · **Session:** S1/session-16
 **Supersedes / amends:**
 
@@ -208,7 +208,8 @@ Checked against every requirement in [the assessment brief](../product/ark-asses
 routes the API serves. Everything in §3, §4 and §6 has a working, tested route except the items
 below. In order of importance:
 
-1. **A transaction cannot be closed, and investor access cannot be ended when its obligation
+1. **Resolved by [ADR-033](ADR-033-transaction-closure-and-historical-access.md) (S1/session-17).**
+   **A transaction cannot be closed, and investor access cannot be ended when its obligation
    ends.** `transactions.status` is `active` or `closed`, and the rules around closing are already
    enforced: an access grant cannot be ended while principal is outstanding (ADR-023), the
    scheduled rules skip closed transactions, and a manual alert on one is refused

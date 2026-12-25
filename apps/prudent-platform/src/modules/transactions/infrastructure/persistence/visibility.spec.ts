@@ -28,7 +28,14 @@ describe('record-level visibility predicates', () => {
     expect(q.sql).toMatch(/g\.status = 'active'/);
     expect(q.sql).toMatch(/g\.effective_from <= now\(\)/);
     expect(q.sql).toMatch(/g\.effective_to IS NULL OR g\.effective_to > now\(\)/);
-    expect(q.values).toEqual([ORG]);
+    // Both clauses are bound to the member's own organization, never to anything else.
+    expect(q.values).toEqual([ORG, ORG]);
+  });
+
+  it("keeps an investor's sight of a CLOSED transaction only through a grant ended BY the closure (ADR-033)", () => {
+    const q = visibleTransactions(member('investor'));
+    expect(q.sql).toMatch(/t\.status = 'closed' AND EXISTS/);
+    expect(q.sql).toMatch(/g\.status = 'ended'\s+AND g\.end_kind = 'transaction_closed'/);
   });
 
   it('is always parenthesised, so an appended AND cannot be captured by an OR inside it', () => {
