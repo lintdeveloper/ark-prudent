@@ -6,6 +6,29 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-12: commodity prices, freshness and valuation (ADR-028)
+
+- **Prices from named public sources, no keys**: IMF Primary Commodity Prices (soybeans; lithium 99%
+  battery grade), the CBN official NGN/USD rate, and open.er-api.com as a second FX source. Sesame
+  has no free source and is **simulated**, labelled `SIMULATED` in the data itself.
+- **Every value carries** its source and link, currency and unit, the period it describes, when we
+  obtained it (`live`, recorded `snapshot`, or `generated`), its revision, and an **origin with no
+  default**: `market`, `derived` (a deal priced off a benchmark's movement) or `simulated`.
+- **Freshness per series cadence** (monthly 45 days, daily 2–4 days): `current` or `stale` with the
+  age. Unavailable prices answer `null` with a reason, **never zero**. A failed fetch keeps the last
+  real value and records the failure; **simulation is never a fallback** (database trigger).
+- **The worker** (`MARKET_DATA_MODE=live|snapshot|off`) loads real responses recorded on 2026-12-25
+  into empty series, so a fresh deployment shows honestly dated prices, then fetches each series by
+  its cadence with retries and backoff. Observations are append-only with revisions.
+- **Per transaction** (`GET /v1/transactions/:id/market`): price per unit with the FX conversion
+  (period-average CBN rate) or the benchmark derivation; margin against procurement and projection;
+  mark-to-market of the **verified** volume, cover and headroom against outstanding principal;
+  −10/−20/−30% sensitivity; history. **Portfolio exposure by commodity** (`GET /v1/market/exposure`).
+  Catalogue and observations: `GET /v1/market/series`, `/v1/market/series/:code/observations`.
+- Database: migration `20261230090000_market_prices` (two global tables, CHECKs, origin guard,
+  append-only, column-level grants, the catalogue rows).
+- Deferred: the adverse-price alert, a second commodity source, the portal screens.
+
 ### S1/session-11: risk alerts, recommendations and verified metrics (ADR-027)
 
 - **Risk alerts (A2)**: publishing a report evaluates the procurement-shortfall rule **in the same
