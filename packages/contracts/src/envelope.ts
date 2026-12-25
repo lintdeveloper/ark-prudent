@@ -108,6 +108,10 @@ export const ERROR_CATALOGUE = {
   report_not_submitted: { status: 409, message: 'This report has not been submitted for review.' },
   report_not_amendable: { status: 409, message: 'Only a published report can be amended.' },
   report_already_amended: { status: 409, message: 'This report already has an amendment.' },
+  alert_not_open: { status: 409, message: 'Only an open alert can be acknowledged.' },
+  alert_already_resolved: { status: 409, message: 'This alert is already resolved.' },
+  recommendation_not_open: { status: 409, message: 'This recommendation is already closed.' },
+  recommendation_already_answered: { status: 409, message: 'The investee has already responded.' },
   maker_checker_required: {
     status: 403,
     message: 'A report must be published by someone who did not prepare it.',
