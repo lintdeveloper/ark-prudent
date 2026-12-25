@@ -109,6 +109,11 @@ export const ERROR_CATALOGUE = {
   report_not_amendable: { status: 409, message: 'Only a published report can be amended.' },
   report_already_amended: { status: 409, message: 'This report already has an amendment.' },
   transaction_closed: { status: 409, message: 'This transaction is closed.' },
+  repayment_already_reversed: { status: 409, message: 'This repayment has already been reversed.' },
+  repayment_not_reversible: {
+    status: 409,
+    message: 'A reversal cannot itself be reversed. Record the repayment again instead.',
+  },
   transaction_principal_outstanding: {
     status: 409,
     message: 'The transaction cannot close while principal is outstanding.',

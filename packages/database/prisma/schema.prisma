@@ -311,20 +311,28 @@ model TransactionAccessGrant {
 
 /// Append-only ledger of principal repayments. Outstanding = deployed - SUM(amount_kobo).
 model PrincipalRepayment {
-  id               String   @id @db.Uuid
-  tenantId         String   @map("tenant_id") @db.Uuid
-  transactionId    String   @map("transaction_id") @db.Uuid
-  amountKobo       BigInt   @map("amount_kobo")
-  receivedOn       DateTime @map("received_on") @db.Date
-  reference        String   @db.VarChar(80)
-  recordedByUserId String   @map("recorded_by_user_id") @db.Uuid
-  recordedAt       DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  id                  String   @id @db.Uuid
+  tenantId            String   @map("tenant_id") @db.Uuid
+  transactionId       String   @map("transaction_id") @db.Uuid
+  amountKobo          BigInt   @map("amount_kobo")
+  receivedOn          DateTime @map("received_on") @db.Date
+  reference           String   @db.VarChar(80)
+  recordedByUserId    String   @map("recorded_by_user_id") @db.Uuid
+  recordedAt          DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  /// A reversal (ADR-034): the repayment it undoes, in the same transaction. Its amount is the
+  /// negative of that repayment's; a repayment is reversed at most once.
+  reversesRepaymentId String?  @map("reverses_repayment_id") @db.Uuid
+  reversalReason      String?  @map("reversal_reason") @db.VarChar(500)
 
-  tenant      Tenant      @relation(fields: [tenantId], references: [id])
-  transaction Transaction @relation(fields: [transactionId], references: [id])
-  recordedBy  User        @relation(fields: [recordedByUserId], references: [id])
+  tenant      Tenant               @relation(fields: [tenantId], references: [id])
+  transaction Transaction          @relation(fields: [transactionId], references: [id])
+  recordedBy  User                 @relation(fields: [recordedByUserId], references: [id])
+  reverses    PrincipalRepayment?  @relation("RepaymentReversal", fields: [reversesRepaymentId, transactionId], references: [id, transactionId], onDelete: Restrict, onUpdate: Restrict, map: "principal_repayments_reverses_fkey")
+  /// At most one (partial unique index `principal_repayments_reversed_once`, in the migration SQL).
+  reversedBy  PrincipalRepayment[] @relation("RepaymentReversal")
 
   @@unique([transactionId, reference])
+  @@unique([id, transactionId])
   @@map("principal_repayments")
 }
 

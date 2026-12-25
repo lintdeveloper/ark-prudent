@@ -1,9 +1,12 @@
 # ADR-033: A transaction closes when nothing is owed or open, and its investor keeps reading it
 
-**Status:** Accepted — built in S1/session-17 and merged to develop (PR #13); hardened in S1/session-17.1; not deployed yet
+**Status:** Accepted — built in S1/session-17 and merged to develop (PR #13); hardened in S1/session-17.1; not deployed yet; amended by ADR-034
 **Date:** 2026-12-25 · **Session:** S1/session-17
 **Supersedes / amends:** amends ADR-023 (a grant records HOW it ended, and an investor whose grant
 ended by closure keeps read-only sight); resolves gap 1 of ADR-032's "Remaining backend gaps"
+**Amended by:** [ADR-034](ADR-034-repayment-reversal.md): only an open **activity** milestone is open
+work. Procurement and repayment milestones are computed and never stored as met, so counting them
+made a transaction with a repayment milestone impossible to close honestly.
 
 ## Context
 
@@ -29,7 +32,7 @@ ended by closure keeps read-only sight); resolves gap 1 of ADR-032's "Remaining 
 3. refuses, with nothing written, when:
    - principal is outstanding, computed from the repayment ledger → 409
      `transaction_principal_outstanding`, `meta: { outstandingPrincipal, currency }`;
-   - a milestone is open, a report is a draft or submitted, or a recommendation is open → 409
+   - an activity milestone is open (amended by ADR-034), a report is a draft or submitted, or a recommendation is open → 409
      `transaction_open_work`, `meta` counting each;
    - it is already closed → 409 `transaction_closed`;
 4. sets `status='closed'`, `closed_at=now()`, `closed_by_user_id` and `closure_reason`;

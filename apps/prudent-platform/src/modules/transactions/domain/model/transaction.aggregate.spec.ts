@@ -155,6 +155,7 @@ describe('Transaction.recordRepayment', () => {
       receivedOn: '2026-11-01',
       recordedByUserId: 'u',
       recordedAt: new Date('2026-11-01T10:00:00Z'),
+      reverses: null,
     });
     const t = stored([old]);
     const result = t.recordRepayment(pay('RCPT-OLD', '4000', '2026-11-01'));
@@ -198,6 +199,103 @@ describe('Transaction.recordRepayment', () => {
     expect(failure(() => stored().recordRepayment(pay('RCPT-0', '0'))).fields).toEqual([
       { field: 'amount', code: 'invalid_value', message: 'The amount must be more than zero.' },
     ]);
+  });
+});
+
+describe('Transaction.reverseRepayment (ADR-034)', () => {
+  /** Stored with the given repayments against capital of 10000; the ledger as loaded. */
+  const withLedger = (...amounts: string[]) => {
+    const t = stored();
+    amounts.forEach((a, i) => t.recordRepayment(pay(`R${i + 1}`, a, '2026-12-10')));
+    return Transaction.fromPersistence(t.toSnapshot(), [...t.newRepayments()]);
+  };
+  const idOf = (t: Transaction, reference: string) =>
+    (t as unknown as { repayments(): Repayment[] }).repayments().find((r) => r.reference === reference)!.id
+      .value;
+  const reverse = (t: Transaction, repaymentId: string, reference = 'REV-1', on = '2026-12-24') =>
+    t.reverseRepayment({ repaymentId, reference, reason: '  Bounced transfer  ', on, byUserId: 'admin-1' });
+
+  it('adds a compensating entry for the whole amount and raises the outstanding principal by it', () => {
+    const t = withLedger('6000', '1000');
+    expect(t.outstandingPrincipal.toString()).toBe('3000');
+    const { reversal, replayed } = reverse(t, idOf(t, 'R1'));
+    expect(replayed).toBe(false);
+    expect(reversal.isReversal).toBe(true);
+    expect(reversal.amount.toString()).toBe('6000');
+    expect(reversal.reverses).toEqual({ repaymentId: idOf(t, 'R1'), reason: 'Bounced transfer' });
+    expect(t.principalRepaid.toString()).toBe('1000');
+    expect(t.outstandingPrincipal.toString()).toBe('9000');
+    const [event] = t.pullDomainEvents();
+    expect(event!.getEventName()).toBe('repayment.reversed');
+    expect(event!.payload).toMatchObject({
+      amount: '6000',
+      repaymentReference: 'R1',
+      outstandingPrincipal: '9000',
+    });
+  });
+
+  it('is never dated before the repayment it reverses', () => {
+    const t = withLedger('6000');
+    expect(reverse(t, idOf(t, 'R1'), 'REV-1', '2026-12-01').reversal.receivedOn).toBe('2026-12-10');
+  });
+
+  it('replays the same reference for the same repayment, and refuses it for anything else', () => {
+    const t = withLedger('6000', '1000');
+    const first = reverse(t, idOf(t, 'R1')).reversal;
+    const loaded = Transaction.fromPersistence(t.toSnapshot(), [
+      ...(t as unknown as { repayments(): Repayment[] }).repayments(),
+    ]);
+    const again = reverse(loaded, idOf(loaded, 'R1'));
+    expect(again).toMatchObject({ replayed: true });
+    expect(again.reversal.id.value).toBe(first.id.value);
+    expect(failure(() => reverse(loaded, idOf(loaded, 'R2'))).code).toBe('reference_taken');
+    // A repayment reference cannot be reused for a reversal either.
+    expect(failure(() => reverse(loaded, idOf(loaded, 'R2'), 'R1')).code).toBe('reference_taken');
+  });
+
+  it('reverses a repayment once, and never a reversal', () => {
+    const t = withLedger('6000');
+    reverse(t, idOf(t, 'R1'));
+    expect(failure(() => reverse(t, idOf(t, 'R1'), 'REV-2'))).toMatchObject({
+      code: 'repayment_already_reversed',
+      meta: { reference: 'REV-1' },
+    });
+    expect(failure(() => reverse(t, idOf(t, 'REV-1'), 'REV-3')).code).toBe('repayment_not_reversible');
+  });
+
+  it('refuses an unknown repayment, a blank reason, and a closed transaction', () => {
+    const t = withLedger('6000');
+    expect(failure(() => reverse(t, 'not-here')).code).toBe('not_found');
+    expect(
+      failure(() =>
+        t.reverseRepayment({
+          repaymentId: idOf(t, 'R1'),
+          reference: 'X',
+          reason: '  ',
+          on: '2026-12-24',
+          byUserId: 'a',
+        }),
+      ).fields,
+    ).toEqual([expect.objectContaining({ field: 'reason' })]);
+    const full = withLedger('10000');
+    full.close(
+      { reason: 'Repaid', byUserId: 'admin-1' },
+      { openMilestones: 0, unfinishedReports: 0, openRecommendations: 0, activeGrant: null },
+    );
+    const closed = Transaction.fromPersistence(full.toSnapshot(), [
+      ...(full as unknown as { repayments(): Repayment[] }).repayments(),
+    ]);
+    expect(failure(() => reverse(closed, idOf(closed, 'R1'))).code).toBe('transaction_closed');
+  });
+
+  it('lets the corrected repayment be recorded again, up to the restored outstanding principal', () => {
+    const t = withLedger('10000');
+    reverse(t, idOf(t, 'R1'));
+    expect(t.recordRepayment(pay('R1-CORRECT', '9000')).replayed).toBe(false);
+    expect(t.outstandingPrincipal.toString()).toBe('1000');
+    expect(failure(() => t.recordRepayment(pay('R-OVER', '1001'))).code).toBe(
+      'repayment_exceeds_outstanding',
+    );
   });
 });
 

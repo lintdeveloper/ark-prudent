@@ -110,6 +110,10 @@ export async function readVerifiedFacts(
            to_char(r.received_on, 'YYYY-MM-DD') AS "receivedOn"
       FROM principal_repayments r
      WHERE r.transaction_id IN (${ids})
+       -- A reversed repayment never happened (ADR-034): it and its reversal are left out, so a
+       -- repayment that once crossed a target and was then reversed does not meet it.
+       AND r.reverses_repayment_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM principal_repayments v WHERE v.reverses_repayment_id = r.id)
      ORDER BY r.received_on, r.recorded_at, r.id`;
   for (const p of repayments)
     facts

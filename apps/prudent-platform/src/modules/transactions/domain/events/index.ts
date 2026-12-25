@@ -1,6 +1,7 @@
 export {
   AccessGrantEnded,
   RepaymentRecorded,
+  RepaymentReversed,
   TransactionAmended,
   TransactionClosed,
   TransactionOpened,

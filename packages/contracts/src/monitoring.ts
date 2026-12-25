@@ -174,10 +174,30 @@ export const RepaymentSchema = z.object({
   currency: z.string(),
   receivedOn: IsoDateSchema,
   reference: z.string(),
+  /**
+   * `repayment`, or a `reversal` (ADR-034): a compensating entry for the whole of the repayment it
+   * undoes. `amount` is always the positive size of the entry, so the principal repaid is the sum
+   * of the repayments MINUS the sum of the reversals (`Transaction.principalRepaid` gives it).
+   */
+  kind: z.enum(['repayment', 'reversal']),
+  /** On a reversal: the repayment it undoes, and why. */
+  reverses: z.object({ repaymentId: z.uuid(), reason: z.string() }).nullable(),
+  /** On a repayment that has been reversed: the reversal entry. */
+  reversedBy: z.object({ reversalId: z.uuid(), reference: z.string() }).nullable(),
   /** Repayments are append-only, so a repayment has no updatedAt. */
   createdAt: TimestampSchema,
 });
 export type Repayment = z.infer<typeof RepaymentSchema>;
+
+/** POST /v1/transactions/:id/repayments/:repaymentId/reversal (ADR-034). */
+export const ReverseRepaymentRequestSchema = z
+  .object({
+    /** The reversal's own reference. Re-sending it for the same repayment returns the original. */
+    reference: z.string().trim().min(1).max(80),
+    reason: z.string().trim().min(1).max(500),
+  })
+  .strict();
+export type ReverseRepaymentRequest = z.infer<typeof ReverseRepaymentRequestSchema>;
 
 export const RecordRepaymentRequestSchema = z
   .object({

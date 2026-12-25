@@ -8,6 +8,7 @@ import { ExposureController } from './presentation/http/controllers/exposure.con
 import { TransactionsController } from './presentation/http/controllers/transactions.controller';
 import { OpenTransactionHandler } from './application/use-cases/commands/open-transaction/open-transaction.handler';
 import { RecordRepaymentHandler } from './application/use-cases/commands/record-repayment/record-repayment.handler';
+import { ReverseRepaymentHandler } from './application/use-cases/commands/reverse-repayment/reverse-repayment.handler';
 import { ListTransactionsHandler } from './application/use-cases/queries/list-transactions/list-transactions.handler';
 import { GetTransactionHandler } from './application/use-cases/queries/get-transaction/get-transaction.handler';
 import { ListAccessGrantsHandler } from './application/use-cases/queries/list-access-grants/list-access-grants.handler';
@@ -27,6 +28,7 @@ import { PrismaTransactionRepository } from './infrastructure/persistence/prisma
     ListAmendmentsHandler,
     OpenTransactionHandler,
     RecordRepaymentHandler,
+    ReverseRepaymentHandler,
     ListTransactionsHandler,
     GetTransactionHandler,
     ListAccessGrantsHandler,

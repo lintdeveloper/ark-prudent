@@ -38,6 +38,26 @@ export class RepaymentRecorded extends DomainEvent<
   }
 }
 
+/** A repayment recorded in error was reversed by a compensating entry (ADR-034). */
+export class RepaymentReversed extends DomainEvent<
+  TransactionId,
+  {
+    reversalId: string;
+    repaymentId: string;
+    transactionId: string;
+    amount: string;
+    reference: string;
+    repaymentReference: string;
+    reason: string;
+    outstandingPrincipal: string;
+    byUserId: string;
+  }
+> {
+  getEventName(): string {
+    return 'repayment.reversed';
+  }
+}
+
 /** The terms changed, as a correction or an amendment (ADR-031): every changed term, old and new. */
 export class TransactionAmended extends DomainEvent<
   TransactionId,

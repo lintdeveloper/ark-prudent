@@ -6,6 +6,23 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-18: repayment reversal (ADR-034)
+
+- **A repayment recorded in error can be reversed**, never edited:
+  `POST /v1/transactions/:id/repayments/:repaymentId/reversal` with a reference and a reason, for
+  Prudent administrators. It appends a compensating entry for the whole amount, so the outstanding
+  principal, exposure and milestone progress go back up, and records `repayment.reversed`, which
+  both parties see. Once per repayment, never a reversal, same transaction only, never dated before
+  the repayment, never under a closed transaction — enforced by the database as well as the API
+  (migration `20270105090000_repayment_reversal`). Idempotent by reference.
+- `Repayment` gains `kind`, `reverses` and `reversedBy`; `amount` stays a positive magnitude.
+- **Fixed: a transaction with a repayment or procurement milestone could not close.** Those
+  milestones are computed and never stored as met, yet closure counted them as open work. Only an
+  open activity milestone blocks closure now (migration
+  `20270105090100_closure_counts_activity_milestones`; ADR-033 amended).
+- **Fixed: shutdown could be force-killed mid alert sweep.** A sweep pass now stops taking tenants
+  once shutdown begins, instead of shutdown waiting for a pass over every tenant.
+
 ### S1/session-17.1: closure hardening (ADR-033)
 
 - **Alerts on a closed transaction change only by a true acknowledgement or resolution.** The

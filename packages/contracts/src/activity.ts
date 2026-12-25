@@ -10,6 +10,7 @@ export const PARTY_ACTIVITY_TYPES = [
   'transaction.closed',
   'access_grant.ended',
   'repayment.recorded',
+  'repayment.reversed',
   'milestone.set',
   'milestone.revised',
   'milestone.achieved',

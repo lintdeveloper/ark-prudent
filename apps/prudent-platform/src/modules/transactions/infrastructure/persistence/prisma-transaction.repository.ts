@@ -72,15 +72,22 @@ export class PrismaTransactionRepository implements ITransactionRepository {
         receivedOn: string;
         recordedByUserId: string;
         recordedAt: Date;
+        reversesId: string | null;
+        reason: string | null;
       }[]
     >`
-      SELECT id::text, reference, amount_kobo::text AS amount, to_char(received_on, 'YYYY-MM-DD') AS "receivedOn",
-             recorded_by_user_id::text AS "recordedByUserId", recorded_at AS "recordedAt"
+      SELECT id::text, reference, abs(amount_kobo)::text AS amount, to_char(received_on, 'YYYY-MM-DD') AS "receivedOn",
+             recorded_by_user_id::text AS "recordedByUserId", recorded_at AS "recordedAt",
+             reverses_repayment_id::text AS "reversesId", reversal_reason AS reason
         FROM principal_repayments WHERE transaction_id = ${id.value}::uuid ORDER BY recorded_at, id`;
     return Transaction.fromPersistence(
       row,
       ledger.map((r) =>
-        Repayment.fromPersistence({ ...r, amount: Money.fromDigits(r.amount, row.currency) }),
+        Repayment.fromPersistence({
+          ...r,
+          amount: Money.fromDigits(r.amount, row.currency),
+          reverses: r.reversesId === null ? null : { repaymentId: r.reversesId, reason: r.reason! },
+        }),
       ),
     );
   }
@@ -89,9 +96,12 @@ export class PrismaTransactionRepository implements ITransactionRepository {
     const s = transaction.toSnapshot();
     for (const r of transaction.newRepayments()) {
       await tx.$executeRaw`
-        INSERT INTO principal_repayments (id, tenant_id, transaction_id, amount_kobo, received_on, reference, recorded_by_user_id)
-        VALUES (${r.id.value}::uuid, ${s.tenantId}::uuid, ${s.id}::uuid, ${r.amount.amount}, ${r.receivedOn}::date,
-                ${r.reference}, ${r.recordedByUserId}::uuid)`;
+        INSERT INTO principal_repayments (id, tenant_id, transaction_id, amount_kobo, received_on, reference,
+                                          recorded_by_user_id, reverses_repayment_id, reversal_reason)
+        VALUES (${r.id.value}::uuid, ${s.tenantId}::uuid, ${s.id}::uuid,
+                ${r.isReversal ? -r.amount.amount : r.amount.amount}, ${r.receivedOn}::date,
+                ${r.reference}, ${r.recordedByUserId}::uuid, ${r.reverses?.repaymentId ?? null}::uuid,
+                ${r.reverses?.reason ?? null})`;
     }
     const amendment = transaction.pendingAmendment;
     if (amendment) {
@@ -138,7 +148,8 @@ export class PrismaTransactionRepository implements ITransactionRepository {
     const [row] = await tx.$queryRaw<
       { openMilestones: number; unfinishedReports: number; openRecommendations: number }[]
     >`
-      SELECT (SELECT count(*) FROM milestones WHERE transaction_id = ${id.value}::uuid AND status = 'open')::int
+      SELECT (SELECT count(*) FROM milestones
+               WHERE transaction_id = ${id.value}::uuid AND status = 'open' AND kind = 'activity')::int
                AS "openMilestones",
              (SELECT count(*) FROM monitoring_reports
                WHERE transaction_id = ${id.value}::uuid AND status IN ('draft', 'submitted'))::int AS "unfinishedReports",
