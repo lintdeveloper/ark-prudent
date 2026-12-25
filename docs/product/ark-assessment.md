@@ -157,15 +157,16 @@ market intelligence 10% · QA and testing 5% · effective use of AI 5% · deploy
 
 Each becomes an automated test when its feature is built.
 
-| #   | Check                                                                                                                | Source   |
-| --- | -------------------------------------------------------------------------------------------------------------------- | -------- |
-| A1  | Investor A's outstanding exposure computes to ₦130m and Investor B's to ₦50m from the seeded data                    | §5       |
-| A2  | Publishing Alpha's report with 80 t verified against 100 t expected raises a procurement-shortfall alert (20% > 10%) | §5, §6.6 |
-| A3  | A draft report changes no investor-visible metric and is not readable by the investor or investee                    | §6       |
-| A4  | Investor B cannot read any of Investor A's transactions, reports, evidence or alerts (and vice versa)                | §3D      |
-| A5  | An investee sees only its own transactions, and sees which investors have access to them                             | §3C, §3D |
-| A6  | An investee has no action that removes an investor's access while the obligation is open                             | §3D      |
-| A7  | Recording a principal repayment reduces outstanding exposure on both dashboards                                      | §6.8     |
-| A8  | A published report shows who created, verified and amended it, and when                                              | §6       |
-| A9  | Commodity prices show source, currency, unit and last-updated time; stale or simulated data is labelled              | §4       |
-| A10 | Recommendations recorded by Prudent are visible to both the investor and the investee                                | §6.7     |
+| #   | Check                                                                                                                                   | Source   |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| A1  | Investor A's outstanding exposure computes to ₦130m and Investor B's to ₦50m from the seeded data                                       | §5       |
+| A2  | Publishing Alpha's report with 80 t verified against 100 t expected raises a procurement-shortfall alert (20% > 10%)                    | §5, §6.6 |
+| A3  | A draft report changes no investor-visible metric and is not readable by the investor or investee                                       | §6       |
+| A4  | Investor B cannot read any of Investor A's transactions, reports, evidence or alerts (and vice versa)                                   | §3D      |
+| A5  | An investee sees only its own transactions, and sees which investors have access to them                                                | §3C, §3D |
+| A6  | An investee has no action that removes an investor's access while the obligation is open                                                | §3D      |
+| A7  | Recording a principal repayment reduces outstanding exposure on both dashboards                                                         | §6.8     |
+| A8  | A published report shows who created, verified and amended it, and when                                                                 | §6       |
+| A9  | Commodity prices show source, currency, unit and last-updated time; stale or simulated data is labelled                                 | §4       |
+| A10 | Recommendations recorded by Prudent are visible to both the investor and the investee                                                   | §6.7     |
+| A11 | Prudent creates investee and investor profiles and corrects or amends a transaction's terms; both parties see every change, old and new | §3A      |

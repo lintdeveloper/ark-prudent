@@ -1,6 +1,8 @@
 # ADR-030: Milestones are agreed targets, met only by verified facts
 
-**Status:** Accepted — built in S1/session-14 and merged to develop (PR #9); not deployed yet
+**Status:** Accepted — built in S1/session-14 and merged to develop (PR #9); not deployed yet; amended by ADR-031
+**Amended by:** [ADR-031](ADR-031-organizations-and-transaction-amendments.md): a transaction's term can no longer move
+under an open milestone, so the "left out of term by a later change" case in §Consequences no longer arises.
 **Date:** 2026-12-25 · **Session:** S1/session-14
 **Supersedes / amends:** none. Builds on ADR-026 (only a published report is verified), ADR-027
 (verified metrics use the current published report) and ADR-023 (record-level access).
@@ -99,7 +101,8 @@ Audit events: `milestone.set`, `milestone.revised`, `milestone.achieved`, `miles
     transaction reads as no row, the comparisons became NULL, and a milestone could be filed against
     it with any date and amount. It now refuses a missing or foreign transaction;
   - the term is checked only when the due date or target is set or changes. A milestone left out of
-    term by a later change to the transaction can still be cancelled or revised;
+    term by a later change to the transaction can still be cancelled or revised (since ADR-031 the
+    transaction's term cannot move under an open milestone, so this no longer arises);
   - the cited report is locked `FOR SHARE`, so an amendment cannot supersede it between the check
     and the commit;
   - the confirming and cancelling users are `ON DELETE RESTRICT`, which the CHECKs already

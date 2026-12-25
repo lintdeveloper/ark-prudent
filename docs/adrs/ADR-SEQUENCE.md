@@ -35,12 +35,18 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-027](ADR-027-risk-alerts-and-recommendations.md)                   | Risk alerts raised by published reports and resolved by a person; recommendations name who acts and by when     | Accepted — built in S1/session-11 and merged to develop (PR #6); not deployed yet                                                                               |
 | [ADR-028](ADR-028-commodity-prices-sources-freshness-and-valuation.md)  | Commodity prices from named public sources, origin and freshness on every value, valuation of verified stock    | Accepted — built in S1/session-12 and merged to develop (PR #7); not deployed yet                                                                               |
 | [ADR-029](ADR-029-use-case-handlers-and-the-http-layer.md)              | One handler per use case, called by a thin HTTP layer, in four layers per module                                | Accepted — built in S1/session-13 and merged to develop (PR #8); not deployed yet                                                                               |
-| [ADR-030](ADR-030-milestones.md)                                        | Milestones are agreed targets, met only by verified facts                                                       | Accepted — built in S1/session-14 and merged to develop (PR #9); not deployed yet                                                                               |
+| [ADR-030](ADR-030-milestones.md)                                        | Milestones are agreed targets, met only by verified facts                                                       | Accepted — built in S1/session-14 and merged to develop (PR #9); not deployed yet; amended by ADR-031                                                           |
+| [ADR-031](ADR-031-organizations-and-transaction-amendments.md)          | Organizations and transaction terms are records Prudent maintains, and every change is kept                     | Accepted — built in S1/session-15; on its session branch, not merged yet                                                                                        |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-26 · S1/session-15 · ADR-031 Accepted and built: organization profiles keyed by CAC registration
+  (look-alike names held for confirmation, verification as an outcome, suspend and archive, members edit
+  their own contact), and transaction terms changed only by a recorded correction or amendment, enforced
+  by a deferred trigger for any writer. ADR-030 amended (a term can no longer move under an open
+  milestone). Transfer, four-eyes and effective-dated terms deferred by design.
 - 2026-12-25 · S1/session-15 · ADR-030 merged to `develop` in PR #9, with the review hardening (cross-tenant
   guard, term checked only on change, cited report locked, RESTRICT on the confirming users). Not deployed.
 - 2026-12-25 · S1/session-14 · ADR-030 Accepted and built: milestones of three kinds (procurement volume,
