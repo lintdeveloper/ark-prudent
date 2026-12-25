@@ -34,6 +34,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm test:scripts
       - run: pnpm build
 
   database:
@@ -52,6 +53,10 @@ jobs:
       - run: pnpm db:migrate
       - name: Schema drift (schema.prisma vs migrated database)
         run: pnpm --filter @ark-prudent/database db:drift
+      # Every migration applied again, into a throwaway database, by a role that is NOT a superuser
+      # (ADR-037): a managed host never gives the deploying role superuser rights.
+      - name: Migrations under a non-superuser owner
+        run: pnpm db:check-privileges
       - run: pnpm build
       - run: pnpm test:integration
       - run: pnpm test:e2e
