@@ -1,11 +1,13 @@
+import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { loadPlatformConfig } from './config';
 
 const SECRET = 'a'.repeat(48);
 const KEY = 'k'.repeat(40);
 /** Shaped like `openssl rand -base64 48`: what a deployed environment must look like. */
-const RANDOM_SECRET = 'tJ4v9Qe2LmX8pR1sZ7cW0bN5hK3yD6fG+aU/oE9iV2qT8wM1';
-const RANDOM_KEY = 'pY7rB2xF9kQ4mW1zT6nC8vL3hJ5dS0gA';
+// Generated per run, never written down: a literal shaped like a secret reads as one to a scanner.
+const RANDOM_SECRET = randomBytes(36).toString('base64');
+const RANDOM_KEY = randomBytes(24).toString('base64url');
 const base = {
   APP_ENV: 'development',
   PORT: '3100',
