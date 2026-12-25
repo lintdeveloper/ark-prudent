@@ -267,12 +267,9 @@ export class RiskAlert extends AggregateRoot<RiskAlertId> {
       return reopening ? 'reopened' : 'observed';
     }
     if (this.state.status === 'cleared') return null;
-    this.state = {
-      ...this.state,
-      status: 'cleared',
-      clearedAt: now,
-      facts: reading.facts ?? this.state.facts,
-    };
+    // The alert keeps the reading that breached: a milestone moved forward must still show the
+    // date it was overdue against (review fix). The clearing reading goes to the audit trail.
+    this.state = { ...this.state, status: 'cleared', clearedAt: now };
     this.touch(now);
     this.addDomainEvent(
       new AlertCleared(this.id, {

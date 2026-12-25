@@ -220,3 +220,24 @@ describe('alerts from other sources (ADR-032)', () => {
     expect(() => priced().observe(reading('70'), at(1))).toThrow(/shortfall/);
   });
 });
+
+describe('a cleared scheduled alert (review fix)', () => {
+  it('keeps the reading that breached, not the one that cleared it', () => {
+    const a = RiskAlert.raiseFor({
+      tenantId: 't',
+      transactionId: 'tx',
+      condition: {
+        breached: true,
+        rule: 'milestone_overdue',
+        severity: 'medium',
+        thresholdBps: null,
+        milestoneId: 'm1',
+        title: 'Milestone overdue: Receipts',
+        facts: { id: 'm1', dueDate: '2026-11-01' },
+      },
+      now: T0,
+    });
+    a.follow({ breached: false, facts: { id: 'm1', dueDate: '2027-03-01' } }, at(1));
+    expect(a.toSnapshot()).toMatchObject({ status: 'cleared', facts: { dueDate: '2026-11-01' } });
+  });
+});

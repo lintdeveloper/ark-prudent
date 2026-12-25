@@ -142,7 +142,7 @@ export class OrganizationMembership extends AggregateRoot<MembershipId> {
   private requireOpen(): void {
     if (this.status === 'ended')
       throw new ApiException('membership_ended', {
-        message: 'This membership has ended and cannot change. Invite the person again instead.',
+        message: 'This membership has ended and cannot change.',
       });
   }
 

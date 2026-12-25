@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -50,6 +50,9 @@ describe('prudent-worker (built artefact, real database)', () => {
         >`SELECT status FROM outbox_events WHERE id = ${eventId}::uuid`;
         return row?.status === 'published';
       }, 'the worker to publish the event');
+      // The cycle commits the publication, then writes the heartbeat: wait for the write, which a
+      // poll of the row alone can overtake under load.
+      await waitFor(() => Promise.resolve(existsSync(heartbeat)), 'the worker to write its heartbeat');
       expect(Date.now() - Date.parse(readFileSync(heartbeat, 'utf8'))).toBeLessThan(5_000);
       expect(worker.output()).toContain('outbox.event.unrouted'); // no consumer registered for e2e.ping
     } finally {

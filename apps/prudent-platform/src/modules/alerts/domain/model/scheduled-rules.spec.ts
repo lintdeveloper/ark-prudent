@@ -64,7 +64,7 @@ describe('judgeMilestone', () => {
     expect(m('overdue')).toMatchObject({
       breached: true,
       severity: 'medium',
-      milestoneId: expect.any(String),
+      milestoneId: expect.any(String) as unknown,
     });
     expect(m('overdue', 'repayment')).toMatchObject({ severity: 'high' });
   });

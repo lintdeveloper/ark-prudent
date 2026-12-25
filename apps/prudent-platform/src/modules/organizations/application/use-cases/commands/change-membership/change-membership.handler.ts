@@ -28,6 +28,11 @@ export class ChangeMembershipHandler implements IUseCase<ChangeMembershipCommand
   execute({ actor, membershipId, change }: ChangeMembershipCommand): Promise<Membership> {
     return this.membership.asMember(actor, async (tx, { member, scope }) => {
       requirePrudentAdmin(member);
+      // One membership change per tenant at a time, taken BEFORE any row lock. Without it, two
+      // administrators demoting each other each lock their target row and then wait in the
+      // last-administrator trigger for the other's: a deadlock, answered 500 (review fix). The
+      // trigger remains the arbiter for any other writer.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`memberships:${scope.tenantId}`}))::text AS locked`;
       const m = await this.memberships.findByIdForUpdate(MembershipId.fromString(membershipId), tx);
       if (!m) throw new ApiException('not_found', { message: 'Membership not found.' });
       const by = member.userId;

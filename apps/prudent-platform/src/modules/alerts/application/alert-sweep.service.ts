@@ -1,9 +1,9 @@
 import {
+  type BeforeApplicationShutdown,
   Inject,
   Injectable,
   Logger,
   type OnApplicationBootstrap,
-  type OnApplicationShutdown,
 } from '@nestjs/common';
 import { todayUtc } from '../../../application/clock';
 import { PLATFORM_CONFIG, type PlatformConfig } from '../../../config/config';
@@ -22,7 +22,7 @@ import { EvaluateAlertRulesHandler } from './use-cases/commands/evaluate-alert-r
 const SWEEP_LANES = 4;
 
 @Injectable()
-export class AlertSweepService implements OnApplicationBootstrap, OnApplicationShutdown {
+export class AlertSweepService implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private readonly log = new Logger(AlertSweepService.name);
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<void> | null = null;
@@ -40,7 +40,11 @@ export class AlertSweepService implements OnApplicationBootstrap, OnApplicationS
     this.timer.unref();
   }
 
-  async onApplicationShutdown(): Promise<void> {
+  /**
+   * BEFORE shutdown, not on it: the database client disconnects in an onApplicationShutdown hook,
+   * and a pass still running must finish on a connected client (review fix).
+   */
+  async beforeApplicationShutdown(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     await this.running;
@@ -65,7 +69,7 @@ export class AlertSweepService implements OnApplicationBootstrap, OnApplicationS
     }
     const today = todayUtc();
     const started = Date.now();
-    const totals = { raised: 0, observed: 0, cleared: 0, failed: 0 };
+    const totals = { raised: 0, observed: 0, cleared: 0, skipped: 0, failed: 0 };
     // A few tenants at a time: each is its own transaction, and the pool is shared with requests.
     const queue = [...tenants];
     const lane = async () => {
@@ -75,6 +79,8 @@ export class AlertSweepService implements OnApplicationBootstrap, OnApplicationS
           totals.raised += r.raised;
           totals.observed += r.observed;
           totals.cleared += r.cleared;
+          totals.skipped += r.skipped;
+          totals.failed += r.failed;
         } catch (e) {
           totals.failed++;
           this.log.error(`alert rules: tenant ${tenantId} failed: ${(e as Error).message}`);
@@ -84,7 +90,7 @@ export class AlertSweepService implements OnApplicationBootstrap, OnApplicationS
     await Promise.all(Array.from({ length: SWEEP_LANES }, lane));
     this.log.log(
       `alert rules: ${tenants.length} tenants in ${Date.now() - started} ms; raised ${totals.raised}, ` +
-        `observed ${totals.observed}, cleared ${totals.cleared}, failed ${totals.failed}`,
+        `observed ${totals.observed}, cleared ${totals.cleared}, skipped ${totals.skipped}, failed ${totals.failed}`,
     );
   }
 }

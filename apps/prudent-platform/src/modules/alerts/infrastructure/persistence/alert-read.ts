@@ -97,7 +97,10 @@ export async function readAlerts(
       latest: own.at(-1) ?? null,
       observations: own,
       market: a.rule === 'adverse_price' ? (a.facts as RiskAlert['market']) : null,
-      milestone: a.rule === 'milestone_overdue' ? milestoneReading(a.facts, a.clearedAt) : null,
+      milestone:
+        a.rule === 'milestone_overdue'
+          ? milestoneReading(a.facts, a.clearedAt ?? a.resolvedAt, todayUtc())
+          : null,
       raisedBy: a.raisedById ? { id: a.raisedById, name: a.raisedByName ?? '' } : null,
       raisedAt: iso(a.raisedAt)!,
       acknowledged: a.ackById
@@ -124,15 +127,18 @@ export async function readAlerts(
 }
 
 /**
- * The milestone behind a milestone alert. Days overdue are counted at read time — to today, or to
- * the day the alert cleared — so the stored reading does not change, and record an event, daily.
+ * The milestone behind a milestone alert. Days overdue are counted at read time, from the due date
+ * it breached against to the day the alert cleared or was resolved — or to today while it is
+ * open — so the stored reading does not change, and record an event, daily; and a closed alert
+ * stops counting (review fix).
  */
-function milestoneReading(
+export function milestoneReading(
   facts: Record<string, unknown> | null,
-  clearedAt: Date | null,
+  closedAt: Date | null,
+  today: string,
 ): RiskAlert['milestone'] {
   const f = facts as { id: string; title: string; kind: string; dueDate: string };
-  const until = clearedAt ? clearedAt.toISOString().slice(0, 10) : todayUtc();
+  const until = closedAt ? closedAt.toISOString().slice(0, 10) : today;
   const days = Math.round((Date.parse(until) - Date.parse(f.dueDate)) / 86_400_000);
   return { id: f.id, title: f.title, kind: f.kind, dueDate: f.dueDate, daysOverdue: Math.max(days, 0) };
 }

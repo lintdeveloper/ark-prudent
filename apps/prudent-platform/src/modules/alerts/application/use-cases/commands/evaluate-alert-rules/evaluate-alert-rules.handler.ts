@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { AlertEvaluation } from '@ark-prudent/contracts';
 import type { Tx, TenantScope } from '@ark-prudent/database';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
@@ -6,19 +6,33 @@ import { AuditTrailService } from '../../../../../audit/application/audit-trail.
 import { loadValuer } from '../../../../../market/application/transaction-valuer';
 import { milestoneViews } from '../../../../../milestones/application/milestone-views';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
+import type { Member } from '../../../../../organizations/domain/membership';
 import { requirePrudentAdmin } from '../../../../../organizations/domain/membership';
 import { readTransactions } from '../../../../../transactions/infrastructure/persistence/transaction-read';
 import { RiskAlert, type RuleVerdict, judgeMilestone, judgePrice } from '../../../../domain/model';
 import { type IRiskAlertRepository, RISK_ALERT_REPOSITORY } from '../../../../domain/repositories';
 import { EvaluateAlertRulesCommand } from './evaluate-alert-rules.command';
 
-type Tally = Omit<AlertEvaluation, 'transactions' | 'priceUnjudged'>;
+type Tally = Omit<AlertEvaluation, 'transactions' | 'priceUnjudged' | 'skipped' | 'failed'>;
+
+/**
+ * How long one evaluation may wait for a lock before it gives the transaction up until the next
+ * run. Well under PostgreSQL's deadlock_timeout (1 s): an evaluation that would complete a lock
+ * cycle with a request — a publication holding the audit chain and waiting for this transaction's
+ * alert lock, say — abandons its wait first, so the request proceeds and is never the deadlock
+ * victim (review fix).
+ */
+const LOCK_WAIT_MS = 250;
 
 /**
  * The scheduled alert rules (ADR-032), for one tenant, acting as its Prudent organization.
  *
  * - adverse_price, per active transaction, from the same valuation the market screen shows.
  * - milestone_overdue, per milestone on an active transaction.
+ *
+ * Each transaction is evaluated in its OWN short database transaction, so locks are held for one
+ * transaction's evaluation only, and one transaction that fails or is busy does not hold up, or
+ * roll back, the rest of the tenant (review fix). A busy one is skipped and picked up next run.
  *
  * Each unresolved alert follows its condition: still breached (the reading follows, a cleared one
  * reopens) or no longer (it clears and waits for a person to resolve it). A rule that cannot judge —
@@ -27,6 +41,8 @@ type Tally = Omit<AlertEvaluation, 'transactions' | 'priceUnjudged'>;
  */
 @Injectable()
 export class EvaluateAlertRulesHandler implements IUseCase<EvaluateAlertRulesCommand, AlertEvaluation> {
+  private readonly log = new Logger(EvaluateAlertRulesHandler.name);
+
   constructor(
     private readonly membership: MembershipService,
     private readonly audit: AuditTrailService,
@@ -37,48 +53,84 @@ export class EvaluateAlertRulesHandler implements IUseCase<EvaluateAlertRulesCom
     if (requestedBy) {
       if (requestedBy.tenantId !== tenantId)
         throw new Error('an administrator runs the rules for their own tenant');
-      await this.membership.asMember(requestedBy, async (_tx, { member }) => requirePrudentAdmin(member));
+      await this.membership.asMember(requestedBy, (_tx, { member }) =>
+        Promise.resolve(requirePrudentAdmin(member)),
+      );
     }
-    const result = await this.membership.asPrudentOrganization(tenantId, async (tx, { member, scope }) => {
-      const tally: Tally = { raised: 0, observed: 0, cleared: 0 };
-      const active = (await readTransactions(tx, member)).filter((t) => t.status === 'active');
-      const value = await loadValuer(tx, today);
-      const milestones = await milestoneViews(tx, member, {}, today);
-      let priceUnjudged = 0;
-
-      for (const t of active) {
-        // The same lock as report publication: one alert evaluation per transaction at a time.
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`risk_alert:${t.id}`}))::text AS locked`;
-        const market = await value(t);
-        const verdict = judgePrice({
-          perUnit: market.price ? BigInt(market.price.perUnit) : null,
-          origin: market.price?.origin ?? null,
-          freshness: market.price?.freshness.status ?? null,
-          seriesCode: market.price?.source.seriesCode ?? null,
-          period: market.price?.observation.period ?? null,
-          projectedSalePrice: BigInt(t.projectedSalePrice),
-          procurementPrice: BigInt(t.procurementPrice),
-          priceVsProjectedBps: market.priceVsProjectedBps,
-          priceVsProcurementBps: market.priceVsProcurementBps,
-          thresholdBps: t.deviationThresholdBps,
-        });
-        if ('unjudged' in verdict) priceUnjudged++;
-        else await this.apply(tx, scope, t.id, 'adverse_price', null, verdict, tally);
-
-        for (const m of milestones.filter((x) => x.transaction.id === t.id)) {
-          const v = judgeMilestone({
-            id: m.id,
-            title: m.title,
-            kind: m.kind,
-            dueDate: m.dueDate,
-            status: m.status,
-          });
-          await this.apply(tx, scope, t.id, 'milestone_overdue', m.id, v, tally);
+    const result: AlertEvaluation = {
+      transactions: 0,
+      raised: 0,
+      observed: 0,
+      cleared: 0,
+      priceUnjudged: 0,
+      skipped: 0,
+      failed: 0,
+    };
+    const ids = await this.membership.asPrudentOrganization(tenantId, async (tx, { member }) =>
+      (await readTransactions(tx, member)).filter((t) => t.status === 'active').map((t) => t.id),
+    );
+    if (!ids) return result;
+    result.transactions = ids.length;
+    for (const id of ids) {
+      try {
+        const r = await this.membership.asPrudentOrganization(tenantId, (tx, ctx) =>
+          this.evaluateOne(tx, ctx.member, ctx.scope, id, today),
+        );
+        if (!r) continue;
+        result.raised += r.raised;
+        result.observed += r.observed;
+        result.cleared += r.cleared;
+        if (r.priceUnjudged) result.priceUnjudged++;
+      } catch (e) {
+        if (isLockTimeout(e)) result.skipped++;
+        else {
+          result.failed++;
+          this.log.error(`alert rules: transaction ${id} failed: ${(e as Error).message}`);
         }
       }
-      return { transactions: active.length, priceUnjudged, ...tally };
+    }
+    return result;
+  }
+
+  private async evaluateOne(
+    tx: Tx,
+    member: Member,
+    scope: TenantScope,
+    transactionId: string,
+    today: string,
+  ): Promise<(Tally & { priceUnjudged: boolean }) | null> {
+    await tx.$executeRawUnsafe(`SET LOCAL lock_timeout = '${LOCK_WAIT_MS}ms'`);
+    // The same lock as report publication: one alert evaluation per transaction at a time.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`risk_alert:${transactionId}`}))::text AS locked`;
+    const [t] = await readTransactions(tx, member, transactionId);
+    if (!t || t.status !== 'active') return null;
+    const tally: Tally = { raised: 0, observed: 0, cleared: 0 };
+    const market = await (await loadValuer(tx, today))(t);
+    const verdict = judgePrice({
+      perUnit: market.price ? BigInt(market.price.perUnit) : null,
+      origin: market.price?.origin ?? null,
+      freshness: market.price?.freshness.status ?? null,
+      seriesCode: market.price?.source.seriesCode ?? null,
+      period: market.price?.observation.period ?? null,
+      projectedSalePrice: BigInt(t.projectedSalePrice),
+      procurementPrice: BigInt(t.procurementPrice),
+      priceVsProjectedBps: market.priceVsProjectedBps,
+      priceVsProcurementBps: market.priceVsProcurementBps,
+      thresholdBps: t.deviationThresholdBps,
     });
-    return result ?? { transactions: 0, raised: 0, observed: 0, cleared: 0, priceUnjudged: 0 };
+    const priceUnjudged = 'unjudged' in verdict;
+    if (!('unjudged' in verdict)) await this.apply(tx, scope, t.id, 'adverse_price', null, verdict, tally);
+    for (const m of await milestoneViews(tx, member, { transactionId: t.id }, today)) {
+      const v = judgeMilestone({
+        id: m.id,
+        title: m.title,
+        kind: m.kind,
+        dueDate: m.dueDate,
+        status: m.status,
+      });
+      await this.apply(tx, scope, t.id, 'milestone_overdue', m.id, v, tally);
+    }
+    return { ...tally, priceUnjudged };
   }
 
   private async apply(
@@ -106,4 +158,11 @@ export class EvaluateAlertRulesHandler implements IUseCase<EvaluateAlertRulesCom
       tally.raised++;
     }
   }
+}
+
+/** PostgreSQL's lock_not_available (55P03): the evaluation gave up waiting, by design. */
+export function isLockTimeout(error: unknown): boolean {
+  const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: string } } } })?.meta
+    ?.driverAdapterError?.cause;
+  return cause?.originalCode === '55P03';
 }

@@ -55,7 +55,8 @@ export type AuditEntry = z.infer<typeof AuditEntrySchema>;
 export const AuditListQuerySchema = PageQuerySchema.extend({
   cursor: z
     .string()
-    .regex(/^[0-9]{1,19}$/, 'a sequence number')
+    // At most 18 digits: always within PostgreSQL's bigint, so an oversized cursor is a 400, not a 500.
+    .regex(/^[0-9]{1,18}$/, 'a sequence number')
     .optional(),
   type: z.string().min(1).max(120).optional(),
 }).strict();

@@ -481,6 +481,10 @@ export const AlertEvaluationSchema = z.object({
   cleared: z.number().int(),
   /** Transactions whose price could not be judged: no current market price, stale, or simulated. */
   priceUnjudged: z.number().int(),
+  /** Transactions busy with another write (a publication, say): left for the next run. */
+  skipped: z.number().int(),
+  /** Transactions whose evaluation failed; logged, and retried next run. */
+  failed: z.number().int(),
 });
 export type AlertEvaluation = z.infer<typeof AlertEvaluationSchema>;
 

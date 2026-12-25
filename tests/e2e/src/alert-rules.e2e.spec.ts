@@ -120,7 +120,7 @@ describe('a manual alert', () => {
       observations: [],
       market: null,
       milestone: null,
-      raisedBy: { name: expect.any(String) },
+      raisedBy: { name: expect.any(String) as unknown },
       cleared: null,
     });
     for (const key of ['investor-a', 'horizon-user'] as const)
@@ -325,6 +325,22 @@ describe('evaluation', () => {
     });
     expect(res.status).toBe(409);
     expect((res.body as { code: string }).code).toBe('transaction_closed');
+  });
+
+  it('never waits on a transaction another write holds: it skips it until the next run (review fix)', async () => {
+    // A publication on Horizon holds its alert lock while it appends to the audit chain; an
+    // evaluation that waited here could complete a deadlock with it.
+    await owner.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`risk_alert:${HORIZON()}`}))::text AS locked`;
+        const started = Date.now();
+        const r = await evaluate();
+        expect(Date.now() - started).toBeLessThan(5_000);
+        expect(r).toMatchObject({ skipped: 1, failed: 0 });
+      },
+      { timeout: 20_000 },
+    );
+    expect(await evaluate()).toMatchObject({ skipped: 0, failed: 0 });
   });
 
   it('is run on request by an administrator only', async () => {

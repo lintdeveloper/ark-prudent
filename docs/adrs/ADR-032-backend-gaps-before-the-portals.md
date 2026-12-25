@@ -39,14 +39,20 @@ Deferred to the portal work, by agreement: notifications and the dashboard summa
 - `POST /v1/memberships/:id/suspend|reactivate|end` with `{reason}`, and
   `PATCH /v1/memberships/:id` with `{role, reason}`, for `prudent_admin` only.
 - Allowed transitions: active → suspended → active; active or suspended → ended. **Ended is
-  final**: the person is invited again.
+  final.** To pause someone's access, suspend them. A person whose membership has ended cannot be
+  invited back under the same email: their login and user record remain (records name them), and
+  a person has one membership. Re-joining is not built (below).
 - The role must belong to the organization's type. Nobody changes their own membership.
 - Ending sets `effective_to`; nothing else may move it. Who changed the status, when and why are
   recorded on the row, and every change is in the audit trail.
 - Losing access (suspend, end) **revokes the person's sessions** in the same transaction.
 - **The last active Prudent administrator cannot be suspended, ended or demoted.** The trigger
-  locks the tenant's administrators in id order (`FOR UPDATE`) before counting, so two
-  administrators demoting each other at once cannot both succeed.
+  locks the tenant's administrators in id order (`FOR UPDATE`) before counting, so two writers
+  demoting each other at once cannot both succeed.
+- The handler takes a per-tenant lock on membership changes **before** any row lock. Without it,
+  two administrators demoting each other each lock their target row and then wait in the trigger
+  for the other's — a deadlock, answered 500 (found in review). With it, one wins and the other is
+  refused with `membership_last_admin`, or `forbidden` if it is no longer an administrator.
 - Enforced by `prudent_guard_membership` (BEFORE UPDATE) for any writer, owner included, and by the
   aggregate for the error codes `membership_ended`, `membership_status_unchanged`,
   `membership_self_change` and `membership_last_admin`.
@@ -92,18 +98,27 @@ Deferred to the portal work, by agreement: notifications and the dashboard summa
 - A scheduled alert **follows its condition**. Breached again with a new reading: the reading
   and severity update, recorded as `alert.observed`. Breached while cleared: `alert.reopened`.
   Back within: `alert.cleared`, which then awaits a person, as a shortfall does. An unchanged
-  reading records nothing. Days overdue are computed when read, so the stored reading does not
-  change every day.
+  reading records nothing. A cleared alert keeps the reading that breached — a milestone moved
+  forward still shows the date it was overdue against — and the clearing reading goes to the
+  audit trail. Days overdue are computed when read, up to the day the alert cleared or was
+  resolved, so the stored reading does not change every day and a closed alert stops counting.
 - A resolved alert never changes; a new breach raises a new alert.
 - Only **active** transactions are evaluated. An alert on a transaction that has closed stays
   until a person resolves it, and a manual alert on a closed transaction is refused
   (`transaction_closed`, 409).
 - **The evaluator runs in the API process.** `AlertSweepService` runs every
-  `ALERT_SWEEP_INTERVAL_SECONDS` (default 900; 0 turns it off), four tenants at a time, each in
-  its own transaction as the tenant's Prudent organization. It logs one line per pass.
+  `ALERT_SWEEP_INTERVAL_SECONDS` (default 900; 0 turns it off), four tenants at a time, as each
+  tenant's Prudent organization. It logs one line per pass, and waits for a pass in progress
+  before the database disconnects at shutdown.
   `POST /v1/alerts/evaluate` (`prudent_admin`) runs it at once for the caller's tenant.
-- Each evaluation of a transaction takes the advisory lock that report publication takes, so a
-  scheduled run and a publication never evaluate the same transaction at once.
+- **Each transaction is evaluated in its own short database transaction**, which takes the
+  advisory lock report publication takes, so a scheduled run and a publication never evaluate the
+  same transaction at once. One transaction that fails does not roll back the rest of its tenant.
+- **The evaluator never waits long for a lock** (`lock_timeout` 250 ms, under PostgreSQL's 1 s
+  deadlock check). A publication holds the tenant's audit chain head and then asks for the
+  transaction's alert lock; an evaluation that held that lock and waited for the chain head would
+  complete a deadlock (found in review). Instead the evaluation gives up first, the request
+  proceeds, and the transaction is counted `skipped` and picked up on the next run.
 - `GET /v1/alerts` gains `?rule=`. The alert carries `title`, `detail`, `raisedBy`, `market` and
   `milestone`. `latest` and `cleared.report` are null where no report is involved. No portal
   reads alerts yet, so nothing else changed.
@@ -164,7 +179,10 @@ Deferred to the portal work, by agreement: notifications and the dashboard summa
   per-transaction lock and the one-unresolved index make the second a no-op, not a duplicate, but
   the work is done twice. A single scheduler is the fix if instances multiply.
 - **A pass covers every tenant.** About 7 seconds for the 1,432 tenants of a local test database,
-  four at a time. Production has few tenants.
+  four at a time, measured before evaluation was split per transaction. Production has few
+  tenants.
+- **A busy transaction waits a run.** Under steady write load on one transaction, its scheduled
+  alerts can lag by one or more intervals; the `skipped` count says so.
 - **"Today" is the UTC date** everywhere, matching the milestones and the market freshness. Lagos is
   UTC+1, so a due date becomes overdue at 01:00 Lagos time.
 - **The rules trust the valuation.** A wrong FX rate or a mislabelled series raises or clears
@@ -179,7 +197,10 @@ Deferred to the portal work, by agreement: notifications and the dashboard summa
 - notifications on a new alert;
 - the dashboard summary;
 - a route to close a transaction;
-- evidence migration from disk to a bucket (a deployment starts on one or the other).
+- evidence migration from disk to a bucket (a deployment starts on one or the other);
+- **re-joining after an ended membership** under the same email. It needs a membership history per
+  person (today one, by a unique key) and an invitation that attaches to an existing login. Until
+  then, suspend rather than end anyone who may return; an ended person needs a new email.
 
 ## Verification
 
@@ -193,7 +214,8 @@ Deferred to the portal work, by agreement: notifications and the dashboard summa
     are never re-evaluated);
   - `s3-evidence-storage.spec.ts` (keys) and `config.spec.ts` (S3 settings required together).
 - **Integration (real database, runtime role):**
-  - `memberships.int.spec.ts` (7, including the concurrent mutual demotion);
+  - `memberships.int.spec.ts` (7, including mutual demotion — run one after the other, so it
+    proves the count, not the race; the race is the e2e below);
   - `audit-read.int.spec.ts` (3);
   - `alerts-recommendations.int.spec.ts` (+5: one origin per rule, NULL-safe; manual alerts
     unlimited and one unresolved per rule and milestone; a milestone of the alert's own
@@ -201,10 +223,13 @@ Deferred to the portal work, by agreement: notifications and the dashboard summa
     raised only by Prudent).
 - **E2E:**
   - `evidence-bucket.e2e.spec.ts` (bucket round trip, tamper refused, repair);
-  - `memberships.e2e.spec.ts` (4);
+  - `memberships.e2e.spec.ts` (5: suspend and reactivate with sessions revoked, role change,
+    end — and a re-invitation refused, pinning what is not built — admin-only and audited, and
+    two administrators demoting each other at once, five rounds, never a 500 and exactly one
+    administrator left);
   - `work-queues.e2e.spec.ts` (2);
   - `activity.e2e.spec.ts` (5);
-  - `alert-rules.e2e.spec.ts` (12). It covers:
+  - `alert-rules.e2e.spec.ts` (13). It covers:
     - a manual alert raised, read by both parties and not by the other investor, refused to
       others and when blank, never cleared by the rules;
     - a milestone alert raised once, cleared by a date revised forward and reopened by one brought
@@ -213,13 +238,31 @@ Deferred to the portal work, by agreement: notifications and the dashboard summa
     - a real price raising high and clearing when the threshold widens;
     - a closed transaction left alone;
     - evaluation refused to non-administrators;
+    - an evaluation skipping, within 5 s, a transaction whose alert lock another connection holds,
+      and evaluating it once released;
     - the schedule raising an alert in a second tenant with no request at all.
   - Each is asserted on the alert rows and the audit trail.
   - The price scenario reads the market first. If the recorded IMF price has aged past its
     cadence, it asserts that the rule says "unjudged" and raises nothing, instead of raising.
-- **Proven by injection:** each watched fail on its own test and restored (counts in the PR).
-  Two rules are covered only by the route guard: the handler-level operator and administrator
-  checks. Removing either leaves the tests green, because `@RequireRoles` refuses first.
+- **Unit, review fixes:** `alert-read.spec.ts` (3: days overdue stop when the alert closes, never
+  negative), a cleared alert keeping its breaching reading, and `activity.spec.ts` (an audit cursor
+  beyond bigint refused).
+- **Proven by injection — 33 caught**, each watched fail on its own test and restored:
+  - S3 storage 3 (hash check, damaged-copy repair, key validation);
+  - membership database rules 5 and handler rules 3 (session revocation, self-change, the
+    per-tenant lock — the last reproduced the deadlock 500);
+  - queues 2; activity 2 (the read policy, details stripping);
+  - scheduled rules 5 and alert aggregate 5 (including keeping the breaching reading);
+  - alert handlers and sweep 5 (closed transactions skipped, manual refused on closed,
+    per-milestone lookup, the schedule starting, the lock timeout);
+  - read model 1 (days overdue stop) and contract 1 (cursor bound);
+  - the NULL-safe origin CHECK, caught by its own test before the fix.
+- **Not proven by injection:** the per-milestone uniqueness index — the weaker index could not be
+  built over the local database's rows, so the injection did not apply; the test asserts both
+  directions. Handler-level role checks (`requirePrudentAdmin` on memberships — injected, survived,
+  because `@RequireRoles` refuses first — and the operator and administrator checks on the alert
+  routes, not injected) are defence in depth behind the route guard. The text cast in session
+  revocation and the shutdown ordering have no test.
 
 ## Sources
 

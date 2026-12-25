@@ -122,6 +122,16 @@ describe('managing people', () => {
     });
     expect(again.status).toBe(409);
     expect(again.body.code).toBe('membership_ended');
+    // Not built (ADR-032): the person cannot be invited back under the same email; their login and
+    // user record remain, so the invitation is refused.
+    const invite = await post('prudent-admin', '/v1/invitations', {
+      email: sampleUserEmail(T, 'horizon-user'),
+      displayName: 'Returning user',
+      organizationId: sampleId(T, 'org:horizon'),
+      role: 'investee',
+    });
+    expect(invite.status, JSON.stringify(invite.body)).toBe(409);
+    expect(invite.body.code).toBe('already_member');
     // Their session is revoked; signing in again is refused at the membership.
     expect((await call('horizon-user', '/v1/transactions')).status).toBe(401);
     client.forget(sampleUserEmail(T, 'horizon-user'));
@@ -153,5 +163,40 @@ describe('managing people', () => {
       'membership.ended',
     ]);
     expect(events[0]!.reason).toBe('Investor A asked us to pause this login');
+  });
+
+  it('settles two administrators demoting each other at once: one wins, the other is the last (review fix)', async () => {
+    // A second administrator, so each can demote the other.
+    const role = (key: SampleUserKey, as: SampleUserKey, to: string) =>
+      call(as, `/v1/memberships/${membershipOf(key)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role: to, reason: 'Rota change' }),
+      });
+    expect((await role('prudent-verifier', 'prudent-admin', 'prudent_admin')).status).toBe(200);
+    for (let round = 0; round < 5; round++) {
+      const [a, b] = await Promise.all([
+        role('prudent-verifier', 'prudent-admin', 'prudent_verifier'),
+        role('prudent-admin', 'prudent-verifier', 'prudent_analyst'),
+      ]);
+      // Never a 500 from a deadlock. One demotion succeeds. The other is refused: by the last-admin
+      // rule if it reached the database, or because its caller had already stopped being an
+      // administrator when its request was checked.
+      const loser = [a, b].find((r) => r.status !== 200)!;
+      expect(
+        [a, b].filter((r) => r.status === 200),
+        JSON.stringify([a.body, b.body]),
+      ).toHaveLength(1);
+      expect([403, 409]).toContain(loser.status);
+      expect(['forbidden', 'membership_last_admin']).toContain(loser.body.code);
+      const [count] = await owner.$queryRaw<{ admins: bigint }[]>`
+        SELECT count(*) AS admins FROM organization_memberships
+         WHERE tenant_id = ${T}::uuid AND role = 'prudent_admin' AND status = 'active'`;
+      expect(Number(count!.admins)).toBe(1);
+      // Put the loser back, by whoever is still the administrator.
+      if (a.status === 200)
+        expect((await role('prudent-verifier', 'prudent-admin', 'prudent_admin')).status).toBe(200);
+      else expect((await role('prudent-admin', 'prudent-verifier', 'prudent_admin')).status).toBe(200);
+    }
+    expect((await role('prudent-verifier', 'prudent-admin', 'prudent_verifier')).status).toBe(200);
   });
 });

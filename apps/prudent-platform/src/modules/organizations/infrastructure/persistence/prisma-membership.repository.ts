@@ -49,7 +49,7 @@ export class PrismaMembershipRepository implements IMembershipRepository {
 
   async revokeSessions(userId: string, tx: Tx): Promise<number> {
     return tx.$executeRaw`
-      DELETE FROM auth_session WHERE user_id = (SELECT external_id::uuid FROM users WHERE id = ${userId}::uuid)`;
+      DELETE FROM auth_session WHERE user_id::text = (SELECT external_id FROM users WHERE id = ${userId}::uuid)`;
   }
 }
 

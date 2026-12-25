@@ -40,6 +40,19 @@ is released yet.
 - **Fixed in-session, found by the integration test:** the first version of the per-rule alert
   CHECK let a manual alert through with no detail, because a CHECK passes when it evaluates to
   NULL. Migration `20270102110100_alert_origin_not_null` makes it NULL-safe.
+- **Fixed in-session, found in review:**
+  - The scheduled rules evaluated a whole tenant in one transaction and could deadlock with a report
+    publication. Each transaction is now evaluated in its own short transaction, and gives up a lock
+    wait before PostgreSQL's deadlock check. A busy transaction is reported as `skipped` and is
+    picked up on the next run.
+  - Two administrators demoting each other at once could deadlock, answered 500. Membership changes
+    in a tenant are now serialized.
+  - A resolved milestone alert kept counting days overdue, and a cleared alert lost the due date it
+    was overdue against.
+  - An audit cursor beyond the bigint range answered 500. It is now a 400.
+  - The sweep now waits for a pass in progress before the database disconnects.
+- **Not built:** re-joining after an ended membership under the same email. Suspend anyone who may
+  return.
 - ADR-031's date corrected to 2026-12-25, and its status to merged (PR #10).
 
 ### S1/session-15: organization profiles and transaction amendments (ADR-031)
