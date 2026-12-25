@@ -1,0 +1,207 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { seedSampleData, tenantScope, withTenantTx } from '@ark-prudent/database';
+import { app, newTenant, owner, worker } from './clients';
+
+/**
+ * The database's security posture, read from the catalog so it holds for tables, policies and
+ * functions added later (S1/session-20). Each rule names what it protects; an exception must be
+ * listed here with its reason, so a new one is a reviewed decision and never an accident.
+ */
+const ownerDb = owner();
+const appDb = app(2);
+const workerDb = worker();
+afterAll(async () => {
+  await Promise.all([ownerDb.$disconnect(), appDb.$disconnect(), workerDb.$disconnect()]);
+});
+
+/** Tables without row-level security, each for a stated reason. */
+const NO_RLS: Record<string, string> = {
+  auth_user: 'read by email before any tenant is known (sign-in); holds tenant_id for the session',
+  auth_account: 'password hash per user; read at sign-in, before a tenant is known',
+  auth_session: 'opaque session lookup by token hash, before a tenant is known',
+  auth_verification: 'password-reset tokens, looked up by hash before a tenant is known',
+  rate_limit_buckets: 'keyed by hashed caller and route; no tenant data',
+  price_series: 'public market data shared by every tenant',
+  price_observations: 'public market data shared by every tenant',
+  inbox_receipts: 'worker-only deduplication of relayed event ids; no tenant data',
+};
+
+type Policy = {
+  table: string;
+  name: string;
+  cmd: string;
+  roles: string[];
+  qual: string | null;
+  check: string | null;
+};
+let tenantTables: string[];
+let rlsTables: string[];
+let policies: Policy[];
+/** Tenant tables the API role may SELECT at all (it may only INSERT into the outbox). */
+let readable: string[];
+
+beforeAll(async () => {
+  tenantTables = (
+    await ownerDb.$queryRaw<{ t: string }[]>`
+      SELECT table_name::text AS t FROM information_schema.columns
+       WHERE table_schema = 'public' AND column_name = 'tenant_id' ORDER BY 1`
+  ).map((r) => r.t);
+  rlsTables = (
+    await ownerDb.$queryRaw<{ t: string }[]>`
+      SELECT relname::text AS t FROM pg_class
+       WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND relrowsecurity ORDER BY 1`
+  ).map((r) => r.t);
+  policies = await ownerDb.$queryRaw<Policy[]>`
+    SELECT tablename::text AS "table", policyname::text AS name, cmd::text AS cmd, roles::text[] AS roles,
+           qual::text AS qual, with_check::text AS "check"
+      FROM pg_policies WHERE schemaname = 'public'`;
+  readable = (
+    await ownerDb.$queryRaw<{ t: string }[]>`
+      SELECT c.relname::text AS t FROM pg_class c
+       WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND c.relrowsecurity
+         AND has_table_privilege('prudent_app', c.oid, 'SELECT')`
+  )
+    .map((r) => r.t)
+    .filter((t) => tenantTables.includes(t));
+});
+
+describe('row-level security coverage', () => {
+  it('every table has row-level security, or a stated reason in NO_RLS', async () => {
+    const all = (
+      await ownerDb.$queryRaw<{ t: string }[]>`
+        SELECT relname::text AS t FROM pg_class
+         WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND relname NOT LIKE '\\_prisma%'`
+    ).map((r) => r.t);
+    expect(all.filter((t) => !rlsTables.includes(t) && !(t in NO_RLS))).toEqual([]);
+    // An exception for a table that has since gained RLS is stale: remove it.
+    expect(Object.keys(NO_RLS).filter((t) => rlsTables.includes(t))).toEqual([]);
+  });
+
+  it('every policy for the API role on a tenant table is keyed on the current tenant, for reads and writes', () => {
+    const loose = policies
+      .filter((p) => p.roles.includes('prudent_app') && tenantTables.includes(p.table))
+      .flatMap((p) => {
+        const key = 'tenant_id = prudent_current_tenant()';
+        const out: string[] = [];
+        if (p.cmd !== 'INSERT' && !p.qual?.includes(key)) out.push(`${p.table}.${p.name} USING`);
+        if (['INSERT', 'UPDATE', 'ALL'].includes(p.cmd) && !(p.check ?? p.qual)?.includes(key))
+          out.push(`${p.table}.${p.name} WITH CHECK`);
+        return out;
+      });
+    expect(loose).toEqual([]);
+  });
+
+  it('no policy is granted to PUBLIC, and only the outbox relay spans tenants', () => {
+    expect(policies.filter((p) => p.roles.includes('public')).map((p) => `${p.table}.${p.name}`)).toEqual([]);
+    const spanning = policies.filter((p) => p.qual === 'true' || p.check === 'true');
+    expect(spanning.map((p) => `${p.table}.${p.name}:${p.roles.join(',')}`)).toEqual([
+      'outbox_events.worker_relay:prudent_worker',
+    ]);
+  });
+});
+
+describe('row-level security behaviour, on every tenant table', () => {
+  let a: string;
+  beforeAll(async () => {
+    a = await newTenant(ownerDb, 'catalog-a');
+    await seedSampleData(ownerDb, a, 'unused');
+    const b = await newTenant(ownerDb, 'catalog-b');
+    await seedSampleData(ownerDb, b, 'unused');
+  });
+
+  it("a tenant's transaction sees none of another tenant's rows, in any table", async () => {
+    const leaks: string[] = [];
+    let foreignTables = 0;
+    for (const t of readable) {
+      const [row] = await ownerDb.$queryRawUnsafe<{ n: bigint }[]>(
+        `SELECT count(*) AS n FROM ${t} WHERE tenant_id <> $1::uuid`,
+        a,
+      );
+      if (row!.n > 0n) foreignTables += 1;
+      const seen = await withTenantTx(appDb, tenantScope(a), (tx) =>
+        tx.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM ${t} WHERE tenant_id <> $1::uuid`, a),
+      );
+      if (seen[0]!.n > 0n) leaks.push(`${t}: ${seen[0]!.n}`);
+    }
+    expect(leaks).toEqual([]);
+    // Not vacuous: the other tenant has rows in these tables, and they were hidden.
+    expect(foreignTables).toBeGreaterThanOrEqual(10);
+    expect(readable.length).toBeGreaterThanOrEqual(18);
+  });
+
+  it('outside a tenant transaction the API role sees no row of any tenant table (fail closed)', async () => {
+    const seen: string[] = [];
+    for (const t of readable) {
+      const [row] = await appDb.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM ${t}`);
+      if (row!.n > 0n) seen.push(`${t}: ${row!.n}`);
+    }
+    expect(seen).toEqual([]);
+  });
+});
+
+describe('roles and privileges', () => {
+  it('runtime roles are not superusers, cannot bypass RLS, create roles or databases', async () => {
+    const roles = await ownerDb.$queryRaw<{ r: string; bad: boolean }[]>`
+      SELECT rolname::text AS r, (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb) AS bad
+        FROM pg_roles WHERE rolname IN ('prudent_app', 'prudent_worker')`;
+    expect(roles).toHaveLength(2);
+    expect(roles.filter((r) => r.bad)).toEqual([]);
+  });
+
+  it('runtime roles cannot delete or truncate business data, or create objects in the schema', async () => {
+    const DELETE_ALLOWED = new Set(
+      Object.keys(NO_RLS).filter((t) => t.startsWith('auth_') || t === 'rate_limit_buckets'),
+    );
+    const grants = await ownerDb.$queryRaw<{ who: string; t: string; p: string }[]>`
+      SELECT grantee::text AS who, table_name::text AS t, privilege_type::text AS p
+        FROM information_schema.role_table_grants
+       WHERE grantee IN ('prudent_app', 'prudent_worker', 'PUBLIC') AND table_schema = 'public'
+         AND privilege_type IN ('DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')`;
+    expect(
+      grants.filter((g) => !(g.p === 'DELETE' && g.who === 'prudent_app' && DELETE_ALLOWED.has(g.t))),
+    ).toEqual([]);
+    const [create] = await ownerDb.$queryRaw<{ app: boolean; worker: boolean }[]>`
+      SELECT has_schema_privilege('prudent_app', 'public', 'CREATE') AS app,
+             has_schema_privilege('prudent_worker', 'public', 'CREATE') AS worker`;
+    expect(create).toEqual({ app: false, worker: false });
+  });
+
+  it('the worker reads no tenant data beyond the outbox it relays', async () => {
+    await expect(workerDb.$queryRaw`SELECT count(*) FROM audit_events`).rejects.toThrow(/permission denied/);
+    await expect(workerDb.$queryRaw`SELECT count(*) FROM transactions`).rejects.toThrow(/permission denied/);
+    await expect(workerDb.$queryRaw`SELECT count(*) FROM auth_account`).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('SECURITY DEFINER functions', () => {
+  it('each pins search_path with pg_temp LAST, so a caller cannot shadow a table it reads', async () => {
+    const fns = await ownerDb.$queryRaw<{ name: string; config: string[] | null }[]>`
+      SELECT proname::text AS name, proconfig AS config FROM pg_proc
+       WHERE pronamespace = 'public'::regnamespace AND prosecdef`;
+    expect(fns.length).toBeGreaterThan(3);
+    const unsafe = fns.filter(({ config }) => {
+      const path = (config ?? []).find((c) => c.startsWith('search_path='));
+      return !path || !/,\s*pg_temp"?$/.test(path.replace(/"/g, ''));
+    });
+    expect(unsafe.map((f) => `${f.name}: ${f.config?.join(';') ?? 'no search_path'}`)).toEqual([]);
+  });
+
+  it('a temporary table cannot stand in for one a definer function reads', async () => {
+    const forged = '00000000-0000-0000-0000-00000000beef';
+    const ids = await appDb.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('CREATE TEMP TABLE tenants (id uuid) ON COMMIT DROP');
+      await tx.$executeRawUnsafe(`INSERT INTO tenants VALUES ('${forged}')`);
+      return tx.$queryRaw<{ id: string }[]>`SELECT prudent_tenant_ids()::text AS id`;
+    });
+    expect(ids.map((r) => r.id)).not.toContain(forged);
+    expect(ids.length).toBeGreaterThan(1);
+  });
+
+  it('none is executable by PUBLIC', async () => {
+    const open = await ownerDb.$queryRaw<{ name: string }[]>`
+      SELECT p.proname::text AS name FROM pg_proc p
+       WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef
+         AND has_function_privilege('public', p.oid, 'EXECUTE')`;
+    expect(open).toEqual([]);
+  });
+});

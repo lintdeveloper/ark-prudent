@@ -95,3 +95,42 @@ describe('createPrudentApi', () => {
     expect(seen).toEqual([undefined, 'b']);
   });
 });
+
+describe('portal servers (S1/session-20)', () => {
+  const capture = (options: Parameters<typeof createPrudentClient>[0]) => {
+    const fetchMock = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+      ok({ status: 'ok' }),
+    );
+    const client = createPrudentClient({ ...options, fetch: fetchMock });
+    return { client, headers: () => new Headers(fetchMock.mock.calls.at(-1)![1]!.headers) };
+  };
+
+  it("sends the portal key with each request's end-user IP, so users are limited separately", async () => {
+    let ip = '102.88.1.1';
+    const { client, headers } = capture({
+      baseUrl: 'http://api',
+      portalKey: 'k'.repeat(32),
+      getClientIp: () => ip,
+    });
+    await client.send('/v1/me');
+    expect([headers().get('x-portal-key'), headers().get('x-forwarded-for')]).toEqual([
+      'k'.repeat(32),
+      '102.88.1.1',
+    ]);
+    ip = '41.58.0.9';
+    await client.send('/v1/me');
+    expect(headers().get('x-forwarded-for')).toBe('41.58.0.9');
+  });
+
+  it('sends neither header without a key, nor the key without an address', async () => {
+    const plain = capture({ baseUrl: 'http://api', getClientIp: () => '102.88.1.1' });
+    await plain.client.send('/v1/me');
+    expect([plain.headers().get('x-portal-key'), plain.headers().get('x-forwarded-for')]).toEqual([
+      null,
+      null,
+    ]);
+    const noIp = capture({ baseUrl: 'http://api', portalKey: 'k'.repeat(32), getClientIp: () => undefined });
+    await noIp.client.send('/v1/me');
+    expect(noIp.headers().get('x-portal-key')).toBeNull();
+  });
+});

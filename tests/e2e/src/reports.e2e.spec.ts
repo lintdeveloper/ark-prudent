@@ -204,6 +204,7 @@ describe('the Alpha monitoring visit, from draft to the investor', () => {
     expect(file.status).toBe(200);
     expect(file.headers.get('content-type')).toBe('image/jpeg');
     expect(file.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(file.headers.get('cache-control')).toBe('private, no-store');
     expect(file.headers.get('content-disposition')).toMatch(/^attachment;/);
     const bytes = Buffer.from(await file.arrayBuffer());
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(evidence!.sha256);
@@ -230,6 +231,30 @@ describe('who sees what', () => {
     expect((await call('investor-a', `/v1/reports/${d.id}`)).status).toBe(404);
     expect((await call('alpha-user', `/v1/reports/${d.id}`)).status).toBe(404);
     expect((await call('prudent-verifier', `/v1/reports/${d.id}`)).status).toBe(200);
+  });
+
+  it("never serves a draft's evidence to a party, by its own report or through a published one (S1/session-20)", async () => {
+    const d = await draft();
+    const [draftEvidence] = report((await upload('prudent-analyst', d.id, JPEG)).body).evidence;
+    const p = await draft();
+    const [publishedEvidence] = report((await upload('prudent-analyst', p.id, JPEG)).body).evidence;
+    expect((await post('prudent-analyst', `/v1/reports/${p.id}/submit`)).status).toBe(200);
+    expect(
+      (await post('prudent-verifier', `/v1/reports/${p.id}/publish`, { issuesFound: false })).status,
+    ).toBe(200);
+    const content = (key: SampleUserKey, reportId: string, evidenceId: string) =>
+      client.raw(T1, key, `/v1/reports/${reportId}/evidence/${evidenceId}/content`).then((r) => r.status);
+
+    // Not vacuous: the draft's file exists and Prudent can read it; the published file reaches parties.
+    expect(await content('prudent-verifier', d.id, draftEvidence!.id)).toBe(200);
+    expect(await content('investor-a', p.id, publishedEvidence!.id)).toBe(200);
+    expect(await content('alpha-user', p.id, publishedEvidence!.id)).toBe(200);
+    for (const party of ['investor-a', 'alpha-user'] as const) {
+      // The draft's evidence by its own report: as if neither existed.
+      expect(await content(party, d.id, draftEvidence!.id), party).toBe(404);
+      // ... nor by pairing a published report the party CAN see with the draft's evidence id.
+      expect(await content(party, p.id, draftEvidence!.id), party).toBe(404);
+    }
   });
 
   it('lets no one outside Prudent write, and keeps reviewers and preparers apart', async () => {
