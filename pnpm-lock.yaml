@@ -179,6 +179,9 @@ importers:
       '@ark-prudent/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@ark-prudent/market-data':
+        specifier: workspace:*
+        version: link:../../packages/market-data
       '@ark-prudent/validation':
         specifier: workspace:*
         version: link:../../packages/validation
@@ -261,6 +264,9 @@ importers:
       '@ark-prudent/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@ark-prudent/market-data':
+        specifier: workspace:*
+        version: link:../../packages/market-data
       '@ark-prudent/validation':
         specifier: workspace:*
         version: link:../../packages/validation
@@ -465,6 +471,31 @@ importers:
         specifier: 8.77.0
         version: 8.77.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)
 
+  packages/market-data:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@ark-prudent/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@ark-prudent/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      eslint:
+        specifier: 10.17.0
+        version: 10.17.0(jiti@2.7.0)
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.5)(vite@8.4.5(@types/node@24.19.5)(jiti@2.7.0))
+
   packages/typescript-config: {}
 
   packages/ui:
@@ -530,6 +561,9 @@ importers:
       '@ark-prudent/eslint-config':
         specifier: workspace:*
         version: link:../../packages/eslint-config
+      '@ark-prudent/market-data':
+        specifier: workspace:*
+        version: link:../../packages/market-data
       '@ark-prudent/typescript-config':
         specifier: workspace:*
         version: link:../../packages/typescript-config
@@ -563,6 +597,9 @@ importers:
       '@ark-prudent/eslint-config':
         specifier: workspace:*
         version: link:../../packages/eslint-config
+      '@ark-prudent/market-data':
+        specifier: workspace:*
+        version: link:../../packages/market-data
       '@ark-prudent/typescript-config':
         specifier: workspace:*
         version: link:../../packages/typescript-config
