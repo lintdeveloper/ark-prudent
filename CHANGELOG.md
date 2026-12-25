@@ -10,7 +10,7 @@ is released yet.
 
 - **Risk alerts (A2)**: publishing a report evaluates the procurement-shortfall rule **in the same
   database transaction**. Exact integer arithmetic; "exceeds" is strict; **medium** above the
-  transaction's threshold, **high** at twice it. Alpha's 80 t of 100 t (20% against 10%) raises a high
+  transaction's threshold, **high** at twice it or 10 points beyond it, whichever is larger. Alpha's 80 t of 100 t (20% against 10%) raises a high
   alert. Drafts and reports without a verified volume never touch alerts.
 - **One unresolved alert per transaction and rule**, with an **observation per published report**
   (expected, verified, deviation, threshold, severity), append-only. Back within the threshold, the
@@ -27,7 +27,8 @@ is released yet.
 - Review fixes: a cleared alert stays cleared when the next published report is also compliant (the
   guard refused cleared → cleared and rolled back the publication; migration
   `20261229100000_alert_cleared_reobserved`); the alert rule and the verified figure follow the
-  report for the latest PERIOD, so amending an older report moves neither. Unit, integration (15) and end-to-end (17) tests;
+  report for the latest PERIOD, so amending an older report moves neither; high needs at least 10
+  points beyond the threshold, so a zero threshold no longer grades every shortfall high. Unit, integration (15) and end-to-end (17) tests;
   every guard shown to fail its test when removed.
 
 ### S1/session-10: monitoring reports, evidence and four-eyes publication (ADR-026)

@@ -31,9 +31,18 @@ describe('evaluateShortfall', () => {
     expect(at('100', '130')).toEqual({ shortfallBps: 0, breached: false, severity: null });
   });
 
-  it('with a zero threshold, any shortfall is a high breach', () => {
-    expect(at('100', '99.999', 0)).toMatchObject({ breached: true, severity: 'high' });
+  it('grades high only 10 points beyond a small threshold, where doubling means little', () => {
+    // Threshold 0: any shortfall breaches, but high starts at 10%.
+    expect(at('100', '99.999', 0)).toMatchObject({ breached: true, severity: 'medium' });
+    expect(at('100', '90.001', 0)).toMatchObject({ severity: 'medium' });
+    expect(at('100', '90', 0)).toMatchObject({ severity: 'high' });
     expect(at('100', '100', 0)).toMatchObject({ breached: false });
+    // Threshold 5%: high from 15%, not from 10%.
+    expect(at('100', '88', 500)).toMatchObject({ severity: 'medium' });
+    expect(at('100', '85', 500)).toMatchObject({ severity: 'high' });
+    // Threshold 20%: doubling is the larger line, so high from 40%.
+    expect(at('100', '65', 2000)).toMatchObject({ severity: 'medium' });
+    expect(at('100', '60', 2000)).toMatchObject({ severity: 'high' });
   });
 
   it('refuses a zero expected volume, a bad threshold and a malformed volume', () => {

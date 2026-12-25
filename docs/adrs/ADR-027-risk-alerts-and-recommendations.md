@@ -42,7 +42,8 @@ person).
    `shortfall × 10 000 > threshold_bps × expected`. "Exceeds" is strict, so exactly 10% against 10%
    raises nothing. A delivery at or above plan is no shortfall.
 3. **Severity** (our assumption, agreed by the owner): **medium** above the threshold, **high** at
-   twice the threshold or more. Alpha's 20% against 10% is high. The threshold used is stored on the
+   twice the threshold or 10 percentage points beyond it, whichever is larger (both agreed by the
+   owner). Alpha's 20% against 10% is high on either line. The threshold used is stored on the
    alert and on each observation, so changing a transaction later does not rewrite history.
 4. **One unresolved alert per transaction and rule** (the dedup key), enforced by a partial unique
    index. Each later published report on the transaction is appended as an **observation** (the
@@ -61,9 +62,10 @@ published report for the **latest period** (then the latest publication). An ame
 older period corrects that report's history but neither clears nor raises an alert, and does not
 move the verified figure; the alert rule and the verified metrics share one ordering
 (`CURRENT_VERIFIED_ORDER`) so they cannot disagree. (Review fix.)
-6b. **Threshold 0.** With a zero tolerance, "twice the threshold" is also zero, so any shortfall is
-high. This follows the agreed rule literally; a transaction is unlikely to be set to 0, and a
-floor for the high band is an owner decision, not something we invented.
+6b. **Why the 10-point margin.** Doubling alone means nothing at a small threshold: at 0, twice the
+threshold is 0 and every shortfall would be high; at 5%, a 10% shortfall would be. The margin keeps
+"high" meaning a material breach. No source sets this number; it is our assumption, chosen by the
+owner after review, and it changes nothing at thresholds of 10% or more.
 
 ### Recommendations
 

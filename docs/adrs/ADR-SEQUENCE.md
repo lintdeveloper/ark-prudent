@@ -39,7 +39,7 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 Newest first; one line per change of status.
 
 - 2026-12-25 · S1/session-11 · ADR-027 Accepted and built: procurement-shortfall alerts raised in
-  the publishing transaction (exact integer rule, strict "exceeds", high at twice the threshold), one
+  the publishing transaction (exact integer rule, strict "exceeds", high at twice the threshold or 10 points beyond it), one
   unresolved alert per transaction with an observation per published report, cleared automatically
   but resolved only by a person with a reason, a new alert after resolution; recommendations with a
   responsible party and due date, one investee response, closed only by Prudent; verified metrics on

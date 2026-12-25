@@ -8,8 +8,13 @@ import type { AlertSeverity } from '@ark-prudent/contracts';
  * - shortfall = (expected - verified) / expected; a delivery at or above plan is no shortfall.
  * - breached when the shortfall is STRICTLY greater than the threshold ("exceeds"): exactly 10%
  *   against a 10% threshold raises nothing.
- * - high when the shortfall is at least twice the threshold (our assumption, ADR-027); else medium.
+ * - high when the shortfall is at least twice the threshold OR 10 percentage points beyond it,
+ *   whichever is larger (our assumption, ADR-027): doubling alone means nothing at a small threshold
+ *   (twice 0 is 0). Else medium.
  */
+/** The least margin beyond the threshold that is graded high: 10 percentage points. */
+export const HIGH_MARGIN_BPS = 1000n;
+
 export interface ShortfallEvaluation {
   /** The shortfall in basis points, rounded half up, never negative. For display and history. */
   shortfallBps: number;
@@ -33,7 +38,10 @@ export function evaluateShortfall(input: {
   const scaled = shortfall * 10_000n; // shortfall in basis points, times `expected`
   const threshold = BigInt(input.thresholdBps) * expected;
   const breached = scaled > threshold;
-  const severity = !breached ? null : scaled >= 2n * threshold ? 'high' : 'medium';
+  const thresholdBps = BigInt(input.thresholdBps);
+  const highBps =
+    2n * thresholdBps > thresholdBps + HIGH_MARGIN_BPS ? 2n * thresholdBps : thresholdBps + HIGH_MARGIN_BPS;
+  const severity = !breached ? null : scaled >= highBps * expected ? 'high' : 'medium';
   const shortfallBps = Number((scaled * 2n + expected) / (2n * expected));
   return { shortfallBps, breached, severity };
 }
