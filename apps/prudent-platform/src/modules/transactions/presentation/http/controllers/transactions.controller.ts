@@ -12,9 +12,19 @@ import { ResponseMessage, paginate } from '../../../../../infrastructure/respons
 import { parseInput } from '../../../../../infrastructure/validation';
 import { RequireRoles } from '../../../../authorization/presentation/http/decorators/require-roles.decorator';
 import { CurrentActor } from '../../../../identity/presentation/http/decorators/current-actor.decorator';
-import { ExposureService } from '../../../exposure.service';
-import { RepaymentsService } from '../../../repayments.service';
-import { TransactionsService } from '../../../transactions.service';
+
+import { OpenTransactionCommand } from '../../../application/use-cases/commands/open-transaction/open-transaction.command';
+import { OpenTransactionHandler } from '../../../application/use-cases/commands/open-transaction/open-transaction.handler';
+import { RecordRepaymentCommand } from '../../../application/use-cases/commands/record-repayment/record-repayment.command';
+import { RecordRepaymentHandler } from '../../../application/use-cases/commands/record-repayment/record-repayment.handler';
+import { ListTransactionsQuery } from '../../../application/use-cases/queries/list-transactions/list-transactions.query';
+import { ListTransactionsHandler } from '../../../application/use-cases/queries/list-transactions/list-transactions.handler';
+import { GetTransactionQuery } from '../../../application/use-cases/queries/get-transaction/get-transaction.query';
+import { GetTransactionHandler } from '../../../application/use-cases/queries/get-transaction/get-transaction.handler';
+import { ListAccessGrantsQuery } from '../../../application/use-cases/queries/list-access-grants/list-access-grants.query';
+import { ListAccessGrantsHandler } from '../../../application/use-cases/queries/list-access-grants/list-access-grants.handler';
+import { ListRepaymentsQuery } from '../../../application/use-cases/queries/list-repayments/list-repayments.query';
+import { ListRepaymentsHandler } from '../../../application/use-cases/queries/list-repayments/list-repayments.handler';
 
 const uuid = new ParseUUIDPipe({ version: undefined });
 
@@ -28,8 +38,12 @@ const uuid = new ParseUUIDPipe({ version: undefined });
 @Controller('v1/transactions')
 export class TransactionsController {
   constructor(
-    private readonly transactions: TransactionsService,
-    private readonly repayments: RepaymentsService,
+    private readonly listTransactions: ListTransactionsHandler,
+    private readonly openTransaction: OpenTransactionHandler,
+    private readonly getTransaction: GetTransactionHandler,
+    private readonly listAccessGrants: ListAccessGrantsHandler,
+    private readonly listRepaymentsHandler: ListRepaymentsHandler,
+    private readonly recordRepaymentHandler: RecordRepaymentHandler,
   ) {}
 
   @Get()
@@ -37,21 +51,27 @@ export class TransactionsController {
   @ResponseMessage('Transactions retrieved')
   async list(@CurrentActor() actor: ActorContext, @Query() query: unknown) {
     const paging = parseInput(PageQuerySchema.strict(), query);
-    return paginate(await this.transactions.list(actor), (t) => t.id, paging);
+    return paginate(
+      await this.listTransactions.execute(new ListTransactionsQuery(actor)),
+      (t) => t.id,
+      paging,
+    );
   }
 
   @Post()
   @RequireRoles('prudent_admin', 'prudent_analyst')
   @ResponseMessage('Transaction created')
   create(@CurrentActor() actor: ActorContext, @Body() body: unknown) {
-    return this.transactions.create(actor, parseInput(CreateTransactionRequestSchema, body));
+    return this.openTransaction.execute(
+      new OpenTransactionCommand(actor, parseInput(CreateTransactionRequestSchema, body)),
+    );
   }
 
   @Get(':id')
   @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee')
   @ResponseMessage('Transaction retrieved')
   get(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string) {
-    return this.transactions.get(actor, id);
+    return this.getTransaction.execute(new GetTransactionQuery(actor, id));
   }
 
   @Get(':id/access-grants')
@@ -63,7 +83,11 @@ export class TransactionsController {
     @Query() query: unknown,
   ) {
     const paging = parseInput(PageQuerySchema.strict(), query);
-    return paginate(await this.transactions.accessGrants(actor, id), (g) => g.id, paging);
+    return paginate(
+      await this.listAccessGrants.execute(new ListAccessGrantsQuery(actor, id)),
+      (g) => g.id,
+      paging,
+    );
   }
 
   @Get(':id/repayments')
@@ -75,7 +99,11 @@ export class TransactionsController {
     @Query() query: unknown,
   ) {
     const paging = parseInput(PageQuerySchema.strict(), query);
-    return paginate(await this.repayments.list(actor, id), (r) => r.id, paging);
+    return paginate(
+      await this.listRepaymentsHandler.execute(new ListRepaymentsQuery(actor, id)),
+      (r) => r.id,
+      paging,
+    );
   }
 
   /**
@@ -92,32 +120,13 @@ export class TransactionsController {
     @Body() body: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.repayments.record(actor, id, parseInput(RecordRepaymentRequestSchema, body));
+    const result = await this.recordRepaymentHandler.execute(
+      new RecordRepaymentCommand(actor, id, parseInput(RecordRepaymentRequestSchema, body)),
+    );
     if (result.replayed) {
       res.status(200);
       res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
     }
     return result.recorded;
-  }
-}
-
-@ApiTags('exposure')
-@ApiBearerAuth()
-@Controller('v1')
-export class ExposureController {
-  constructor(private readonly exposure: ExposureService) {}
-
-  @Get('portfolio/exposure')
-  @RequireRoles('investor', 'investee')
-  @ResponseMessage('Portfolio exposure retrieved')
-  portfolio(@CurrentActor() actor: ActorContext) {
-    return this.exposure.portfolio(actor);
-  }
-
-  @Get('book/exposure')
-  @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier')
-  @ResponseMessage('Book exposure retrieved')
-  book(@CurrentActor() actor: ActorContext) {
-    return this.exposure.book(actor);
   }
 }
