@@ -33,12 +33,15 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-025](ADR-025-tactical-domain-model.md)                             | Value objects, aggregates and repositories where the business rules live                                        | Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; merged to develop, not deployed yet                       |
 | [ADR-026](ADR-026-monitoring-reports-evidence-and-four-eyes.md)         | Monitoring reports are reviewed by a second person, never changed once published, and backed by hashed evidence | Accepted — built in S1/session-10 and merged to develop (PR #5); evidence on the server disk; not deployed yet                                       |
 | [ADR-027](ADR-027-risk-alerts-and-recommendations.md)                   | Risk alerts raised by published reports and resolved by a person; recommendations name who acts and by when     | Accepted — built in S1/session-11 and merged to develop (PR #6); not deployed yet                                                                    |
-| [ADR-028](ADR-028-commodity-prices-sources-freshness-and-valuation.md)  | Commodity prices from named public sources, origin and freshness on every value, valuation of verified stock    | Accepted — built in S1/session-12 on branch `S1/session-12-commodity-prices`; not merged, not deployed                                               |
+| [ADR-028](ADR-028-commodity-prices-sources-freshness-and-valuation.md)  | Commodity prices from named public sources, origin and freshness on every value, valuation of verified stock    | Accepted — built in S1/session-12 and merged to develop (PR #7); not deployed yet                                                                    |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-25 · S1/session-13 · ADR-028 merged to `develop` in PR #7, with the review fixes (bounded
+  worker shutdown, stale fallback FX rates, history backfill, single rounding to kobo, case-insensitive
+  exposure grouping). Not deployed.
 - 2026-12-25 · S1/session-12 · ADR-028 Accepted and built: IMF PCPS soybeans and lithium, CBN and
   open.er-api FX, simulated sesame labelled as such; origin required (market or simulated, plus
   derived for index-basis deals), append-only observations with revisions, recorded snapshots for a

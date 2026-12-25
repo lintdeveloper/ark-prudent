@@ -1,6 +1,6 @@
 # ADR-028: Commodity prices come from named public sources, carry their origin and freshness on every value, and value each transaction's verified stock
 
-**Status:** Accepted — built in S1/session-12 on branch `S1/session-12-commodity-prices`; not merged, not deployed
+**Status:** Accepted — built in S1/session-12 and merged to develop (PR #7); not deployed yet
 **Date:** 2026-12-25 · **Session:** S1/session-12
 **Supersedes / amends:** — Builds on ADR-024 (money as kobo strings), ADR-023 (record-level access)
 and ADR-027 (the verified volume comes from the latest published report).
