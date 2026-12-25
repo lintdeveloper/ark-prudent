@@ -23,25 +23,26 @@ model Tenant {
   status    String   @default("active") @db.VarChar(20)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  idempotencyRecords IdempotencyRecord[]
-  outboxEvents       OutboxEvent[]
-  auditHead          AuditChainHead?
-  auditEvents        AuditEvent[]
-  organizations      Organization[]
-  users              User[]
-  memberships        OrganizationMembership[]
-  transactions       Transaction[]
-  accessGrants       TransactionAccessGrant[]
-  repayments         PrincipalRepayment[]
-  authUsers          AuthUser[]
-  invitations        Invitation[]
-  monitoringReports  MonitoringReport[]
-  monitoringEvidence MonitoringEvidence[]
-  reportReturns      MonitoringReportReturn[]
-  riskAlerts         RiskAlert[]
-  alertObservations  RiskAlertObservation[]
-  recommendations    Recommendation[]
-  milestones         Milestone[]
+  idempotencyRecords    IdempotencyRecord[]
+  outboxEvents          OutboxEvent[]
+  auditHead             AuditChainHead?
+  auditEvents           AuditEvent[]
+  organizations         Organization[]
+  users                 User[]
+  memberships           OrganizationMembership[]
+  transactions          Transaction[]
+  accessGrants          TransactionAccessGrant[]
+  repayments            PrincipalRepayment[]
+  authUsers             AuthUser[]
+  invitations           Invitation[]
+  monitoringReports     MonitoringReport[]
+  monitoringEvidence    MonitoringEvidence[]
+  reportReturns         MonitoringReportReturn[]
+  riskAlerts            RiskAlert[]
+  alertObservations     RiskAlertObservation[]
+  recommendations       Recommendation[]
+  milestones            Milestone[]
+  transactionAmendments TransactionAmendment[]
 
   @@map("tenants")
 }
@@ -127,14 +128,30 @@ model AuditEvent {
 
 /// A business taking part in monitoring: Prudent itself, an investor, or an investee.
 model Organization {
-  id                 String   @id @db.Uuid
-  tenantId           String   @map("tenant_id") @db.Uuid
-  type               String   @db.VarChar(10)
-  name               String   @db.VarChar(200)
-  registrationNumber String?  @map("registration_number") @db.VarChar(60)
-  country            String   @default("NG") @db.Char(2)
-  status             String   @default("active") @db.VarChar(20)
-  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                    String    @id @db.Uuid
+  tenantId              String    @map("tenant_id") @db.Uuid
+  type                  String    @db.VarChar(10)
+  name                  String    @db.VarChar(200)
+  registrationNumber    String?   @map("registration_number") @db.VarChar(8)
+  country               String    @default("NG") @db.Char(2)
+  status                String    @default("active") @db.VarChar(20)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  tradingName           String?   @map("trading_name") @db.VarChar(200)
+  registrationType      String?   @map("registration_type") @db.VarChar(4)
+  taxId                 String?   @map("tax_id") @db.VarChar(40)
+  address               String?   @db.VarChar(500)
+  contactName           String?   @map("contact_name") @db.VarChar(160)
+  contactEmail          String?   @map("contact_email") @db.VarChar(254)
+  contactPhone          String?   @map("contact_phone") @db.VarChar(30)
+  commodities           String[]  @default([]) @db.VarChar(60)
+  verifiedAt            DateTime? @map("verified_at") @db.Timestamptz(6)
+  verifiedByUserId      String?   @map("verified_by_user_id") @db.Uuid
+  verificationReference String?   @map("verification_reference") @db.VarChar(120)
+  createdByUserId       String?   @map("created_by_user_id") @db.Uuid
+  updatedAt             DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  verifiedBy User? @relation("OrganizationVerifiedBy", fields: [verifiedByUserId], references: [id], onDelete: Restrict)
+  createdBy  User? @relation("OrganizationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
 
   tenant               Tenant                   @relation(fields: [tenantId], references: [id])
   memberships          OrganizationMembership[]
@@ -179,6 +196,9 @@ model User {
   milestonesCreated       Milestone[]              @relation("MilestoneCreatedBy")
   milestonesAchieved      Milestone[]              @relation("MilestoneAchievedBy")
   milestonesCancelled     Milestone[]              @relation("MilestoneCancelledBy")
+  organizationsVerified   Organization[]           @relation("OrganizationVerifiedBy")
+  organizationsCreated    Organization[]           @relation("OrganizationCreatedBy")
+  transactionAmendments   TransactionAmendment[]   @relation("TransactionAmendmentMadeBy")
 
   @@unique([tenantId, externalId])
   @@map("users")
@@ -240,6 +260,7 @@ model Transaction {
   alertObservations RiskAlertObservation[]
   recommendations   Recommendation[]
   milestones        Milestone[]
+  amendments        TransactionAmendment[]
 
   @@unique([tenantId, reference])
   @@unique([id, investorOrgId, investeeOrgId])
@@ -678,4 +699,27 @@ model Milestone {
   @@index([transactionId, dueDate])
   @@index([tenantId, dueDate])
   @@map("milestones")
+}
+
+/// A correction or amendment to a transaction's terms (ADR-031). Append-only; numbered per transaction.
+model TransactionAmendment {
+  id                 String    @id @db.Uuid
+  tenantId           String    @map("tenant_id") @db.Uuid
+  transactionId      String    @map("transaction_id") @db.Uuid
+  sequence           Int
+  kind               String    @db.VarChar(12)
+  reason             String?   @db.VarChar(1000)
+  amendmentReference String?   @map("amendment_reference") @db.VarChar(80)
+  effectiveDate      DateTime? @map("effective_date") @db.Date
+  changes            Json
+  madeByUserId       String    @map("made_by_user_id") @db.Uuid
+  madeAt             DateTime  @default(now()) @map("made_at") @db.Timestamptz(6)
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  madeBy      User        @relation("TransactionAmendmentMadeBy", fields: [madeByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([transactionId, sequence])
+  @@index([tenantId])
+  @@map("transaction_amendments")
 }
