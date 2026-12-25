@@ -6,6 +6,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { loadPlatformConfig } from './config/config';
+import { securityHeaders } from './infrastructure/security-headers';
 
 async function bootstrap(): Promise<void> {
   // Local development only: a real environment injects variables; .env is never shipped.
@@ -18,6 +19,7 @@ async function bootstrap(): Promise<void> {
   app.useLogger(app.get(Logger));
   exitGracefully(app, 25_000);
   app.disable('x-powered-by');
+  app.use(securityHeaders);
   app.enableCors({
     origin: config.CORS_ORIGINS,
     exposedHeaders: ['x-request-id', 'idempotent-replayed', 'retry-after'],

@@ -6,6 +6,26 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-20: security verification
+
+- **Fixed: parallel sign-in guesses outran the per-account limit.** The limit was checked, then
+  counted only after the password was verified, so thirty simultaneous guesses at one account were
+  all answered. Each attempt is now counted atomically first; a correct password still clears it.
+- **Fixed: the worker could read every tenant's audit trail** through a policy made for a feature
+  never built. Migration `20270107090000_least_privilege` removes it, pins `pg_temp` last on
+  `prudent_tenant_ids()` (a caller could shadow its table with a temporary one), and revokes PUBLIC
+  execute on the same-tenant trigger function.
+- **Fixed: production accepted the published placeholder `AUTH_SECRET`.** Staging and production
+  now refuse placeholder or low-variety secrets and portal keys.
+- **Every API response** carries `Cache-Control: no-store`, `nosniff`, `X-Frame-Options: DENY`, a
+  deny-all CSP and `Referrer-Policy: no-referrer`.
+- **The typed client can forward the end user's IP** (`portalKey`, `getClientIp`), so a portal's
+  users are rate-limited separately instead of as one address.
+- New tests for controls that existed untested: RLS on every tenant table from the catalog, draft
+  evidence never reaching a party, per-IP limits on every public route, a raced reset link, accepting
+  a revoked invitation, a suspended user. The verification record, with deferred items, is in
+  `docs/security/security-foundation.md`.
+
 ### S1/session-19: backend readiness for the portals (ADR-035)
 
 - **A typed client for every route**: `createPrudentApi(createPrudentClient(…))` in

@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Session } from '@ark-prudent/contracts';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
 import { PLATFORM_CONFIG, type PlatformConfig } from '../../../../../../config/config';
-import { ApiException } from '../../../../../../infrastructure/api-exception';
 import { RATE_LIMITS, RateLimiterService, emailKey } from '../../../../infrastructure/rate-limiter.service';
 import { SessionIssuer, ipLimit } from '../../../session-issuer.service';
 import { SignInCommand } from './sign-in.command';
@@ -10,7 +9,11 @@ import { SignInCommand } from './sign-in.command';
 /**
  * Email and password. Rate-limited per client IP AND per account (by a hash of the email), so
  * neither one address nor many addresses can guess a password quickly. Limits back off; they never
- * lock an account, and a successful sign-in clears the account's failure count.
+ * lock an account, and a successful sign-in clears the account's count.
+ *
+ * The account's attempt is COUNTED before the password is verified, in one atomic statement, and a
+ * correct password then clears it. Checking first and counting only failures afterwards let every
+ * request in flight pass the check: thirty parallel guesses were all answered (S1/session-20).
  */
 @Injectable()
 export class SignInHandler implements IUseCase<SignInCommand, Session> {
@@ -22,16 +25,10 @@ export class SignInHandler implements IUseCase<SignInCommand, Session> {
 
   async execute({ email, password, caller }: SignInCommand): Promise<Session> {
     await this.limiter.hit(`signin:ip:${caller.ip}`, ipLimit(this.config));
-    const failures = `signin:failures:${emailKey(email)}`;
-    await this.limiter.check(failures, RATE_LIMITS.signInFailuresPerEmail);
-    try {
-      const session = await this.sessions.openSession(email, password, caller);
-      await this.limiter.clear(failures);
-      return session;
-    } catch (e) {
-      if (e instanceof ApiException && e.code === 'invalid_credentials')
-        await this.limiter.record(failures, RATE_LIMITS.signInFailuresPerEmail.windowSeconds);
-      throw e;
-    }
+    const attempts = `signin:failures:${emailKey(email)}`;
+    await this.limiter.hit(attempts, RATE_LIMITS.signInFailuresPerEmail);
+    const session = await this.sessions.openSession(email, password, caller);
+    await this.limiter.clear(attempts);
+    return session;
   }
 }

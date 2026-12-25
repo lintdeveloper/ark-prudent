@@ -18,7 +18,20 @@ export type PrudentClientOptions = {
   fetch?: typeof fetch;
   /** Per-request deadline. A call that cannot be bounded is a call that can hang a page render. */
   timeoutMs?: number;
+  /**
+   * For a portal SERVER calling on its users' behalf: the shared key (`PORTAL_KEYS` on the API)
+   * that makes the API believe `getClientIp`. Without both, every user of the portal is rate-limited
+   * as the portal server's one address, so one person failing sign-in can lock out everyone
+   * (S1/session-20). Server-side only; never ship it to a browser.
+   */
+  portalKey?: string;
+  /** The end user's IP for this request (from the portal's own request), sent as x-forwarded-for. */
+  getClientIp?: () => Promise<string | undefined> | string | undefined;
 };
+
+/** Headers the API reads to rate-limit a portal's users separately (ADR-013 §9). */
+export const PORTAL_KEY_HEADER = 'x-portal-key';
+export const FORWARDED_FOR_HEADER = 'x-forwarded-for';
 
 /** A non-2xx answer from prudent-platform, carrying its error envelope when the body was one (ADR-024). */
 export class PrudentApiError extends Error {
@@ -61,6 +74,14 @@ export function createPrudentClient(options: PrudentClientOptions) {
     headers.set('accept', init.accept ?? 'application/json');
     const token = await options.getAccessToken?.();
     if (token) headers.set('authorization', `Bearer ${token}`);
+    if (options.portalKey) {
+      // The forwarded address is only ever sent alongside the key that makes it believable.
+      const ip = await options.getClientIp?.();
+      if (ip) {
+        headers.set(PORTAL_KEY_HEADER, options.portalKey);
+        headers.set(FORWARDED_FOR_HEADER, ip);
+      }
+    }
 
     const response = await doFetch(`${base}${path}`, {
       ...init,

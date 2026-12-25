@@ -109,6 +109,19 @@ describe('prudent-platform (built artefact, real database)', () => {
     const res = await fetch(`${BASE}/health/live`);
     expect(res.headers.get('x-powered-by')).toBeNull();
   });
+
+  it('sends no-store, nosniff and no-framing on every response, errors included (S1/session-20)', async () => {
+    for (const path of ['/health/live', '/v1/no-such-route']) {
+      const res = await fetch(`${BASE}${path}`);
+      expect(res.headers.get('cache-control'), path).toBe('no-store');
+      expect(res.headers.get('x-content-type-options'), path).toBe('nosniff');
+      expect(res.headers.get('x-frame-options'), path).toBe('DENY');
+      expect(res.headers.get('content-security-policy'), path).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+      expect(res.headers.get('referrer-policy'), path).toBe('no-referrer');
+    }
+  });
 });
 
 describe('prudent-platform failure modes', () => {
@@ -152,5 +165,8 @@ describe('prudent-platform failure modes', () => {
     expect(await p.exit).toBe(1);
     expect(p.output()).toContain('PORTAL_URL_ADMIN');
     expect(p.output()).toContain('PORTAL_KEYS');
+    // The suite's placeholder-like secret is refused in production too, named but never echoed.
+    expect(p.output()).toContain('AUTH_SECRET');
+    expect(p.output()).not.toContain('e2e-platform-secret-0123456789abcdefghijklmno');
   });
 });

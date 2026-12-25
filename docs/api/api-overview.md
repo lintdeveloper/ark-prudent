@@ -331,7 +331,10 @@ Every response except `/health/*`:
   the small per-transaction and per-organization lists.
 - Dashboards are composed from these endpoints in parallel; there is no summary endpoint (ADR-035).
 - `@ark-prudent/api-client` wraps every route here with its request and response types:
-  `createPrudentApi(createPrudentClient({ baseUrl, getAccessToken }))`.
+  `createPrudentApi(createPrudentClient({ baseUrl, getAccessToken }))`. A portal server also passes
+  `portalKey` and `getClientIp`, so each of its users is rate-limited by their own address.
+- Every response is `Cache-Control: no-store` (evidence downloads `private, no-store`), with
+  `nosniff`, `X-Frame-Options: DENY` and a deny-all CSP.
 
 **Correlation**
 

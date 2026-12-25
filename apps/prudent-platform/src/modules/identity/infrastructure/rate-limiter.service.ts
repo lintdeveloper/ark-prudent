@@ -9,8 +9,9 @@ export type RateLimit = { limit: number; windowSeconds: number };
 /** The limits on public authentication endpoints (ADR-013 §9). Per-IP limits come from config. */
 export const RATE_LIMITS = {
   /**
-   * Wrong passwords for one account, from any number of addresses. Only FAILURES count and a correct
-   * password clears the count, so a person signing in often is never limited. Someone deliberately
+   * Attempts on one account, from any number of addresses. Each attempt is counted BEFORE the
+   * password is verified (so a parallel burst cannot outrun the count) and a correct password clears
+   * it, so in effect only failures accumulate and a person signing in often is never limited. Someone deliberately
    * failing against an account can make its owner wait until 15 minutes after they stop: a backoff
    * that ends, never a lock someone must lift (ADR-013 §9).
    */
@@ -30,16 +31,6 @@ export const emailKey = (email: string) => createHash('sha256').update(email.toL
 @Injectable()
 export class RateLimiterService {
   constructor(@Inject(DATABASE) private readonly db: DatabaseClient) {}
-
-  /** Refuse with 429 if `key` has used its window up, WITHOUT counting this attempt. */
-  async check(key: string, { limit, windowSeconds }: RateLimit): Promise<void> {
-    const [row] = await this.db.$queryRaw<{ hits: number; retry_after: number }[]>`
-      SELECT hits,
-        GREATEST(1, CEIL(EXTRACT(EPOCH FROM (window_start + make_interval(secs => ${windowSeconds}) - now()))))::int AS retry_after
-        FROM rate_limit_buckets
-       WHERE key = ${key} AND window_start > now() - make_interval(secs => ${windowSeconds})`;
-    if (row && row.hits >= limit) throw tooMany(row.retry_after);
-  }
 
   /** Forget `key`'s count (a correct password clears the failures before it). */
   async clear(key: string): Promise<void> {

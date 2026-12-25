@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PrudentApiError, createPrudentApi, createPrudentClient } from '@ark-prudent/api-client';
 import { InvitationPreviewSchema, InvitationSchema, MeSchema, SessionSchema } from '@ark-prudent/contracts';
 import { createDatabaseClient, sampleOrgId, sampleUserEmail, seedSampleData } from '@ark-prudent/database';
 import { type Started, httpOk, startProcess, waitFor } from './processes';
@@ -101,6 +102,7 @@ describe('sessions', () => {
     });
     expect(res.status).toBe(200);
     expect(res.envelope).toMatchObject({ status: true, message: 'Signed in' });
+    expect(res.headers.get('cache-control')).toBe('no-store'); // a session token is never cached
     const session = SessionSchema.parse(res.body);
     expect(session.user).toEqual({ email: ADMIN(), displayName: 'Prudent Administrator' });
     const me = await client.send('/v1/me', {}, session.token);
@@ -236,6 +238,18 @@ describe('invitations', () => {
     expect([again.status, again.body.code]).toEqual([409, 'invitation_not_pending']);
   });
 
+  it('refuses to ACCEPT a revoked invitation, and creates no account (S1/session-20)', async () => {
+    const admin = await client.signIn(ADMIN());
+    const inv = InvitationSchema.parse((await invite()).body);
+    const token = tokenOf(linkIn(await sink.waitFor(inv.email)));
+    expect((await post(`/v1/invitations/${inv.id}/revoke`, {}, admin)).status).toBe(200);
+    const accepted = await post('/v1/invitations/accept', { token, password: `p-${randomUUID()}` });
+    expect([accepted.status, accepted.body.code]).toEqual([410, 'invitation_unavailable']);
+    const users = await owner.$queryRaw<{ n: bigint }[]>`
+      SELECT count(*) AS n FROM auth_user WHERE email = ${inv.email}`;
+    expect(users[0]?.n).toBe(0n);
+  });
+
   it('refuses invitations from non-admins, roles that do not fit, and people who already have an account', async () => {
     const asInvestor = await post(
       '/v1/invitations',
@@ -327,6 +341,37 @@ describe('password reset', () => {
   });
 });
 
+describe('password reset, raced (S1/session-20)', () => {
+  it('two simultaneous confirms of one link: exactly one password wins', async () => {
+    const email = sampleUserEmail(T2, 'alpha-user');
+    expect((await post('/v1/auth/password-reset', { email })).status).toBe(200);
+    const token = tokenOf(linkIn(await sink.waitFor(email)));
+    const passwords = [`race-a-${randomUUID()}`, `race-b-${randomUUID()}`];
+    const results = await Promise.all(
+      passwords.map((password) => post('/v1/auth/password-reset/confirm', { token, password })),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 410]);
+    const winner = passwords[results.findIndex((r) => r.status === 200)]!;
+    const loser = passwords.find((p) => p !== winner)!;
+    expect((await post('/v1/auth/sign-in', { email, password: winner })).status).toBe(200);
+    expect((await post('/v1/auth/sign-in', { email, password: loser })).status).toBe(401);
+  });
+});
+
+describe('a suspended user (S1/session-20)', () => {
+  it('loses access at once, whatever their membership says', async () => {
+    const email = sampleUserEmail(T2, 'horizon-user');
+    const token = await client.signIn(email);
+    expect((await client.send('/v1/me', {}, token)).status).toBe(200);
+    // No route suspends a user (memberships are suspended instead); this is the backstop for one
+    // suspended directly, read on every request.
+    await owner.$executeRaw`UPDATE users SET status = 'suspended' WHERE tenant_id = ${T2}::uuid AND email = ${email}`;
+    const after = await client.send('/v1/me', {}, token);
+    expect([after.status, after.body.code]).toEqual([403, 'membership_inactive']);
+    await owner.$executeRaw`UPDATE users SET status = 'active' WHERE tenant_id = ${T2}::uuid AND email = ${email}`;
+  });
+});
+
 describe('rate limits', () => {
   const signIn = (headers: Record<string, string> = {}) =>
     fetch(`${LIMITED}/v1/auth/sign-in`, {
@@ -365,6 +410,54 @@ describe('rate limits', () => {
     expect(res.status).toBe(401);
   });
 
+  it('through the typed client, a portal server gets each user their own bucket (S1/session-20)', async () => {
+    let ip = '';
+    const api = createPrudentApi(
+      createPrudentClient({ baseUrl: LIMITED, portalKey: PORTAL_KEY, getClientIp: () => ip }),
+    );
+    const attempt = () =>
+      api.auth.signIn({ email: `nobody.${randomUUID()}@x.test`, password: 'not-their-password' }).then(
+        () => 200,
+        (e: unknown) => (e instanceof PrudentApiError ? e.status : 0),
+      );
+    ip = `102.90.${Math.floor(Math.random() * 250)}.1`;
+    const first = [];
+    for (let i = 0; i < 4; i++) first.push(await attempt());
+    expect(first).toEqual([401, 401, 401, 429]);
+    // Another user of the same portal server is not held back by the first one's failures.
+    ip = `102.90.${Math.floor(Math.random() * 250)}.2`;
+    expect(await attempt()).toBe(401);
+  });
+
+  it('limits every other public route per client IP too: reset, confirm, invitation lookup and accept (S1/session-20)', async () => {
+    // A fresh email per reset request, so the per-EMAIL limit (3 an hour) cannot be what refuses.
+    const routes: [string, () => object][] = [
+      ['/v1/auth/password-reset', () => ({ email: `nobody.${randomUUID()}@x.test` })],
+      ['/v1/auth/password-reset/confirm', () => ({ token: 'a'.repeat(32), password: 'whatever-pass-1' })],
+      ['/v1/invitations/lookup', () => ({ token: 'b'.repeat(43) })],
+      ['/v1/invitations/accept', () => ({ token: 'c'.repeat(43), password: 'whatever-pass-1' })],
+    ];
+    for (const [path, body] of routes) {
+      const from = {
+        'x-portal-key': PORTAL_KEY,
+        'x-forwarded-for': `102.91.${Math.floor(Math.random() * 250)}.3`,
+      };
+      const statuses = [];
+      for (let i = 0; i < 4; i++)
+        statuses.push(
+          (
+            await fetch(`${LIMITED}${path}`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', ...from },
+              body: JSON.stringify(body()),
+            })
+          ).status,
+        );
+      expect(statuses.slice(0, 3).includes(429), path).toBe(false);
+      expect(statuses[3], path).toBe(429);
+    }
+  });
+
   it('limits guessing one account from many addresses', async () => {
     const email = sampleUserEmail(T, 'meridian-user');
     const statuses = [];
@@ -379,6 +472,24 @@ describe('rate limits', () => {
       );
     expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
     expect(statuses[10]).toBe(429);
+  });
+
+  it('limits guessing one account with a parallel burst: ten answered, the rest refused (S1/session-20)', async () => {
+    // The limit used to be checked, then counted only after the password was verified, so every
+    // request in flight passed the check: thirty parallel guesses were all answered.
+    const email = sampleUserEmail(T2, 'meridian-user'); // signed in by no other test
+    const statuses = await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        post('/v1/auth/sign-in', { email, password: `burst-guess-${i}xx` }, undefined, {
+          'x-portal-key': PORTAL_KEY,
+          'x-forwarded-for': `41.60.0.${i}`,
+        }).then((r) => r.status),
+      ),
+    );
+    expect(statuses.filter((s) => s === 401)).toHaveLength(10);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(20);
+    // The owner waits out the backoff too, exactly as after ten sequential failures.
+    expect((await post('/v1/auth/sign-in', { email, password: RUN_PASSWORD })).status).toBe(429);
   });
 
   it('never limits correct sign-ins, and a correct password clears the failures before it', async () => {
