@@ -31,6 +31,23 @@ describe('loadPlatformConfig', () => {
     });
   });
 
+  it('keeps evidence on disk unless told otherwise, and needs every bucket setting for s3', () => {
+    expect(loadPlatformConfig(base)).toMatchObject({ EVIDENCE_STORAGE: 'disk', S3_REGION: 'auto' });
+    expect(() =>
+      loadPlatformConfig({ ...base, EVIDENCE_STORAGE: 's3', S3_ENDPOINT: 'https://x.example' }),
+    ).toThrow(/S3_BUCKET[\s\S]*S3_ACCESS_KEY_ID[\s\S]*S3_SECRET_ACCESS_KEY/);
+    expect(
+      loadPlatformConfig({
+        ...base,
+        EVIDENCE_STORAGE: 's3',
+        S3_ENDPOINT: 'https://acct.r2.cloudflarestorage.com',
+        S3_BUCKET: 'prudent-evidence',
+        S3_ACCESS_KEY_ID: 'id',
+        S3_SECRET_ACCESS_KEY: 'secret',
+      }),
+    ).toMatchObject({ EVIDENCE_STORAGE: 's3', S3_FORCE_PATH_STYLE: false });
+  });
+
   it('refuses to boot without a session secret, or with a short one', () => {
     const { AUTH_SECRET: _, ...noSecret } = base;
     expect(() => loadPlatformConfig(noSecret)).toThrow(/AUTH_SECRET/);

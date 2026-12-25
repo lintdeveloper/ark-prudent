@@ -10,6 +10,7 @@ import { DatabaseModule } from './infrastructure/database.module';
 import { ApiErrorFilter } from './infrastructure/api-error.filter';
 import { ResponseEnvelopeInterceptor } from './infrastructure/response-envelope';
 import { AuthorizationModule } from './modules/authorization/authorization.module';
+import { ActivityModule } from './modules/activity/activity.module';
 import { AuditTrailModule } from './modules/audit/audit-trail.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { InvitationsModule } from './modules/invitations/invitations.module';
@@ -65,6 +66,7 @@ export class AppModule {
         MonitoringModule,
         MarketModule,
         MilestonesModule,
+        ActivityModule,
         InvitationsModule,
       ],
       controllers: [HealthController],

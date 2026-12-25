@@ -326,6 +326,166 @@ const close = (tenant: string, org: OrgKey, id: string) =>
       closed_by_user_id = ${sampleUserId(tenant, 'prudent-admin')}::uuid WHERE id = ${id}::uuid`,
   );
 
+describe('alerts from other sources (ADR-032)', () => {
+  const HORIZON = 'TX-HORIZON-SOYBEANS';
+  const analyst = (t: string) => sampleUserId(t, 'prudent-analyst');
+  const milestone = (tenant: string, transaction = ALPHA) =>
+    as(tenant, 'prudent', async (tx) => {
+      const id = randomUUID();
+      await tx.$executeRaw`
+        INSERT INTO milestones (id, tenant_id, transaction_id, kind, title, due_date, status, created_by_user_id)
+        VALUES (${id}::uuid, ${tenant}::uuid, ${sampleTransactionId(tenant, transaction)}::uuid, 'activity',
+          'Warehouse audit', '2026-12-01', 'open', ${analyst(tenant)}::uuid)`;
+      return id;
+    });
+  type Row = {
+    rule: string;
+    reportId?: string | null;
+    threshold?: number | null;
+    userId?: string | null;
+    milestoneId?: string | null;
+    title?: string | null;
+    detail?: string | null;
+    facts?: string | null;
+    transaction?: string;
+  };
+  const insert = (tenant: string, r: Row) => {
+    const id = randomUUID();
+    return as(
+      tenant,
+      'prudent',
+      (tx) => tx.$executeRaw`
+        INSERT INTO risk_alerts (id, tenant_id, transaction_id, rule, status, severity, threshold_bps,
+          raised_by_report_id, raised_by_user_id, milestone_id, title, detail, facts, updated_at)
+        VALUES (${id}::uuid, ${tenant}::uuid, ${sampleTransactionId(tenant, r.transaction ?? HORIZON)}::uuid,
+          ${r.rule}, 'open', 'medium', ${r.threshold ?? null}::int, ${r.reportId ?? null}::uuid,
+          ${r.userId ?? null}::uuid, ${r.milestoneId ?? null}::uuid, ${r.title ?? null}, ${r.detail ?? null},
+          ${r.facts ?? null}::jsonb, now())`,
+    ).then(() => id);
+  };
+  const manual = (t: string, over: Partial<Row> = {}) =>
+    insert(t, {
+      rule: 'manual',
+      userId: analyst(t),
+      title: 'Roof damaged',
+      detail: 'Seen on the visit.',
+      ...over,
+    });
+  const price = (t: string, over: Partial<Row> = {}) =>
+    insert(t, {
+      rule: 'adverse_price',
+      threshold: 1000,
+      title: 'Market price below projection',
+      facts: '{"perUnit":"1"}',
+      ...over,
+    });
+
+  it('take exactly one origin per rule', async () => {
+    await expect(manual(t1)).resolves.toBeTruthy();
+    await expect(manual(t1, { userId: null })).rejects.toThrow(/risk_alerts_origin/);
+    await expect(manual(t1, { title: '  ' })).rejects.toThrow(/risk_alerts_origin/);
+    await expect(manual(t1, { detail: null })).rejects.toThrow(/risk_alerts_origin/);
+    await expect(manual(t1, { threshold: 1000 })).rejects.toThrow(/risk_alerts_origin/);
+    await expect(price(t1, { facts: null })).rejects.toThrow(/risk_alerts_origin/);
+    await expect(price(t1, { userId: analyst(t1) })).rejects.toThrow(/risk_alerts_origin/);
+    // No milestone: the trigger refuses before the CHECK is reached.
+    await expect(insert(t1, { rule: 'milestone_overdue', title: 'x', facts: '{}' })).rejects.toThrow(
+      /names a milestone of its own transaction/,
+    );
+    const m = await milestone(t1, HORIZON);
+    await expect(insert(t1, { rule: 'milestone_overdue', milestoneId: m, facts: '{}' })).rejects.toThrow(
+      /risk_alerts_origin/,
+    );
+    // A shortfall still needs its report, as before.
+    await expect(insert(t1, { rule: 'procurement_shortfall', threshold: 1000 })).rejects.toThrow(
+      /raised only by a published report/,
+    );
+    const r = await report(t1, HORIZON);
+    await expect(
+      insert(t1, { rule: 'procurement_shortfall', threshold: 1000, reportId: r, userId: analyst(t1) }),
+    ).rejects.toThrow(/risk_alerts_origin/);
+    await expect(insert(t1, { rule: 'something_else' })).rejects.toThrow(/risk_alerts_(rule|origin)/);
+  });
+
+  it('allow any number of manual alerts, one unresolved per rule, and one per milestone', async () => {
+    await manual(t2);
+    await expect(manual(t2)).resolves.toBeTruthy();
+    const priced = await price(t2);
+    await expect(price(t2)).rejects.toThrow(/risk_alerts_one_unresolved/);
+    const m1 = await milestone(t2, HORIZON);
+    const m2 = await milestone(t2, HORIZON);
+    const late = (m: string) =>
+      insert(t2, { rule: 'milestone_overdue', milestoneId: m, title: 'Milestone overdue', facts: '{}' });
+    await late(m1);
+    await expect(late(m2)).resolves.toBeTruthy();
+    await expect(late(m1)).rejects.toThrow(/risk_alerts_one_unresolved/);
+    await as(
+      t2,
+      'prudent',
+      (tx) => tx.$executeRaw`UPDATE risk_alerts SET status = 'resolved', resolved_at = now(),
+      resolved_by_user_id = ${analyst(t2)}::uuid, resolution_reason = 'Price recovered.' WHERE id = ${priced}::uuid`,
+    );
+    await expect(price(t2)).resolves.toBeTruthy();
+  });
+
+  it("name a milestone only of the alert's own transaction", async () => {
+    const onAlpha = await milestone(t1, ALPHA);
+    await expect(
+      insert(t1, {
+        rule: 'milestone_overdue',
+        milestoneId: onAlpha,
+        title: 'x',
+        facts: '{}',
+        transaction: HORIZON,
+      }),
+    ).rejects.toThrow(/a milestone alert names a milestone of its own transaction/);
+  });
+
+  it('clear a scheduled alert without a report; never clear a manual one; never change origin', async () => {
+    const t = await newTenant(ownerDb, 'alerts-sources');
+    await seedSampleData(ownerDb, t, 'unused');
+    const p = await price(t);
+    const clear = (id: string) =>
+      as(
+        t,
+        'prudent',
+        (tx) => tx.$executeRaw`UPDATE risk_alerts SET status = 'cleared', cleared_at = now(),
+        facts = '{"perUnit":"2"}' WHERE id = ${id}::uuid`,
+      );
+    await expect(clear(p)).resolves.toBe(1);
+    const m = await manual(t);
+    await expect(clear(m)).rejects.toThrow(/risk_alerts_cleared_fields|only a scheduled rule/);
+    for (const change of [
+      `title = 'Other'`,
+      `detail = 'Other'`,
+      `raised_by_user_id = NULL`,
+      `threshold_bps = 500`,
+    ])
+      await expect(
+        as(t, 'prudent', (tx) =>
+          tx.$executeRawUnsafe(`UPDATE risk_alerts SET ${change} WHERE id = $1::uuid`, m),
+        ),
+      ).rejects.toThrow(/identity and origin never change|risk_alerts_origin/);
+    await expect(
+      as(t, 'prudent', (tx) => tx.$executeRaw`UPDATE risk_alerts SET facts = '{}' WHERE id = ${m}::uuid`),
+    ).rejects.toThrow(/risk_alerts_origin|only a scheduled rule/);
+  });
+
+  it('are raised only by Prudent', async () => {
+    const id = randomUUID();
+    await expect(
+      as(
+        t1,
+        'investor-a',
+        (tx) => tx.$executeRaw`
+        INSERT INTO risk_alerts (id, tenant_id, transaction_id, rule, status, severity, raised_by_user_id, title, detail, updated_at)
+        VALUES (${id}::uuid, ${t1}::uuid, ${sampleTransactionId(t1, HORIZON)}::uuid, 'manual', 'open', 'high',
+          ${sampleUserId(t1, 'investor-a')}::uuid, 'x', 'y', now())`,
+      ),
+    ).rejects.toThrow(/row-level security/);
+  });
+});
+
 describe('recommendations', () => {
   it('are recorded only by Prudent, open and unanswered', async () => {
     await expect(recommend(t1, 'alpha')).rejects.toThrow(/only Prudent records|row-level security/);

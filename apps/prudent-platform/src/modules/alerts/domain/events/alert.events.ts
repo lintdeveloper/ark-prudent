@@ -2,7 +2,8 @@ import { DomainEvent } from '../../../../domain/base/domain-event.base';
 import type { RecommendationId, RiskAlertId } from '../value-objects';
 
 type AlertBase = { alertId: string; transactionId: string; rule: string };
-type Observed = { reportId: string; shortfallBps: number; thresholdBps: number; severity: string | null };
+/** A shortfall reading (report, shortfall, threshold), or a scheduled rule's reading, or a manual alert's account. */
+type Observed = { severity: string | null } & Record<string, unknown>;
 
 export class AlertRaised extends DomainEvent<RiskAlertId, AlertBase & Observed> {
   getEventName(): string {

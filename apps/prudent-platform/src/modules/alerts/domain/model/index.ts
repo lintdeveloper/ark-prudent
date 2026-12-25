@@ -12,3 +12,11 @@ export {
   type RiskAlertSnapshot,
 } from './risk-alert.aggregate';
 export { evaluateShortfall, type ShortfallEvaluation, thousandths } from './shortfall';
+export { type Breach } from './risk-alert.aggregate';
+export {
+  type MilestoneInput,
+  type PriceInput,
+  type RuleVerdict,
+  judgeMilestone,
+  judgePrice,
+} from './scheduled-rules';

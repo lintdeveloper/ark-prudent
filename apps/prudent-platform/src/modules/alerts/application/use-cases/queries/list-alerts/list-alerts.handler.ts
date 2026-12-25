@@ -10,7 +10,7 @@ import { ListAlertsQuery } from './list-alerts.query';
 export class ListAlertsHandler implements IUseCase<ListAlertsQuery, AlertView[]> {
   constructor(private readonly membership: MembershipService) {}
 
-  execute({ actor, status }: ListAlertsQuery): Promise<AlertView[]> {
-    return this.membership.asMember(actor, (tx, { member }) => readAlerts(tx, member, { status }));
+  execute({ actor, status, rule }: ListAlertsQuery): Promise<AlertView[]> {
+    return this.membership.asMember(actor, (tx, { member }) => readAlerts(tx, member, { status, rule }));
   }
 }

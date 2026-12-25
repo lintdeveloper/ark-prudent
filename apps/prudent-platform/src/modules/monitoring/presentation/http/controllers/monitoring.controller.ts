@@ -21,6 +21,7 @@ import {
   EVIDENCE_MAX_BYTES,
   EvidenceUploadFieldsSchema,
   PageQuerySchema,
+  ReportListQuerySchema,
   PublishReportRequestSchema,
   ReturnReportRequestSchema,
   UpdateReportRequestSchema,
@@ -44,6 +45,8 @@ import { AttachEvidenceCommand } from '../../../application/use-cases/commands/a
 import { AttachEvidenceHandler } from '../../../application/use-cases/commands/attach-evidence/attach-evidence.handler';
 import { ListReportsQuery } from '../../../application/use-cases/queries/list-reports/list-reports.query';
 import { ListReportsHandler } from '../../../application/use-cases/queries/list-reports/list-reports.handler';
+import { ListBookReportsQuery } from '../../../application/use-cases/queries/list-book-reports/list-book-reports.query';
+import { ListBookReportsHandler } from '../../../application/use-cases/queries/list-book-reports/list-book-reports.handler';
 import { GetReportQuery } from '../../../application/use-cases/queries/get-report/get-report.query';
 import { GetReportHandler } from '../../../application/use-cases/queries/get-report/get-report.handler';
 import { GetEvidenceContentQuery } from '../../../application/use-cases/queries/get-evidence-content/get-evidence-content.query';
@@ -65,6 +68,7 @@ export class MonitoringController {
   constructor(
     private readonly draftReport: DraftReportHandler,
     private readonly listReports: ListReportsHandler,
+    private readonly listBookReports: ListBookReportsHandler,
     private readonly getReport: GetReportHandler,
     private readonly updateReport: UpdateReportHandler,
     private readonly attachEvidenceToReport: AttachEvidenceHandler,
@@ -80,6 +84,21 @@ export class MonitoringController {
   create(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Body() body: unknown) {
     return this.draftReport.execute(
       new DraftReportCommand(actor, id, parseInput(CreateReportRequestSchema, body)),
+    );
+  }
+
+  @Get('reports')
+  @RequireRoles(...EVERYONE)
+  @ResponseMessage('Reports retrieved')
+  async listBook(@CurrentActor() actor: ActorContext, @Query() query: unknown) {
+    const { status, transactionId, ...paging } = parseInput(
+      ReportListQuerySchema.extend(PageQuerySchema.shape).strict(),
+      query,
+    );
+    return paginate(
+      await this.listBookReports.execute(new ListBookReportsQuery(actor, { status, transactionId })),
+      (r) => r.id,
+      paging,
     );
   }
 

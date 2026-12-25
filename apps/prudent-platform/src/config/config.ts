@@ -19,6 +19,24 @@ export const PlatformConfigSchema = z
     OPENAPI_ENABLED: booleanFlagField.default(false),
     /** Where evidence files are kept (ADR-026). Deployed, this must be a persistent volume. */
     EVIDENCE_DIR: z.string().min(1).default('var/evidence'),
+    /**
+     * `disk` keeps evidence under EVIDENCE_DIR; `s3` in a private S3-compatible bucket, Cloudflare R2
+     * deployed (ADR-032). The S3_* settings are required with `s3` and ignored otherwise.
+     */
+    EVIDENCE_STORAGE: z.enum(['disk', 's3']).default('disk'),
+    /** R2: `https://<account id>.r2.cloudflarestorage.com` (or the `.eu.` jurisdiction endpoint). */
+    S3_ENDPOINT: httpUrlField.optional(),
+    S3_REGION: z.string().min(1).default('auto'),
+    S3_BUCKET: z.string().min(3).max(63).optional(),
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    /** Local S3 servers need path-style URLs; R2 accepts either. */
+    S3_FORCE_PATH_STYLE: booleanFlagField.default(false),
+    /**
+     * How often the scheduled alert rules (adverse price, overdue milestone) run for every tenant,
+     * in seconds (ADR-032). 0 turns the schedule off; POST /v1/alerts/evaluate still runs them.
+     */
+    ALERT_SWEEP_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(900),
     CORS_ORIGINS: z
       .string()
       .default('')
@@ -62,6 +80,10 @@ export const PlatformConfigSchema = z
     AUTH_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(10_000).default(30),
   })
   .superRefine((c, ctx) => {
+    if (c.EVIDENCE_STORAGE === 's3')
+      for (const key of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const)
+        if (!c[key])
+          ctx.addIssue({ code: 'custom', path: [key], message: 'required when EVIDENCE_STORAGE is s3' });
     // Refuse at boot what would otherwise be a documented-but-unenforced rule.
     const deployed = c.APP_ENV === 'staging' || c.APP_ENV === 'production';
     if (deployed) {

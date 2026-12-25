@@ -9,3 +9,4 @@ export * from './organizations';
 export * from './transaction-amendments';
 export * from './envelope';
 export * from './auth';
+export * from './activity';

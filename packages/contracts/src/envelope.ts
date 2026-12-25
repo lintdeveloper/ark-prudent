@@ -108,6 +108,7 @@ export const ERROR_CATALOGUE = {
   report_not_submitted: { status: 409, message: 'This report has not been submitted for review.' },
   report_not_amendable: { status: 409, message: 'Only a published report can be amended.' },
   report_already_amended: { status: 409, message: 'This report already has an amendment.' },
+  transaction_closed: { status: 409, message: 'This transaction is closed.' },
   alert_not_open: { status: 409, message: 'Only an open alert can be acknowledged.' },
   alert_already_resolved: { status: 409, message: 'This alert is already resolved.' },
   recommendation_not_open: { status: 409, message: 'This recommendation is already closed.' },
@@ -129,6 +130,16 @@ export const ERROR_CATALOGUE = {
   registration_taken: {
     status: 409,
     message: 'An organization with this registration is already recorded.',
+  },
+  membership_ended: { status: 409, message: 'This membership has ended and cannot change.' },
+  membership_status_unchanged: { status: 409, message: 'The membership already has that status or role.' },
+  membership_self_change: {
+    status: 409,
+    message: 'You cannot change your own membership. Ask another administrator.',
+  },
+  membership_last_admin: {
+    status: 409,
+    message: 'This is the last active Prudent administrator. Make someone else an administrator first.',
   },
   organization_archived: { status: 409, message: 'This organization is archived, so it cannot be changed.' },
   organization_status_unchanged: { status: 409, message: 'The organization already has that status.' },

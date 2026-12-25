@@ -1,6 +1,7 @@
 import type { AlertObservation, AlertStatus, Recommendation, RiskAlert } from '@ark-prudent/contracts';
 import { Prisma, type Tx } from '@ark-prudent/database';
 import type { Member } from '../../../organizations/domain/membership';
+import { todayUtc } from '../../../../application/clock';
 import { iso } from '../../../transactions/infrastructure/persistence/transaction-read';
 import { visibleTransactions } from '../../../transactions/infrastructure/persistence/visibility';
 
@@ -12,7 +13,13 @@ type AlertRow = {
   rule: RiskAlert['rule'];
   status: AlertStatus;
   severity: RiskAlert['severity'];
-  thresholdBps: number;
+  thresholdBps: number | null;
+  title: string | null;
+  detail: string | null;
+  facts: Record<string, unknown> | null;
+  milestoneId: string | null;
+  raisedById: string | null;
+  raisedByName: string | null;
   raisedAt: Date;
   ackById: string | null;
   ackByName: string | null;
@@ -33,12 +40,13 @@ type AlertRow = {
 export async function readAlerts(
   tx: Tx,
   member: Member,
-  filter: { id?: string; transactionId?: string; status?: AlertStatus },
+  filter: { id?: string; transactionId?: string; status?: AlertStatus; rule?: RiskAlert['rule'] },
 ): Promise<RiskAlert[]> {
   const where = [visibleTransactions(member)];
   if (filter.id) where.push(Prisma.sql`a.id = ${filter.id}::uuid`);
   if (filter.transactionId) where.push(Prisma.sql`a.transaction_id = ${filter.transactionId}::uuid`);
   if (filter.status) where.push(Prisma.sql`a.status = ${filter.status}`);
+  if (filter.rule) where.push(Prisma.sql`a.rule = ${filter.rule}`);
   const rows = await tx.$queryRaw<AlertRow[]>`
     SELECT a.id::text AS id, a.transaction_id::text AS "transactionId", t.reference AS "transactionReference", t.unit,
            a.rule, a.status, a.severity, a.threshold_bps AS "thresholdBps", a.raised_at AS "raisedAt",
@@ -47,8 +55,11 @@ export async function readAlerts(
            a.cleared_at AS "clearedAt", cr.id::text AS "clearedReportId", cr.reference AS "clearedReference",
            cr.revision AS "clearedRevision",
            rv.id::text AS "resolvedById", rv.display_name AS "resolvedByName", a.resolved_at AS "resolvedAt",
-           a.resolution_reason AS "resolutionReason", a.updated_at AS "updatedAt"
+           a.resolution_reason AS "resolutionReason", a.updated_at AS "updatedAt",
+           a.title, a.detail, a.facts, a.milestone_id::text AS "milestoneId",
+           rb.id::text AS "raisedById", rb.display_name AS "raisedByName"
       FROM risk_alerts a
+      LEFT JOIN users rb ON rb.id = a.raised_by_user_id
       JOIN transactions t ON t.id = a.transaction_id
       LEFT JOIN users ak ON ak.id = a.acknowledged_by_user_id
       LEFT JOIN users rv ON rv.id = a.resolved_by_user_id
@@ -77,23 +88,32 @@ export async function readAlerts(
       transactionId: a.transactionId,
       transactionReference: a.transactionReference,
       rule: a.rule,
+      title: titleOf(a),
+      detail: a.detail,
       status: a.status,
       severity: a.severity,
       thresholdBps: a.thresholdBps,
       unit: a.unit,
-      latest: own[own.length - 1]!,
+      latest: own.at(-1) ?? null,
       observations: own,
+      market: a.rule === 'adverse_price' ? (a.facts as RiskAlert['market']) : null,
+      milestone:
+        a.rule === 'milestone_overdue'
+          ? milestoneReading(a.facts, a.clearedAt ?? a.resolvedAt, todayUtc())
+          : null,
+      raisedBy: a.raisedById ? { id: a.raisedById, name: a.raisedByName ?? '' } : null,
       raisedAt: iso(a.raisedAt)!,
       acknowledged: a.ackById
         ? { by: { id: a.ackById, name: a.ackByName ?? '' }, at: iso(a.ackAt)!, note: a.ackNote }
         : null,
-      cleared:
-        a.clearedAt && a.clearedReportId
-          ? {
-              at: iso(a.clearedAt)!,
-              report: { id: a.clearedReportId, reference: a.clearedReference!, revision: a.clearedRevision! },
-            }
-          : null,
+      cleared: a.clearedAt
+        ? {
+            at: iso(a.clearedAt)!,
+            report: a.clearedReportId
+              ? { id: a.clearedReportId, reference: a.clearedReference!, revision: a.clearedRevision! }
+              : null,
+          }
+        : null,
       resolved: a.resolvedById
         ? {
             by: { id: a.resolvedById, name: a.resolvedByName ?? '' },
@@ -104,6 +124,29 @@ export async function readAlerts(
       updatedAt: iso(a.updatedAt)!,
     };
   });
+}
+
+/**
+ * The milestone behind a milestone alert. Days overdue are counted at read time, from the due date
+ * it breached against to the day the alert cleared or was resolved — or to today while it is
+ * open — so the stored reading does not change, and record an event, daily; and a closed alert
+ * stops counting (review fix).
+ */
+export function milestoneReading(
+  facts: Record<string, unknown> | null,
+  closedAt: Date | null,
+  today: string,
+): RiskAlert['milestone'] {
+  const f = facts as { id: string; title: string; kind: string; dueDate: string };
+  const until = closedAt ? closedAt.toISOString().slice(0, 10) : today;
+  const days = Math.round((Date.parse(until) - Date.parse(f.dueDate)) / 86_400_000);
+  return { id: f.id, title: f.title, kind: f.kind, dueDate: f.dueDate, daysOverdue: Math.max(days, 0) };
+}
+
+/** The line an alert is known by. Rules name themselves; a manual alert carries Prudent's own title. */
+function titleOf(a: { rule: RiskAlert['rule']; title: string | null }): string {
+  if (a.title) return a.title;
+  return a.rule === 'procurement_shortfall' ? 'Procurement below expectation' : a.rule;
 }
 
 type RecommendationRow = Omit<Recommendation, 'createdBy' | 'createdAt' | 'investeeResponse' | 'closed'> & {
@@ -120,21 +163,33 @@ type RecommendationRow = Omit<Recommendation, 'createdBy' | 'createdAt' | 'inves
   closureNote: string | null;
 };
 
+/** Overdue is computed, never stored (GIAS 15.2): open and past its due date, in Lagos time. */
+const OVERDUE = Prisma.sql`r.status = 'open' AND r.due_date IS NOT NULL
+  AND r.due_date < (now() AT TIME ZONE 'Africa/Lagos')::date`;
+
 export async function readRecommendations(
   tx: Tx,
   member: Member,
-  filter: { id?: string; transactionId?: string },
+  filter: {
+    id?: string;
+    transactionId?: string;
+    status?: Recommendation['status'];
+    overdue?: boolean;
+    responsibleParty?: Recommendation['responsibleParty'];
+  },
 ): Promise<Recommendation[]> {
   const where = [visibleTransactions(member)];
   if (filter.id) where.push(Prisma.sql`r.id = ${filter.id}::uuid`);
   if (filter.transactionId) where.push(Prisma.sql`r.transaction_id = ${filter.transactionId}::uuid`);
+  if (filter.status) where.push(Prisma.sql`r.status = ${filter.status}`);
+  if (filter.responsibleParty) where.push(Prisma.sql`r.responsible_party = ${filter.responsibleParty}`);
+  // The same definition of overdue as the column below, so the filter and the flag never disagree.
+  if (filter.overdue !== undefined) where.push(Prisma.sql`(${OVERDUE}) = ${filter.overdue}`);
   const rows = await tx.$queryRaw<RecommendationRow[]>`
     SELECT r.id::text AS id, r.transaction_id::text AS "transactionId", r.alert_id::text AS "alertId",
            r.title, r.action, r.priority, r.responsible_party AS "responsibleParty",
            to_char(r.due_date, 'YYYY-MM-DD') AS "dueDate", r.status,
-           -- Overdue is computed, never stored (GIAS 15.2): open and past its due date, in Lagos time.
-           (r.status = 'open' AND r.due_date IS NOT NULL
-             AND r.due_date < (now() AT TIME ZONE 'Africa/Lagos')::date) AS overdue,
+           (${OVERDUE}) AS overdue,
            cb.id::text AS "createdById", cb.display_name AS "createdByName", r.created_at AS "createdAt",
            r.investee_response AS response, rb.id::text AS "respondedById", rb.display_name AS "respondedByName",
            r.responded_at AS "respondedAt",

@@ -6,6 +6,57 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-16: the backend before the portals (ADR-032)
+
+- **People can leave.** Prudent administrators suspend, reactivate and end memberships, and change a
+  member's role, each with a reason (`/v1/memberships/:id/...`). Suspending or ending signs the
+  person out at once. Ended is final. Nobody changes their own membership, and the last active
+  Prudent administrator cannot be removed or demoted. The database enforces both, with the
+  administrators locked before they are counted, so two administrators demoting each other at once
+  cannot both succeed.
+- **History you can read.** `GET /v1/transactions/:id/activity` gives both parties a transaction's
+  history with names. `GET /v1/audit` and `GET /v1/audit/verify` give administrators the tenant's
+  audit trail and a check of its hash chain. Row-level security now decides who reads which audit
+  entries: investors and investees see only party activity on their own transactions.
+- **Queues across the book.** `GET /v1/reports?status=submitted` is the verification queue.
+  `GET /v1/recommendations?status=open&overdue=true` lists the late actions.
+- **Alerts from more than reports.**
+  - Prudent's operators raise an alert from what they saw (`POST /v1/transactions/:id/alerts`).
+  - Scheduled rules raise one when the market price falls more than the transaction's threshold
+    below the projected sale price (high from twice the threshold or below the price paid), and one
+    for each overdue milestone (high for a repayment).
+  - Scheduled alerts update, clear and reopen as the condition changes. A simulated, stale or
+    missing price never raises or clears one.
+  - The rules run in the API every `ALERT_SWEEP_INTERVAL_SECONDS` (default 900), and on demand with
+    `POST /v1/alerts/evaluate`.
+  - `GET /v1/alerts?rule=` filters by rule.
+  - **Contract change:** a `RiskAlert` now carries `title`, `detail`, `market`, `milestone` and
+    `raisedBy`, and `latest`, `thresholdBps` and `cleared.report` may be `null`. No portal reads
+    alerts yet.
+- **Evidence in a bucket.** `EVIDENCE_STORAGE=s3` with the `S3_*` settings keeps evidence in a
+  private S3-compatible bucket (Cloudflare R2 deployed; `adobe/s3mock` locally and in CI), with the
+  same hash checks as on disk. A damaged object is refused, and repaired by re-uploading the file.
+  The disk remains the default.
+- **Fixed in-session, found by the integration test:** the first version of the per-rule alert
+  CHECK let a manual alert through with no detail, because a CHECK passes when it evaluates to
+  NULL. Migration `20270102110100_alert_origin_not_null` makes it NULL-safe.
+- **Fixed in-session, found in review:**
+  - The scheduled rules evaluated a whole tenant in one transaction and could deadlock with a report
+    publication. Each transaction is now evaluated in its own short transaction, and gives up a lock
+    wait before PostgreSQL's deadlock check. A busy transaction is reported as `skipped` and is
+    picked up on the next run.
+  - Two administrators demoting each other at once could deadlock, answered 500. Membership changes
+    in a tenant are now serialized.
+  - A resolved milestone alert kept counting days overdue, and a cleared alert lost the due date it
+    was overdue against.
+  - An audit cursor beyond the bigint range answered 500. It is now a 400.
+  - The sweep now waits for a pass in progress before the database disconnects.
+- The evidence-bucket e2e runs against a real bucket when `S3_TEST_*` is set, and deletes what it
+  wrote. Run once against Cloudflare R2 (2026-12-25): passed.
+- **Not built:** re-joining after an ended membership under the same email. Suspend anyone who may
+  return.
+- ADR-031's date corrected to 2026-12-25, and its status to merged (PR #10).
+
 ### S1/session-15: organization profiles and transaction amendments (ADR-031)
 
 Closes assessment §3A, "create and manage investee profiles and transaction records", which no

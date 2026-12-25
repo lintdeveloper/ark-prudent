@@ -17,11 +17,15 @@ import { ORGANIZATION_REPOSITORY } from './domain/repositories';
 import { PrismaOrganizationRepository } from './infrastructure/persistence/prisma-organization.repository';
 import { OrganizationProfilesController } from './presentation/http/controllers/organization-profiles.controller';
 import { AuditTrailModule } from '../audit/audit-trail.module';
+import { ChangeMembershipHandler } from './application/use-cases/commands/change-membership/change-membership.handler';
+import { MEMBERSHIP_REPOSITORY } from './domain/repositories/membership.repository';
+import { PrismaMembershipRepository } from './infrastructure/persistence/prisma-membership.repository';
+import { MembershipsController } from './presentation/http/controllers/memberships.controller';
 
 /** Organizations, memberships and the caller's own identity (ADR-023), one handler per use case. */
 @Module({
   imports: [AuditTrailModule],
-  controllers: [OrganizationsController, OrganizationProfilesController],
+  controllers: [OrganizationsController, OrganizationProfilesController, MembershipsController],
   providers: [
     MembershipService,
     GetMeHandler,
@@ -36,6 +40,8 @@ import { AuditTrailModule } from '../audit/audit-trail.module';
     ReactivateOrganizationHandler,
     ArchiveOrganizationHandler,
     { provide: ORGANIZATION_REPOSITORY, useClass: PrismaOrganizationRepository },
+    ChangeMembershipHandler,
+    { provide: MEMBERSHIP_REPOSITORY, useClass: PrismaMembershipRepository },
   ],
   exports: [MembershipService],
 })

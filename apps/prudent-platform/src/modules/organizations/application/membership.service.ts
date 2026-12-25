@@ -34,6 +34,47 @@ export class MembershipService {
     });
   }
 
+  /** Every tenant, for scheduled work that runs across them (ADR-032). Lists ids and nothing else. */
+  async tenantIds(): Promise<string[]> {
+    const rows = await this.db.$queryRaw<{ id: string }[]>`SELECT prudent_tenant_ids()::text AS id`;
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Scheduled work with no person behind it (ADR-032): runs AS the tenant's active Prudent
+   * organization, under the same RLS narrowing as a member of it. The member it hands over names no
+   * user (`userId` is empty), so anything that records a person must not be called from here.
+   * Returns null when the tenant has no active Prudent organization.
+   */
+  asPrudentOrganization<T>(
+    tenantId: string,
+    fn: (tx: Tx, ctx: MemberContext) => Promise<T>,
+  ): Promise<T | null> {
+    const tenant = tenantScope(tenantId);
+    return withTenantTx(this.db, tenant, async (tx) => {
+      const [org] = await tx.$queryRaw<{ id: string; name: string; createdAt: Date }[]>`
+        SELECT id::text AS id, name, created_at AS "createdAt" FROM organizations
+         WHERE type = 'prudent' AND status = 'active' ORDER BY created_at, id LIMIT 1`;
+      if (!org) return null;
+      const scope = organizationScope(tenant, org.id);
+      await setOrganizationContext(tx, scope);
+      const member: Member = {
+        userId: '',
+        externalId: 'system:alert-rules',
+        displayName: 'Alert rules',
+        role: 'prudent_analyst',
+        organization: {
+          id: org.id,
+          type: 'prudent',
+          name: org.name,
+          status: 'active',
+          createdAt: org.createdAt.toISOString(),
+        },
+      };
+      return fn(tx, { member, scope });
+    });
+  }
+
   /** The caller's membership on its own (the route guard's role check), or a 403 with the reason. */
   resolve(actor: ActorContext): Promise<Member> {
     return withTenantTx(this.db, tenantScope(actor.tenantId), (tx) => this.lookup(tx, actor));
