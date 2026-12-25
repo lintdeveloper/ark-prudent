@@ -1,6 +1,6 @@
 # ADR-034: A repayment recorded in error is reversed by a compensating entry, never edited
 
-**Status:** Accepted — built in S1/session-18 on a branch; not merged, not deployed
+**Status:** Accepted — built in S1/session-18 and merged to develop (PR #15); not deployed yet
 **Date:** 2026-12-25 · **Session:** S1/session-18
 **Supersedes / amends:** amends ADR-033 (a closure no longer waits on procurement and repayment
 milestones, which are computed and never stored as met); builds on the principal ledger of ADR-026

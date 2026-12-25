@@ -5,8 +5,8 @@ import {
   PositiveDecimalSchema,
   PositiveMoneySchema,
   TimestampSchema,
-  TransactionSchema,
-} from './monitoring';
+} from './primitives';
+import { TransactionSchema } from './transactions';
 
 /**
  * Corrections and amendments to a transaction's terms (ADR-031).

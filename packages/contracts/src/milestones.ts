@@ -5,8 +5,9 @@ import {
   PersonRefSchema,
   PositiveDecimalSchema,
   PositiveMoneySchema,
+  ReportRefSchema,
   TimestampSchema,
-} from './monitoring';
+} from './primitives';
 
 /**
  * Milestones agreed on a transaction (ADR-030).
@@ -73,8 +74,6 @@ export const MilestoneListQuerySchema = z
   .object({ status: z.enum(MILESTONE_STATUSES).optional(), kind: z.enum(MILESTONE_KINDS).optional() })
   .strict();
 export type MilestoneListQuery = z.infer<typeof MilestoneListQuerySchema>;
-
-const ReportRefSchema = z.object({ id: z.uuid(), reference: z.string(), revision: z.number().int() });
 
 /** The verified record that a milestone's progress comes from. */
 export const MilestoneBasisSchema = z.discriminatedUnion('kind', [

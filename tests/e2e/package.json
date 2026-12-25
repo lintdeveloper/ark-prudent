@@ -9,6 +9,7 @@
     "lint": "eslint ."
   },
   "devDependencies": {
+    "@ark-prudent/api-client": "workspace:*",
     "@ark-prudent/auth": "workspace:*",
     "@ark-prudent/contracts": "workspace:*",
     "@ark-prudent/database": "workspace:*",

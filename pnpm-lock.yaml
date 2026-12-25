@@ -552,6 +552,9 @@ importers:
 
   tests/e2e:
     devDependencies:
+      '@ark-prudent/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@ark-prudent/auth':
         specifier: workspace:*
         version: link:../../packages/auth

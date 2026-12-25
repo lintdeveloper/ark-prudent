@@ -1,5 +1,55 @@
 import { z } from 'zod';
-import { OrganizationSchema, PersonRefSchema, TimestampSchema } from './monitoring';
+import { PersonRefSchema, TimestampSchema } from './primitives';
+
+/** Organizations, the signed-in person and memberships (ADR-023). */
+/** An organization's category. `type`, lowercase, as Stripe, Paystack and GitHub name a category. */
+export const ORGANIZATION_TYPES = ['prudent', 'investor', 'investee'] as const;
+export type OrganizationType = (typeof ORGANIZATION_TYPES)[number];
+
+export const OrganizationSchema = z.object({
+  id: z.uuid(),
+  type: z.enum(ORGANIZATION_TYPES),
+  name: z.string(),
+  status: z.enum(['active', 'suspended', 'archived']),
+  createdAt: TimestampSchema,
+});
+export type Organization = z.infer<typeof OrganizationSchema>;
+
+export const OrganizationRefSchema = z.object({ id: z.uuid(), name: z.string() });
+
+/** GET /v1/me: who the caller is, as resolved from the database (not from the token alone). */
+export const MeSchema = z.object({
+  user: z.object({ id: z.uuid(), displayName: z.string() }),
+  organization: OrganizationSchema,
+  role: z.string(),
+});
+export type Me = z.infer<typeof MeSchema>;
+
+export const MembershipSchema = z.object({
+  id: z.uuid(),
+  userId: z.uuid(),
+  email: z.string().nullable(),
+  displayName: z.string(),
+  role: z.string(),
+  status: z.enum(['active', 'suspended', 'ended']),
+  effectiveFrom: TimestampSchema,
+  effectiveTo: TimestampSchema.nullable(),
+  /** Why and when the status last changed (suspended, reactivated or ended); null if it never has. */
+  statusReason: z.string().nullable(),
+  statusChangedAt: TimestampSchema.nullable(),
+});
+export type Membership = z.infer<typeof MembershipSchema>;
+
+export const MembershipStatusRequestSchema = z
+  .object({ reason: z.string().trim().min(1).max(1000) })
+  .strict();
+export const ChangeMembershipRequestSchema = z
+  .object({
+    role: z.enum(['prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee']),
+    reason: z.string().trim().min(1).max(1000),
+  })
+  .strict();
+export type ChangeMembershipRequest = z.infer<typeof ChangeMembershipRequestSchema>;
 
 /**
  * Organization profiles (ADR-031). An investee or investor as Prudent records it: who the company
