@@ -3,7 +3,13 @@ import type { OrganizationType } from '@ark-prudent/contracts';
 import type { Tx } from '@ark-prudent/database';
 import { Money } from '../../../../domain/value-objects/money.vo';
 import type { Member } from '../../../organizations/domain/membership';
-import { type Party, Repayment, Transaction, type TransactionSnapshot } from '../../domain/model';
+import {
+  type AmendmentContext,
+  type Party,
+  Repayment,
+  Transaction,
+  type TransactionSnapshot,
+} from '../../domain/model';
 import type { ITransactionRepository } from '../../domain/repositories';
 import type { TransactionId } from '../../domain/value-objects';
 import { visibleTransactions } from './visibility';
@@ -86,5 +92,49 @@ export class PrismaTransactionRepository implements ITransactionRepository {
         VALUES (${r.id.value}::uuid, ${s.tenantId}::uuid, ${s.id}::uuid, ${r.amount.amount}, ${r.receivedOn}::date,
                 ${r.reference}, ${r.recordedByUserId}::uuid)`;
     }
+    const amendment = transaction.pendingAmendment;
+    if (amendment) {
+      // The sequence is decided under the transaction row's lock, so it is gapless; the trigger
+      // `prudent_guard_transaction_amendment` checks it again, and the deferred
+      // `transactions_change_recorded` refuses the new terms at commit without this row.
+      await tx.$executeRaw`
+        INSERT INTO transaction_amendments (id, tenant_id, transaction_id, sequence, kind, reason,
+          amendment_reference, effective_date, changes, made_by_user_id)
+        VALUES (${amendment.id.value}::uuid, ${s.tenantId}::uuid, ${s.id}::uuid,
+          (SELECT COALESCE(MAX(sequence), 0) + 1 FROM transaction_amendments WHERE transaction_id = ${s.id}::uuid),
+          ${amendment.kind}, ${amendment.reason}, ${amendment.amendmentReference}, ${amendment.effectiveDate}::date,
+          ${JSON.stringify(amendment.changes)}::jsonb, ${amendment.byUserId}::uuid)`;
+      await tx.$executeRaw`
+        UPDATE transactions
+           SET commodity = ${s.commodity}, unit = ${s.unit}, capital_deployed_kobo = ${s.capitalDeployed}::bigint,
+               expected_volume = ${s.expectedVolume}::numeric, procurement_price_kobo = ${s.procurementPrice}::bigint,
+               projected_sale_price_kobo = ${s.projectedSalePrice}::bigint, start_date = ${s.startDate}::date,
+               maturity_date = ${s.maturityDate}::date, deviation_threshold_bps = ${s.deviationThresholdBps},
+               updated_at = now()
+         WHERE id = ${s.id}::uuid`;
+    }
+  }
+
+  async findAmendmentContext(id: TransactionId, tx: Tx): Promise<AmendmentContext> {
+    const [facts] = await tx.$queryRaw<
+      { hasReport: boolean; latestReportPeriodEnd: string | null; accessEnded: boolean }[]
+    >`
+      SELECT EXISTS (SELECT 1 FROM monitoring_reports WHERE transaction_id = ${id.value}::uuid) AS "hasReport",
+             (SELECT to_char(MAX(period_end), 'YYYY-MM-DD') FROM monitoring_reports
+               WHERE transaction_id = ${id.value}::uuid) AS "latestReportPeriodEnd",
+             EXISTS (SELECT 1 FROM transaction_access_grants
+                      WHERE transaction_id = ${id.value}::uuid AND status = 'ended') AS "accessEnded"`;
+    const milestones = await tx.$queryRaw<{ title: string; dueDate: string; targetAmount: string | null }[]>`
+      SELECT title, to_char(due_date, 'YYYY-MM-DD') AS "dueDate", target_amount_kobo::text AS "targetAmount"
+        FROM milestones WHERE transaction_id = ${id.value}::uuid AND status = 'open'`;
+    return {
+      hasReport: facts!.hasReport,
+      latestReportPeriodEnd: facts!.latestReportPeriodEnd,
+      investorAccessEnded: facts!.accessEnded,
+      openMilestones: milestones.map((m) => ({
+        ...m,
+        targetAmount: m.targetAmount === null ? null : BigInt(m.targetAmount),
+      })),
+    };
   }
 }

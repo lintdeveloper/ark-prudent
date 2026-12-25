@@ -6,6 +6,7 @@ import {
   IDEMPOTENT_REPLAYED_HEADER,
   PageQuerySchema,
   RecordRepaymentRequestSchema,
+  AmendTransactionRequestSchema,
 } from '@ark-prudent/contracts';
 import type { Response } from 'express';
 import { ResponseMessage, paginate } from '../../../../../infrastructure/response-envelope';
@@ -19,6 +20,10 @@ import { RecordRepaymentCommand } from '../../../application/use-cases/commands/
 import { RecordRepaymentHandler } from '../../../application/use-cases/commands/record-repayment/record-repayment.handler';
 import { ListTransactionsQuery } from '../../../application/use-cases/queries/list-transactions/list-transactions.query';
 import { ListTransactionsHandler } from '../../../application/use-cases/queries/list-transactions/list-transactions.handler';
+import { AmendTransactionCommand } from '../../../application/use-cases/commands/amend-transaction/amend-transaction.command';
+import { AmendTransactionHandler } from '../../../application/use-cases/commands/amend-transaction/amend-transaction.handler';
+import { ListAmendmentsQuery } from '../../../application/use-cases/queries/list-amendments/list-amendments.query';
+import { ListAmendmentsHandler } from '../../../application/use-cases/queries/list-amendments/list-amendments.handler';
 import { GetTransactionQuery } from '../../../application/use-cases/queries/get-transaction/get-transaction.query';
 import { GetTransactionHandler } from '../../../application/use-cases/queries/get-transaction/get-transaction.handler';
 import { ListAccessGrantsQuery } from '../../../application/use-cases/queries/list-access-grants/list-access-grants.query';
@@ -38,6 +43,8 @@ const uuid = new ParseUUIDPipe({ version: undefined });
 @Controller('v1/transactions')
 export class TransactionsController {
   constructor(
+    private readonly amendTransaction: AmendTransactionHandler,
+    private readonly listAmendments: ListAmendmentsHandler,
     private readonly listTransactions: ListTransactionsHandler,
     private readonly openTransaction: OpenTransactionHandler,
     private readonly getTransaction: GetTransactionHandler,
@@ -87,6 +94,33 @@ export class TransactionsController {
       await this.listAccessGrants.execute(new ListAccessGrantsQuery(actor, id)),
       (g) => g.id,
       paging,
+    );
+  }
+
+  @Get(':id/amendments')
+  @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee')
+  @ResponseMessage('Amendments retrieved')
+  async amendments(
+    @CurrentActor() actor: ActorContext,
+    @Param('id', uuid) id: string,
+    @Query() query: unknown,
+  ) {
+    const paging = parseInput(PageQuerySchema.strict(), query);
+    return paginate(
+      await this.listAmendments.execute(new ListAmendmentsQuery(actor, id)),
+      (a) => a.id,
+      paging,
+    );
+  }
+
+  /** Correct a data-entry error (with a reason) or record an agreed amendment (with its reference). */
+  @Post(':id/amendments')
+  @HttpCode(201)
+  @RequireRoles('prudent_admin', 'prudent_analyst')
+  @ResponseMessage('Transaction amended')
+  amend(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Body() body: unknown) {
+    return this.amendTransaction.execute(
+      new AmendTransactionCommand(actor, id, parseInput(AmendTransactionRequestSchema, body)),
     );
   }
 

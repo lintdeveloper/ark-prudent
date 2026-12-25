@@ -47,3 +47,10 @@ export class AccessGrantId extends Id {
     return new this(id, { fromStorage: true });
   }
 }
+
+/** One correction or amendment's identity. */
+export class AmendmentId extends Id {
+  public static create(): AmendmentId {
+    return new this(uuidv7());
+  }
+}
