@@ -156,23 +156,16 @@ describe('milestones', () => {
     ).rejects.toThrow(/in its own tenant/);
   });
 
-  it("can still be cancelled after the transaction's term moves under them", async () => {
+  it("never have the transaction's term moved under them (ADR-031)", async () => {
+    // ADR-030 let a milestone be cancelled after its transaction's maturity moved before it. The
+    // transaction guard now refuses that move at the source, whoever writes it.
     const t3 = await newTenant(ownerDb, 'milestones-3');
     await seedSampleData(ownerDb, t3, 'unused');
-    const id = await insert(t3, 'prudent', { kind: 'activity', dueDate: '2027-03-01' });
-    await ownerDb.$executeRaw`UPDATE transactions SET maturity_date = '2027-02-01'
-      WHERE id = ${sampleTransactionId(t3, ALPHA)}::uuid`;
-    await as(
-      t3,
-      'prudent',
-      (tx) => tx.$executeRaw`
-      UPDATE milestones SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'Term shortened',
-             cancelled_by_user_id = ${sampleUserId(t3, 'prudent-admin')}::uuid WHERE id = ${id}::uuid`,
-    );
-    const [row] = await ownerDb.$queryRaw<
-      { status: string }[]
-    >`SELECT status FROM milestones WHERE id = ${id}::uuid`;
-    expect(row!.status).toBe('cancelled');
+    await insert(t3, 'prudent', { kind: 'activity', dueDate: '2027-03-01' });
+    await expect(
+      ownerDb.$executeRaw`UPDATE transactions SET maturity_date = '2027-02-01'
+        WHERE id = ${sampleTransactionId(t3, ALPHA)}::uuid`,
+    ).rejects.toThrow(/due after the new maturity date/);
   });
 
   it('carry a note only when achieved', async () => {
