@@ -161,6 +161,22 @@ describe('A11: Prudent creates and manages investees, investors and transaction 
     });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     financierId = OrganizationProfileSchema.parse(created.body).id;
+    const corrected = await patch('prudent-analyst', `/v1/organizations/${financierId}`, {
+      country: 'GH',
+      reason: 'Registered in Accra, not London',
+    });
+    expect(corrected.status, JSON.stringify(corrected.body)).toBe(200);
+    expect(corrected.body.country).toBe('GH');
+  });
+
+  it('refuses a registration number whose prefix names another type', async () => {
+    const res = await post('prudent-analyst', '/v1/organizations', {
+      ...KANO,
+      name: 'Zaria Pulses Ltd',
+      registrationNumber: 'BN 7777777',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.fields?.map((f) => f.field)).toEqual(['registrationNumber']);
   });
 
   it("invites Kano's first user, who signs in as a member of Kano", async () => {
@@ -311,7 +327,9 @@ describe('A11: Prudent creates and manages investees, investors and transaction 
   });
 
   it("lets Kano's member keep its own contact details current, and change nothing else", async () => {
-    const own = await asKano('PATCH', `/v1/organizations/${kanoId}/contact`, { phone: '+234 803 000 0002' });
+    const own = await asKano('PATCH', `/v1/organizations/${kanoId.toUpperCase()}/contact`, {
+      phone: '+234 803 000 0002',
+    });
     expect(own.status, JSON.stringify(own.body)).toBe(200);
     expect(OrganizationProfileSchema.parse(own.body).contact).toEqual({
       name: 'Aisha Bello',
