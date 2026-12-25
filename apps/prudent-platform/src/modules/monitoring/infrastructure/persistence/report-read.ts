@@ -58,11 +58,12 @@ type EvidenceRow = Omit<Evidence, 'uploadedBy' | 'uploadedAt' | 'capturedAt'> & 
 export async function readReports(
   tx: Tx,
   member: Member,
-  filter: { id?: string; transactionId?: string },
+  filter: { id?: string; transactionId?: string; status?: MonitoringReport['status'] },
 ): Promise<MonitoringReport[]> {
   const where = [visibleReports(member)];
   if (filter.id) where.push(Prisma.sql`r.id = ${filter.id}::uuid`);
   if (filter.transactionId) where.push(Prisma.sql`r.transaction_id = ${filter.transactionId}::uuid`);
+  if (filter.status) where.push(Prisma.sql`r.status = ${filter.status}`);
   const rows = await tx.$queryRaw<Row[]>`
     SELECT r.id::text AS id, r.transaction_id::text AS "transactionId", r.reference, r.revision, r.status,
            r.supersedes_report_id::text AS "supersedesReportId",

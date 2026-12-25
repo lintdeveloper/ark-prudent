@@ -7,6 +7,7 @@ import {
   CompleteRecommendationRequestSchema,
   CreateRecommendationRequestSchema,
   PageQuerySchema,
+  RecommendationListQuerySchema,
   ResolveAlertRequestSchema,
   RespondToRecommendationRequestSchema,
   WithdrawRecommendationRequestSchema,
@@ -33,6 +34,8 @@ import { ListAlertsQuery } from '../../../application/use-cases/queries/list-ale
 import { ListAlertsHandler } from '../../../application/use-cases/queries/list-alerts/list-alerts.handler';
 import { ListRecommendationsQuery } from '../../../application/use-cases/queries/list-recommendations/list-recommendations.query';
 import { ListRecommendationsHandler } from '../../../application/use-cases/queries/list-recommendations/list-recommendations.handler';
+import { ListBookRecommendationsQuery } from '../../../application/use-cases/queries/list-book-recommendations/list-book-recommendations.query';
+import { ListBookRecommendationsHandler } from '../../../application/use-cases/queries/list-book-recommendations/list-book-recommendations.handler';
 import { ListTransactionAlertsQuery } from '../../../application/use-cases/queries/list-transaction-alerts/list-transaction-alerts.query';
 import { ListTransactionAlertsHandler } from '../../../application/use-cases/queries/list-transaction-alerts/list-transaction-alerts.handler';
 
@@ -57,6 +60,7 @@ export class AlertsController {
     private readonly resolveAlert: ResolveAlertHandler,
     private readonly recordRecommendation: RecordRecommendationHandler,
     private readonly listRecommendations: ListRecommendationsHandler,
+    private readonly listBook: ListBookRecommendationsHandler,
     private readonly respondToRecommendation: RespondToRecommendationHandler,
     private readonly completeRecommendation: CompleteRecommendationHandler,
     private readonly withdrawRecommendation: WithdrawRecommendationHandler,
@@ -113,6 +117,23 @@ export class AlertsController {
   resolve(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Body() body: unknown) {
     return this.resolveAlert.execute(
       new ResolveAlertCommand(actor, id, parseInput(ResolveAlertRequestSchema, body).reason),
+    );
+  }
+
+  @Get('recommendations')
+  @RequireRoles(...EVERYONE)
+  @ResponseMessage('Recommendations retrieved')
+  async listBookRecommendations(@CurrentActor() actor: ActorContext, @Query() query: unknown) {
+    const { status, overdue, responsibleParty, transactionId, ...paging } = parseInput(
+      RecommendationListQuerySchema.extend(PageQuerySchema.shape).strict(),
+      query,
+    );
+    return paginate(
+      await this.listBook.execute(
+        new ListBookRecommendationsQuery(actor, { status, overdue, responsibleParty, transactionId }),
+      ),
+      (r) => r.id,
+      paging,
     );
   }
 

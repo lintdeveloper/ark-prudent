@@ -425,6 +425,12 @@ export const RiskAlertSchema = z.object({
 export type RiskAlert = z.infer<typeof RiskAlertSchema>;
 
 export const AlertListQuerySchema = z.object({ status: z.enum(ALERT_STATUSES).optional() }).strict();
+
+/** `?status=&transactionId=` on GET /v1/reports, the book-wide list (ADR-032). */
+export const ReportListQuerySchema = z
+  .object({ status: z.enum(REPORT_STATUSES).optional(), transactionId: z.uuid().optional() })
+  .strict();
+export type ReportListQuery = z.infer<typeof ReportListQuerySchema>;
 export const AcknowledgeAlertRequestSchema = z.object({ note: text(2000).optional() }).strict();
 export type AcknowledgeAlertRequest = z.infer<typeof AcknowledgeAlertRequestSchema>;
 export const ResolveAlertRequestSchema = z.object({ reason: text(2000) }).strict();
@@ -433,6 +439,19 @@ export type ResolveAlertRequest = z.infer<typeof ResolveAlertRequestSchema>;
 export const RECOMMENDATION_PRIORITIES = ['low', 'medium', 'high'] as const;
 export const RESPONSIBLE_PARTIES = ['investee', 'investor', 'prudent'] as const;
 export const RECOMMENDATION_STATUSES = ['open', 'done', 'withdrawn'] as const;
+/** `?status=&overdue=&responsibleParty=&transactionId=` on GET /v1/recommendations (ADR-032). */
+export const RecommendationListQuerySchema = z
+  .object({
+    status: z.enum(RECOMMENDATION_STATUSES).optional(),
+    overdue: z
+      .enum(['true', 'false'])
+      .transform((v) => v === 'true')
+      .optional(),
+    responsibleParty: z.enum(RESPONSIBLE_PARTIES).optional(),
+    transactionId: z.uuid().optional(),
+  })
+  .strict();
+export type RecommendationListQuery = z.infer<typeof RecommendationListQuerySchema>;
 
 export const CreateRecommendationRequestSchema = z
   .object({

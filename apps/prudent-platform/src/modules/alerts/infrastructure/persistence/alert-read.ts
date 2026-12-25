@@ -120,21 +120,33 @@ type RecommendationRow = Omit<Recommendation, 'createdBy' | 'createdAt' | 'inves
   closureNote: string | null;
 };
 
+/** Overdue is computed, never stored (GIAS 15.2): open and past its due date, in Lagos time. */
+const OVERDUE = Prisma.sql`r.status = 'open' AND r.due_date IS NOT NULL
+  AND r.due_date < (now() AT TIME ZONE 'Africa/Lagos')::date`;
+
 export async function readRecommendations(
   tx: Tx,
   member: Member,
-  filter: { id?: string; transactionId?: string },
+  filter: {
+    id?: string;
+    transactionId?: string;
+    status?: Recommendation['status'];
+    overdue?: boolean;
+    responsibleParty?: Recommendation['responsibleParty'];
+  },
 ): Promise<Recommendation[]> {
   const where = [visibleTransactions(member)];
   if (filter.id) where.push(Prisma.sql`r.id = ${filter.id}::uuid`);
   if (filter.transactionId) where.push(Prisma.sql`r.transaction_id = ${filter.transactionId}::uuid`);
+  if (filter.status) where.push(Prisma.sql`r.status = ${filter.status}`);
+  if (filter.responsibleParty) where.push(Prisma.sql`r.responsible_party = ${filter.responsibleParty}`);
+  // The same definition of overdue as the column below, so the filter and the flag never disagree.
+  if (filter.overdue !== undefined) where.push(Prisma.sql`(${OVERDUE}) = ${filter.overdue}`);
   const rows = await tx.$queryRaw<RecommendationRow[]>`
     SELECT r.id::text AS id, r.transaction_id::text AS "transactionId", r.alert_id::text AS "alertId",
            r.title, r.action, r.priority, r.responsible_party AS "responsibleParty",
            to_char(r.due_date, 'YYYY-MM-DD') AS "dueDate", r.status,
-           -- Overdue is computed, never stored (GIAS 15.2): open and past its due date, in Lagos time.
-           (r.status = 'open' AND r.due_date IS NOT NULL
-             AND r.due_date < (now() AT TIME ZONE 'Africa/Lagos')::date) AS overdue,
+           (${OVERDUE}) AS overdue,
            cb.id::text AS "createdById", cb.display_name AS "createdByName", r.created_at AS "createdAt",
            r.investee_response AS response, rb.id::text AS "respondedById", rb.display_name AS "respondedByName",
            r.responded_at AS "respondedAt",

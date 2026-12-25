@@ -16,6 +16,7 @@ import { ReturnReportHandler } from './application/use-cases/commands/return-rep
 import { PublishReportHandler } from './application/use-cases/commands/publish-report/publish-report.handler';
 import { AttachEvidenceHandler } from './application/use-cases/commands/attach-evidence/attach-evidence.handler';
 import { ListReportsHandler } from './application/use-cases/queries/list-reports/list-reports.handler';
+import { ListBookReportsHandler } from './application/use-cases/queries/list-book-reports/list-book-reports.handler';
 import { GetReportHandler } from './application/use-cases/queries/get-report/get-report.handler';
 import { GetEvidenceContentHandler } from './application/use-cases/queries/get-evidence-content/get-evidence-content.handler';
 
@@ -31,6 +32,7 @@ import { GetEvidenceContentHandler } from './application/use-cases/queries/get-e
     PublishReportHandler,
     AttachEvidenceHandler,
     ListReportsHandler,
+    ListBookReportsHandler,
     GetReportHandler,
     GetEvidenceContentHandler,
     { provide: MONITORING_REPORT_REPOSITORY, useClass: PrismaMonitoringReportRepository },

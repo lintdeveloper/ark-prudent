@@ -11,6 +11,7 @@ import { WithdrawRecommendationHandler } from './application/use-cases/commands/
 import { GetAlertHandler } from './application/use-cases/queries/get-alert/get-alert.handler';
 import { ListAlertsHandler } from './application/use-cases/queries/list-alerts/list-alerts.handler';
 import { ListRecommendationsHandler } from './application/use-cases/queries/list-recommendations/list-recommendations.handler';
+import { ListBookRecommendationsHandler } from './application/use-cases/queries/list-book-recommendations/list-book-recommendations.handler';
 import { ListTransactionAlertsHandler } from './application/use-cases/queries/list-transaction-alerts/list-transaction-alerts.handler';
 import { RECOMMENDATION_REPOSITORY, RISK_ALERT_REPOSITORY } from './domain/repositories';
 import {
@@ -35,6 +36,7 @@ import { AlertsController } from './presentation/http/controllers/alerts.control
     GetAlertHandler,
     ListTransactionAlertsHandler,
     ListRecommendationsHandler,
+    ListBookRecommendationsHandler,
     { provide: RISK_ALERT_REPOSITORY, useClass: PrismaRiskAlertRepository },
     { provide: RECOMMENDATION_REPOSITORY, useClass: PrismaRecommendationRepository },
   ],
