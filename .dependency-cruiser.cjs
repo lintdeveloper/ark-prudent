@@ -55,10 +55,49 @@ module.exports = {
       to: {
         path: [
           'node_modules/(@nestjs|@prisma|better-auth|pg|nodemailer)/',
-          '^apps/prudent-platform/src/(config|modules/[^/]+/[^/]+$|modules/[^/]+/infrastructure/)',
+          '^apps/prudent-platform/src/(config|modules/[^/]+/[^/]+$|modules/[^/]+/(infrastructure|application|presentation)/)',
+          '^apps/prudent-platform/src/(application|presentation)/',
           '^apps/prudent-platform/src/infrastructure/',
         ],
         pathNot: '^apps/prudent-platform/src/infrastructure/api-exception\\.ts$',
+      },
+    },
+    {
+      name: 'controllers-call-use-cases',
+      severity: 'error',
+      comment:
+        'The HTTP layer (ADR-029) parses input, calls ONE use-case handler and shapes the response. It never reaches storage itself: no repository, no read model, no Prisma. Anything it needs from the database is a query handler.',
+      from: { path: '^apps/prudent-platform/src/modules/[^/]+/presentation/' },
+      to: {
+        path: [
+          '^apps/prudent-platform/src/modules/[^/]+/(infrastructure/persistence|domain/repositories)/',
+          '^packages/database/',
+          'node_modules/@prisma/',
+        ],
+      },
+    },
+    {
+      name: 'use-cases-not-http',
+      severity: 'error',
+      comment:
+        'A use case (ADR-029) is called by a controller, by another use case or by a test, and knows nothing of HTTP: it never imports a controller, guard or decorator, and never Express.',
+      from: { path: '^apps/prudent-platform/src/(application|modules/[^/]+/application)/' },
+      to: {
+        path: [
+          '^apps/prudent-platform/src/modules/[^/]+/presentation/',
+          'node_modules/(express|@types/express)/',
+        ],
+      },
+    },
+    {
+      name: 'module-root-holds-only-the-module',
+      severity: 'error',
+      comment:
+        'A module root holds only its Nest module file (ADR-029). Operations are use-case handlers under application/use-cases; controllers live in presentation/http; storage in infrastructure. A service, controller or read model at the root is the old shape coming back.',
+      from: { path: '^apps/prudent-platform/src/' },
+      to: {
+        path: '^apps/prudent-platform/src/modules/[^/]+/[^/]+\\.ts$',
+        pathNot: '\\.module\\.ts$',
       },
     },
     {

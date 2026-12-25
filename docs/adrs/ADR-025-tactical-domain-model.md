@@ -1,6 +1,6 @@
 # ADR-025: Value objects, aggregates and repositories where the business rules live
 
-**Status:** Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; merged to develop, not deployed yet
+**Status:** Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; merged to develop, not deployed yet; amended by ADR-029 (§5 and §10)
 **Date:** 2026-12-27 · **Session:** S1/session-8
 **Supersedes / amends:** records a decision that S1/session-1 to S1/session-5 never made: the API was
 built as services over SQL, and no ADR chose that. Builds on ADR-023 (organizations and record-level

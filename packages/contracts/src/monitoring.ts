@@ -62,6 +62,7 @@ export const MembershipSchema = z.object({
   effectiveFrom: TimestampSchema,
   effectiveTo: TimestampSchema.nullable(),
 });
+export type Membership = z.infer<typeof MembershipSchema>;
 
 export const ReportRefSchema = z.object({ id: z.uuid(), reference: z.string(), revision: z.number().int() });
 
@@ -190,12 +191,14 @@ export const PortfolioExposureSchema = z.object({
     }),
   ),
 });
+export type PortfolioExposure = z.infer<typeof PortfolioExposureSchema>;
 
 /** GET /v1/book/exposure: Prudent's whole book, with a line per investor. */
 export const BookExposureSchema = z.object({
   totals: ExposureTotalsSchema,
   byInvestor: z.array(OrganizationRefSchema.extend({ totals: ExposureTotalsSchema })),
 });
+export type BookExposure = z.infer<typeof BookExposureSchema>;
 
 // ---------------------------------------------------------------------------------------------
 // Monitoring reports (ADR-026)

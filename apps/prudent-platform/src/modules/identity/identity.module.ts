@@ -2,12 +2,16 @@ import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Pool } from 'pg';
 import { PLATFORM_CONFIG, type PlatformConfig } from '../../config/config';
-import { AuthController } from './auth.controller';
-import { AuthService } from './auth.service';
-import { AuthenticationGuard } from './authentication.guard';
-import { BETTER_AUTH, createAuth } from './better-auth';
-import { PasswordResetMailer } from './password-reset-mailer';
-import { RateLimiterService } from './rate-limiter.service';
+import { AuthController } from './presentation/http/controllers/auth.controller';
+import { SessionIssuer } from './application/session-issuer.service';
+import { SignInHandler } from './application/use-cases/commands/sign-in/sign-in.handler';
+import { SignOutHandler } from './application/use-cases/commands/sign-out/sign-out.handler';
+import { RequestPasswordResetHandler } from './application/use-cases/commands/request-password-reset/request-password-reset.handler';
+import { ConfirmPasswordResetHandler } from './application/use-cases/commands/confirm-password-reset/confirm-password-reset.handler';
+import { AuthenticationGuard } from './presentation/http/guards/authentication.guard';
+import { BETTER_AUTH, createAuth } from './infrastructure/better-auth';
+import { PasswordResetMailer } from './infrastructure/password-reset-mailer';
+import { RateLimiterService } from './infrastructure/rate-limiter.service';
 
 const AUTH_POOL = Symbol('AUTH_POOL');
 
@@ -31,10 +35,14 @@ const AUTH_POOL = Symbol('AUTH_POOL');
     },
     PasswordResetMailer,
     RateLimiterService,
-    AuthService,
+    SessionIssuer,
+    SignInHandler,
+    SignOutHandler,
+    RequestPasswordResetHandler,
+    ConfirmPasswordResetHandler,
     { provide: APP_GUARD, useClass: AuthenticationGuard },
   ],
-  exports: [AuthService, RateLimiterService, BETTER_AUTH],
+  exports: [SessionIssuer, RateLimiterService, BETTER_AUTH],
 })
 export class IdentityModule implements OnApplicationShutdown {
   constructor(@Inject(AUTH_POOL) private readonly pool: Pool) {}

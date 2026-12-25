@@ -235,7 +235,7 @@ describe("Alpha's procurement shortfall, report by report", () => {
   });
 
   // Today the tenant's audit-chain lock already serialises publishes, so this cannot isolate the
-  // advisory lock in AlertsService; it proves the outcome. The partial unique index that refuses a
+  // advisory lock in EvaluatePublishedReportHandler; it proves the outcome. The partial unique index that refuses a
   // second unresolved alert is proven by the integration suite.
   it('two reports published at the same moment on one transaction raise ONE alert', async () => {
     const [a, b] = [await submitted('70', HORIZON()), await submitted('60', HORIZON())];

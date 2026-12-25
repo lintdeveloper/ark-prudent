@@ -1,0 +1,132 @@
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { ActorContext } from '@ark-prudent/auth';
+import {
+  CreateTransactionRequestSchema,
+  IDEMPOTENT_REPLAYED_HEADER,
+  PageQuerySchema,
+  RecordRepaymentRequestSchema,
+} from '@ark-prudent/contracts';
+import type { Response } from 'express';
+import { ResponseMessage, paginate } from '../../../../../infrastructure/response-envelope';
+import { parseInput } from '../../../../../infrastructure/validation';
+import { RequireRoles } from '../../../../authorization/presentation/http/decorators/require-roles.decorator';
+import { CurrentActor } from '../../../../identity/presentation/http/decorators/current-actor.decorator';
+
+import { OpenTransactionCommand } from '../../../application/use-cases/commands/open-transaction/open-transaction.command';
+import { OpenTransactionHandler } from '../../../application/use-cases/commands/open-transaction/open-transaction.handler';
+import { RecordRepaymentCommand } from '../../../application/use-cases/commands/record-repayment/record-repayment.command';
+import { RecordRepaymentHandler } from '../../../application/use-cases/commands/record-repayment/record-repayment.handler';
+import { ListTransactionsQuery } from '../../../application/use-cases/queries/list-transactions/list-transactions.query';
+import { ListTransactionsHandler } from '../../../application/use-cases/queries/list-transactions/list-transactions.handler';
+import { GetTransactionQuery } from '../../../application/use-cases/queries/get-transaction/get-transaction.query';
+import { GetTransactionHandler } from '../../../application/use-cases/queries/get-transaction/get-transaction.handler';
+import { ListAccessGrantsQuery } from '../../../application/use-cases/queries/list-access-grants/list-access-grants.query';
+import { ListAccessGrantsHandler } from '../../../application/use-cases/queries/list-access-grants/list-access-grants.handler';
+import { ListRepaymentsQuery } from '../../../application/use-cases/queries/list-repayments/list-repayments.query';
+import { ListRepaymentsHandler } from '../../../application/use-cases/queries/list-repayments/list-repayments.handler';
+
+const uuid = new ParseUUIDPipe({ version: undefined });
+
+/**
+ * Every route reads through the caller's resolved membership: one list endpoint serves Prudent
+ * (the whole book), an investor (its granted transactions) and an investee (its own), and no route
+ * accepts an organization id to scope by.
+ */
+@ApiTags('transactions')
+@ApiBearerAuth()
+@Controller('v1/transactions')
+export class TransactionsController {
+  constructor(
+    private readonly listTransactions: ListTransactionsHandler,
+    private readonly openTransaction: OpenTransactionHandler,
+    private readonly getTransaction: GetTransactionHandler,
+    private readonly listAccessGrants: ListAccessGrantsHandler,
+    private readonly listRepaymentsHandler: ListRepaymentsHandler,
+    private readonly recordRepaymentHandler: RecordRepaymentHandler,
+  ) {}
+
+  @Get()
+  @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee')
+  @ResponseMessage('Transactions retrieved')
+  async list(@CurrentActor() actor: ActorContext, @Query() query: unknown) {
+    const paging = parseInput(PageQuerySchema.strict(), query);
+    return paginate(
+      await this.listTransactions.execute(new ListTransactionsQuery(actor)),
+      (t) => t.id,
+      paging,
+    );
+  }
+
+  @Post()
+  @RequireRoles('prudent_admin', 'prudent_analyst')
+  @ResponseMessage('Transaction created')
+  create(@CurrentActor() actor: ActorContext, @Body() body: unknown) {
+    return this.openTransaction.execute(
+      new OpenTransactionCommand(actor, parseInput(CreateTransactionRequestSchema, body)),
+    );
+  }
+
+  @Get(':id')
+  @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee')
+  @ResponseMessage('Transaction retrieved')
+  get(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string) {
+    return this.getTransaction.execute(new GetTransactionQuery(actor, id));
+  }
+
+  @Get(':id/access-grants')
+  @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee')
+  @ResponseMessage('Access grants retrieved')
+  async accessGrants(
+    @CurrentActor() actor: ActorContext,
+    @Param('id', uuid) id: string,
+    @Query() query: unknown,
+  ) {
+    const paging = parseInput(PageQuerySchema.strict(), query);
+    return paginate(
+      await this.listAccessGrants.execute(new ListAccessGrantsQuery(actor, id)),
+      (g) => g.id,
+      paging,
+    );
+  }
+
+  @Get(':id/repayments')
+  @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee')
+  @ResponseMessage('Repayments retrieved')
+  async listRepayments(
+    @CurrentActor() actor: ActorContext,
+    @Param('id', uuid) id: string,
+    @Query() query: unknown,
+  ) {
+    const paging = parseInput(PageQuerySchema.strict(), query);
+    return paginate(
+      await this.listRepaymentsHandler.execute(new ListRepaymentsQuery(actor, id)),
+      (r) => r.id,
+      paging,
+    );
+  }
+
+  /**
+   * 201 when recorded. Re-sending the same reference with the same amount and date answers 200 with
+   * the ORIGINAL entry and `Idempotent-Replayed: true`, and records nothing.
+   */
+  @Post(':id/repayments')
+  @HttpCode(201)
+  @RequireRoles('prudent_admin', 'prudent_analyst')
+  @ResponseMessage('Repayment recorded')
+  async recordRepayment(
+    @CurrentActor() actor: ActorContext,
+    @Param('id', uuid) id: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.recordRepaymentHandler.execute(
+      new RecordRepaymentCommand(actor, id, parseInput(RecordRepaymentRequestSchema, body)),
+    );
+    if (result.replayed) {
+      res.status(200);
+      res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
+    }
+    return result.recorded;
+  }
+}

@@ -1,5 +1,5 @@
 import { Global, Module } from '@nestjs/common';
-import { TenancyService } from './tenancy.service';
+import { TenancyService } from './application/tenancy.service';
 
 @Global()
 @Module({ providers: [TenancyService], exports: [TenancyService] })

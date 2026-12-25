@@ -1,20 +1,32 @@
 import { Module } from '@nestjs/common';
 import { AuditTrailModule } from '../audit/audit-trail.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
-import { ExposureService } from './exposure.service';
-import { RepaymentsService } from './repayments.service';
-import { ExposureController, TransactionsController } from './transactions.controller';
+import { ExposureController } from './presentation/http/controllers/exposure.controller';
+import { TransactionsController } from './presentation/http/controllers/transactions.controller';
+import { OpenTransactionHandler } from './application/use-cases/commands/open-transaction/open-transaction.handler';
+import { RecordRepaymentHandler } from './application/use-cases/commands/record-repayment/record-repayment.handler';
+import { ListTransactionsHandler } from './application/use-cases/queries/list-transactions/list-transactions.handler';
+import { GetTransactionHandler } from './application/use-cases/queries/get-transaction/get-transaction.handler';
+import { ListAccessGrantsHandler } from './application/use-cases/queries/list-access-grants/list-access-grants.handler';
+import { ListRepaymentsHandler } from './application/use-cases/queries/list-repayments/list-repayments.handler';
+import { GetPortfolioExposureHandler } from './application/use-cases/queries/get-portfolio-exposure/get-portfolio-exposure.handler';
+import { GetBookExposureHandler } from './application/use-cases/queries/get-book-exposure/get-book-exposure.handler';
 import { TRANSACTION_REPOSITORY } from './domain/repositories';
-import { PrismaTransactionRepository } from './infrastructure/prisma-transaction.repository';
-import { TransactionsService } from './transactions.service';
+import { PrismaTransactionRepository } from './infrastructure/persistence/prisma-transaction.repository';
 
+/** Transactions, repayments and exposure, one handler per use case (ADR-029). */
 @Module({
   imports: [OrganizationsModule, AuditTrailModule],
   controllers: [TransactionsController, ExposureController],
   providers: [
-    TransactionsService,
-    RepaymentsService,
-    ExposureService,
+    OpenTransactionHandler,
+    RecordRepaymentHandler,
+    ListTransactionsHandler,
+    GetTransactionHandler,
+    ListAccessGrantsHandler,
+    ListRepaymentsHandler,
+    GetPortfolioExposureHandler,
+    GetBookExposureHandler,
     { provide: TRANSACTION_REPOSITORY, useClass: PrismaTransactionRepository },
   ],
 })
