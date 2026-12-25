@@ -276,7 +276,9 @@ describe("Alpha's milestones, step by step", () => {
       title: 'Second warehouse lease',
       dueDate: FUTURE,
     });
-    const cancelled = await post('prudent-admin', `/v1/milestones/${extra.body.id}/cancel`, {
+    expect(extra.status).toBe(201);
+    const extraId = MilestoneSchema.parse(extra.body).id;
+    const cancelled = await post('prudent-admin', `/v1/milestones/${extraId}/cancel`, {
       reason: 'One warehouse is enough',
     });
     expect(cancelled.status).toBe(200);
@@ -285,7 +287,7 @@ describe("Alpha's milestones, step by step", () => {
       cancelled: { by: { name: 'Prudent Administrator' }, reason: 'One warehouse is enough' },
     });
     expect(
-      (await post('prudent-admin', `/v1/milestones/${extra.body.id}/cancel`, { reason: 'again' })).status,
+      (await post('prudent-admin', `/v1/milestones/${extraId}/cancel`, { reason: 'again' })).status,
     ).toBe(409);
     const visible = await call('investor-a', '/v1/milestones?status=cancelled');
     expect(visible.items.map((m) => m.title)).toEqual(['Second warehouse lease']);
