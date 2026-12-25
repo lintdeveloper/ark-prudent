@@ -1,6 +1,6 @@
 # ADR-027: Risk alerts are raised by published reports, followed report by report, and resolved only by a person; recommendations name who acts and by when
 
-**Status:** Accepted — built in S1/session-11; not merged or deployed yet
+**Status:** Accepted — built in S1/session-11 and merged to develop (PR #6); not deployed yet
 **Date:** 2026-12-25 · **Session:** S1/session-11
 **Supersedes / amends:** — Builds on ADR-023 (record-level access), ADR-025 (aggregates whose
 events are the audit entries) and ADR-026 (published reports are immutable and reviewed by a second
