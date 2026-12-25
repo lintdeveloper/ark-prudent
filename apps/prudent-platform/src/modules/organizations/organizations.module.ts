@@ -6,15 +6,36 @@ import { ListOrganizationsHandler } from './application/use-cases/queries/list-o
 import { GetOrganizationHandler } from './application/use-cases/queries/get-organization/get-organization.handler';
 import { ListMembershipsHandler } from './application/use-cases/queries/list-memberships/list-memberships.handler';
 
+import { CreateOrganizationHandler } from './application/use-cases/commands/create-organization/create-organization.handler';
+import { UpdateOrganizationHandler } from './application/use-cases/commands/update-organization/update-organization.handler';
+import { UpdateOrganizationContactHandler } from './application/use-cases/commands/update-organization-contact/update-organization-contact.handler';
+import { VerifyOrganizationHandler } from './application/use-cases/commands/verify-organization/verify-organization.handler';
+import { SuspendOrganizationHandler } from './application/use-cases/commands/suspend-organization/suspend-organization.handler';
+import { ReactivateOrganizationHandler } from './application/use-cases/commands/reactivate-organization/reactivate-organization.handler';
+import { ArchiveOrganizationHandler } from './application/use-cases/commands/archive-organization/archive-organization.handler';
+import { ORGANIZATION_REPOSITORY } from './domain/repositories';
+import { PrismaOrganizationRepository } from './infrastructure/persistence/prisma-organization.repository';
+import { OrganizationProfilesController } from './presentation/http/controllers/organization-profiles.controller';
+import { AuditTrailModule } from '../audit/audit-trail.module';
+
 /** Organizations, memberships and the caller's own identity (ADR-023), one handler per use case. */
 @Module({
-  controllers: [OrganizationsController],
+  imports: [AuditTrailModule],
+  controllers: [OrganizationsController, OrganizationProfilesController],
   providers: [
     MembershipService,
     GetMeHandler,
     ListOrganizationsHandler,
     GetOrganizationHandler,
     ListMembershipsHandler,
+    CreateOrganizationHandler,
+    UpdateOrganizationHandler,
+    UpdateOrganizationContactHandler,
+    VerifyOrganizationHandler,
+    SuspendOrganizationHandler,
+    ReactivateOrganizationHandler,
+    ArchiveOrganizationHandler,
+    { provide: ORGANIZATION_REPOSITORY, useClass: PrismaOrganizationRepository },
   ],
   exports: [MembershipService],
 })

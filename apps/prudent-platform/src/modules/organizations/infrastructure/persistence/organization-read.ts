@@ -1,4 +1,4 @@
-import type { Membership, Organization } from '@ark-prudent/contracts';
+import type { Membership, OrganizationProfile, RegistrationType } from '@ark-prudent/contracts';
 import { Prisma, type Tx } from '@ark-prudent/database';
 import { iso } from '../../../transactions/infrastructure/persistence/transaction-read';
 import { visibleTransactions } from '../../../transactions/infrastructure/persistence/visibility';
@@ -16,13 +16,71 @@ function visibleOrganizations(member: Member): Prisma.Sql {
       UNION SELECT t.investor_org_id FROM transactions t WHERE ${visibleTransactions(member)}))`;
 }
 
-export async function readOrganizations(tx: Tx, member: Member, id?: string): Promise<Organization[]> {
-  const byId = id ? Prisma.sql`AND o.id = ${id}::uuid` : Prisma.empty;
-  const rows = await tx.$queryRaw<(Omit<Organization, 'createdAt'> & { createdAt: Date })[]>`
-    SELECT o.id::text AS id, o.type, o.name, o.status, o.created_at AS "createdAt" FROM organizations o
-     WHERE ${visibleOrganizations(member)} ${byId}
+type ProfileRow = {
+  id: string;
+  type: OrganizationProfile['type'];
+  name: string;
+  status: OrganizationProfile['status'];
+  tradingName: string | null;
+  country: string;
+  registrationType: RegistrationType | null;
+  registrationNumber: string | null;
+  taxId: string | null;
+  address: string | null;
+  contactName: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  commodities: string[];
+  verifiedAt: Date | null;
+  verifiedById: string | null;
+  verifiedByName: string | null;
+  verificationReference: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+/** Organization profiles the member may see, Prudent first, then investors, then investees. */
+export async function readOrganizations(
+  tx: Tx,
+  member: Member,
+  filter: { id?: string; type?: OrganizationProfile['type']; status?: OrganizationProfile['status'] } = {},
+): Promise<OrganizationProfile[]> {
+  const byId = filter.id ? Prisma.sql`AND o.id = ${filter.id}::uuid` : Prisma.empty;
+  const byType = filter.type ? Prisma.sql`AND o.type = ${filter.type}` : Prisma.empty;
+  const byStatus = filter.status ? Prisma.sql`AND o.status = ${filter.status}` : Prisma.empty;
+  const rows = await tx.$queryRaw<ProfileRow[]>`
+    SELECT o.id::text AS id, o.type, o.name, o.status, o.trading_name AS "tradingName", o.country,
+           o.registration_type AS "registrationType", o.registration_number AS "registrationNumber",
+           o.tax_id AS "taxId", o.address, o.contact_name AS "contactName", o.contact_email AS "contactEmail",
+           o.contact_phone AS "contactPhone", o.commodities::text[] AS commodities, o.verified_at AS "verifiedAt",
+           v.id::text AS "verifiedById", v.display_name AS "verifiedByName",
+           o.verification_reference AS "verificationReference", o.created_at AS "createdAt", o.updated_at AS "updatedAt"
+      FROM organizations o LEFT JOIN users v ON v.id = o.verified_by_user_id
+     WHERE ${visibleOrganizations(member)} ${byId} ${byType} ${byStatus}
      ORDER BY CASE o.type WHEN 'prudent' THEN 0 WHEN 'investor' THEN 1 ELSE 2 END, o.name, o.id`;
-  return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
+  return rows.map((r) => ({
+    id: r.id,
+    type: r.type,
+    name: r.name,
+    status: r.status,
+    tradingName: r.tradingName,
+    country: r.country,
+    registration: r.registrationType ? { type: r.registrationType, number: r.registrationNumber! } : null,
+    taxId: r.taxId,
+    address: r.address,
+    contact: { name: r.contactName, email: r.contactEmail, phone: r.contactPhone },
+    commodities: r.commodities,
+    verification:
+      r.verifiedAt && r.verifiedById
+        ? {
+            by: { id: r.verifiedById, name: r.verifiedByName! },
+            at: r.verifiedAt.toISOString(),
+            reference: r.verificationReference!,
+          }
+        : null,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  }));
 }
 
 export async function organizationExists(tx: Tx, organizationId: string): Promise<boolean> {

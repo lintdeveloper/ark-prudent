@@ -89,6 +89,12 @@ export function requirePrudentOperator(member: Member): void {
     throw new ApiException('forbidden', { message: 'Only Prudent operators can do this.' });
 }
 
+/** Suspending, reactivating and archiving an organization is a Prudent administrator's decision. */
+export function requirePrudentAdmin(member: Member): void {
+  if (member.organization.type !== 'prudent' || member.role !== 'prudent_admin')
+    throw new ApiException('forbidden', { message: 'Only a Prudent administrator can do this.' });
+}
+
 /** Verifying and publishing monitoring work needs Prudent staff who review: an admin or a verifier. */
 export const PRUDENT_REVIEWERS: readonly Role[] = ['prudent_admin', 'prudent_verifier'];
 
