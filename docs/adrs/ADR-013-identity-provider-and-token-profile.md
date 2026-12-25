@@ -1,6 +1,14 @@
 # ADR-013: Authentication is Better Auth inside the API, with server-side sessions
 
-**Status:** Accepted — built in S1/session-6; not deployed yet
+**Status:** Accepted — built in S1/session-6; not deployed yet; amended by ADR-036
+**Amended by ADR-036:**
+
+- Better Auth connects as its own role, `prudent_auth`.
+- Sessions and reset links are created only for active people.
+- Lifecycle changes end sessions.
+- Reset requests answer before any account work; reset limits are per caller, plus a silent cap per account.
+
+The §4 sessions and §9 rate-limit text below no longer describe the reset limits; read ADR-036 for those.
 **Date:** 2026-12-24 · **Session:** S1/session-1 (verifier), S1/session-6 (decision)
 **Supersedes / amends:** replaces this ADR's earlier open question (which provider) and the S1/session-6
 Auth0 draft. Amends ADR-023: route roles come from the membership, and `role_mismatch` is retired.

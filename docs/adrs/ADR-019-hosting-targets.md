@@ -1,6 +1,8 @@
 # ADR-019: Hosting targets
 
-**Status:** Requires approval — Dockerfiles exist for all five apps; managed hosting recommended for the portals
+**Status:** Requires approval — Dockerfiles exist for all five apps; ADR-037 states what any host must provide
+
+Managed hosting is recommended for the portals. ADR-037 (S1/session-21) also gives the acceptance test to run on the chosen host.
 **Date:** 2026-12-24 · **Session:** S1/session-1
 
 - **Available:** container images (Dockerfiles provided) or a managed platform for the portals.

@@ -347,7 +347,7 @@ Every response except `/health/*`:
 | ----------------------------------- | ------ | ------------------------------------------------------------------------------- |
 | `validation_failed`                 | 400    | The request failed validation; see `fields`                                     |
 | `unauthenticated`                   | 401    | No session, or it is forged, expired or ended                                   |
-| `invalid_credentials`               | 401    | Wrong email or password (one answer for both)                                   |
+| `invalid_credentials`               | 401    | Wrong email or password, or an inactive account (one answer for all three)      |
 | `forbidden`                         | 403    | Signed in, but the role may not do this                                         |
 | `maker_checker_required`            | 403    | The caller contributed to the report, so someone else must publish it           |
 | `membership_required`               | 403    | The login has no membership in this workspace                                   |
@@ -382,6 +382,19 @@ Every response except `/health/*`:
 
 - `Authorization: Bearer <token>` from `POST /v1/auth/sign-in` or an accepted invitation. The token is an opaque, signed session id; the session lives in Postgres and is checked on every request.
 - A session ends after 30 idle minutes, 8 hours in total, sign-out, or a password reset.
+  Suspending or ending a membership, and suspending or archiving an organization, end the affected
+  sessions and unused reset links at once (ADR-036).
+- Only a person whose user, membership (in force today) and organization are all active can sign
+  in or receive a reset link. Otherwise sign-in answers `401 invalid_credentials`, exactly as for a
+  wrong password, and a reset request answers `200` and sends nothing, exactly as for an unknown
+  email. A password reset never reactivates anyone.
+- Password reset limits (ADR-036):
+  - per client IP, and per IPv6 /48;
+  - three requests per email **from the same caller** an hour; over that, `429` + `Retry-After`
+    for that caller only;
+  - at most three links per account an hour. This last cap is silent: the caller is not told, and
+    the owner already holds three valid links.
+    Sign-in, reset and invitation routes count per IP in separate buckets.
 - There is no sign-up. People join by invitation from a Prudent administrator.
 - The tenant comes **only** from the session's login.
 

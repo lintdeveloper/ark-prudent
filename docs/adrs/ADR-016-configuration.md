@@ -1,6 +1,7 @@
 # ADR-016: Configuration
 
-**Status:** Accepted — built in S1/session-1
+**Status:** Accepted — built in S1/session-1; amended by ADR-037
+**Amended by ADR-037:** staging and production refuse insecure transport at boot (database TLS `verify-full`, S3 evidence, https CORS and S3, TLS SMTP), and the server must report each database connection as TLS 1.2+.
 **Date:** 2026-12-24 · **Session:** S1/session-1
 
 - **Decision:**
