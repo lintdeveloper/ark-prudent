@@ -121,6 +121,29 @@ export const ERROR_CATALOGUE = {
     status: 422,
     message: 'That target does not apply to this kind of milestone.',
   },
+  organization_possible_duplicate: {
+    status: 409,
+    message:
+      'An organization with a very similar name already exists. Check it, then confirm to create this one anyway.',
+  },
+  registration_taken: {
+    status: 409,
+    message: 'An organization with this registration is already recorded.',
+  },
+  organization_archived: { status: 409, message: 'This organization is archived, so it cannot be changed.' },
+  organization_status_unchanged: { status: 409, message: 'The organization already has that status.' },
+  organization_has_outstanding_principal: {
+    status: 409,
+    message: 'This organization is party to a transaction with principal still outstanding.',
+  },
+  transaction_term_locked: {
+    status: 409,
+    message: 'The commodity, unit and start date are fixed once a report or repayment exists.',
+  },
+  transaction_transfer_not_supported: {
+    status: 422,
+    message: 'Moving a transaction to another investor is a transfer, which is not supported yet.',
+  },
   maker_checker_required: {
     status: 403,
     message: 'A report must be published by someone who did not prepare it.',

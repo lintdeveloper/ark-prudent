@@ -37,7 +37,7 @@ export const OrganizationSchema = z.object({
   id: z.uuid(),
   type: z.enum(ORGANIZATION_TYPES),
   name: z.string(),
-  status: z.enum(['active', 'suspended']),
+  status: z.enum(['active', 'suspended', 'archived']),
   createdAt: TimestampSchema,
 });
 export type Organization = z.infer<typeof OrganizationSchema>;
