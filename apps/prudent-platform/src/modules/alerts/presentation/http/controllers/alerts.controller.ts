@@ -7,6 +7,7 @@ import {
   CompleteRecommendationRequestSchema,
   CreateRecommendationRequestSchema,
   PageQuerySchema,
+  RaiseAlertRequestSchema,
   RecommendationListQuerySchema,
   ResolveAlertRequestSchema,
   RespondToRecommendationRequestSchema,
@@ -18,6 +19,11 @@ import { RequireRoles } from '../../../../authorization/presentation/http/decora
 import { CurrentActor } from '../../../../identity/presentation/http/decorators/current-actor.decorator';
 import { AcknowledgeAlertCommand } from '../../../application/use-cases/commands/acknowledge-alert/acknowledge-alert.command';
 import { AcknowledgeAlertHandler } from '../../../application/use-cases/commands/acknowledge-alert/acknowledge-alert.handler';
+import { EvaluateAlertRulesCommand } from '../../../application/use-cases/commands/evaluate-alert-rules/evaluate-alert-rules.command';
+import { EvaluateAlertRulesHandler } from '../../../application/use-cases/commands/evaluate-alert-rules/evaluate-alert-rules.handler';
+import { RaiseAlertCommand } from '../../../application/use-cases/commands/raise-alert/raise-alert.command';
+import { RaiseAlertHandler } from '../../../application/use-cases/commands/raise-alert/raise-alert.handler';
+import { todayUtc } from '../../../../../application/clock';
 import { CompleteRecommendationCommand } from '../../../application/use-cases/commands/complete-recommendation/complete-recommendation.command';
 import { CompleteRecommendationHandler } from '../../../application/use-cases/commands/complete-recommendation/complete-recommendation.handler';
 import { RecordRecommendationCommand } from '../../../application/use-cases/commands/record-recommendation/record-recommendation.command';
@@ -45,8 +51,9 @@ const STAFF = ['prudent_admin', 'prudent_analyst', 'prudent_verifier'] as const;
 const OPERATORS = ['prudent_admin', 'prudent_analyst'] as const;
 
 /**
- * Risk alerts and recommendations (ADR-027). Alerts are raised by publishing a report, never by a
- * request. Prudent staff acknowledge and resolve them; both parties to a transaction read them.
+ * Risk alerts and recommendations (ADR-027, ADR-032). The rules raise alerts — a published report,
+ * the scheduled price and milestone checks — and Prudent's operators raise one by hand from what
+ * they saw. Prudent staff acknowledge and resolve them; both parties to a transaction read them.
  */
 @ApiTags('risk alerts and recommendations')
 @ApiBearerAuth()
@@ -64,17 +71,23 @@ export class AlertsController {
     private readonly respondToRecommendation: RespondToRecommendationHandler,
     private readonly completeRecommendation: CompleteRecommendationHandler,
     private readonly withdrawRecommendation: WithdrawRecommendationHandler,
+    private readonly raiseAlert: RaiseAlertHandler,
+    private readonly evaluateRules: EvaluateAlertRulesHandler,
   ) {}
 
   @Get('alerts')
   @RequireRoles(...EVERYONE)
   @ResponseMessage('Alerts retrieved')
   async list(@CurrentActor() actor: ActorContext, @Query() query: unknown) {
-    const { status, ...paging } = parseInput(
+    const { status, rule, ...paging } = parseInput(
       AlertListQuerySchema.extend(PageQuerySchema.shape).strict(),
       query,
     );
-    return paginate(await this.listAlerts.execute(new ListAlertsQuery(actor, status)), (a) => a.id, paging);
+    return paginate(
+      await this.listAlerts.execute(new ListAlertsQuery(actor, status, rule)),
+      (a) => a.id,
+      paging,
+    );
   }
 
   @Get('alerts/:id')
@@ -98,6 +111,24 @@ export class AlertsController {
       (a) => a.id,
       paging,
     );
+  }
+
+  @Post('transactions/:id/alerts')
+  @RequireRoles(...OPERATORS)
+  @ResponseMessage('Alert raised')
+  raise(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Body() body: unknown) {
+    return this.raiseAlert.execute(
+      new RaiseAlertCommand(actor, id, parseInput(RaiseAlertRequestSchema, body)),
+    );
+  }
+
+  /** Runs the scheduled rules now, for the caller's tenant; the schedule runs them for every tenant. */
+  @Post('alerts/evaluate')
+  @HttpCode(200)
+  @RequireRoles('prudent_admin')
+  @ResponseMessage('Alert rules evaluated')
+  async evaluate(@CurrentActor() actor: ActorContext) {
+    return this.evaluateRules.execute(new EvaluateAlertRulesCommand(actor.tenantId, todayUtc(), actor));
   }
 
   @Post('alerts/:id/acknowledge')

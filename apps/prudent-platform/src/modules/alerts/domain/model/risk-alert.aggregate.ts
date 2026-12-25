@@ -40,9 +40,15 @@ export interface RiskAlertSnapshot {
   rule: AlertRule;
   status: AlertStatus;
   severity: AlertSeverity;
-  thresholdBps: number;
+  thresholdBps: number | null;
   raisedAt: Date;
-  raisedByReportId: string;
+  raisedByReportId: string | null;
+  /** ADR-032: a manual alert's person, title and detail; a milestone alert's milestone; a scheduled rule's reading. */
+  raisedByUserId: string | null;
+  milestoneId: string | null;
+  title: string | null;
+  detail: string | null;
+  facts: Record<string, unknown> | null;
   acknowledgedByUserId: string | null;
   acknowledgedAt: Date | null;
   acknowledgedNote: string | null;
@@ -99,6 +105,7 @@ export class RiskAlert extends AggregateRoot<RiskAlertId> {
         severity: reading.evaluation.severity,
         thresholdBps: reading.thresholdBps,
         raisedByReportId: reading.reportId,
+        ...NO_ORIGIN,
         acknowledgedByUserId: null,
         acknowledgedAt: null,
         acknowledgedNote: null,
@@ -113,6 +120,73 @@ export class RiskAlert extends AggregateRoot<RiskAlertId> {
     );
     alert.record(reading, input.now);
     alert.addDomainEvent(new AlertRaised(alert.id, { ...alert.base(), ...observed(reading) }));
+    return alert;
+  }
+
+  /** Prudent raises an alert from what it saw (ADR-032). Never cleared by a rule: a person resolves it. */
+  static raiseManually(input: {
+    tenantId: string;
+    transactionId: string;
+    title: string;
+    detail: string;
+    severity: AlertSeverity;
+    byUserId: string;
+    now: Date;
+  }): RiskAlert {
+    const title = input.title.trim();
+    const detail = input.detail.trim();
+    if (!title || !detail)
+      throw new ApiException('validation_failed', {
+        fields: [
+          ...(title ? [] : [{ field: 'title', code: 'invalid_value', message: 'Say what the risk is.' }]),
+          ...(detail ? [] : [{ field: 'detail', code: 'invalid_value', message: 'Say what was seen.' }]),
+        ],
+      });
+    const alert = new RiskAlert(
+      RiskAlertId.create(),
+      {
+        ...fresh(input.tenantId, input.transactionId, 'manual', input.severity),
+        thresholdBps: null,
+        raisedByUserId: input.byUserId,
+        title,
+        detail,
+      },
+      input.now,
+      input.now,
+    );
+    alert.addDomainEvent(
+      new AlertRaised(alert.id, {
+        ...alert.base(),
+        severity: input.severity,
+        title,
+        detail,
+        byUserId: input.byUserId,
+      }),
+    );
+    return alert;
+  }
+
+  /** A scheduled rule (adverse_price, milestone_overdue) finds its condition breached. */
+  static raiseFor(input: {
+    tenantId: string;
+    transactionId: string;
+    condition: Breach;
+    now: Date;
+  }): RiskAlert {
+    const c = input.condition;
+    const alert = new RiskAlert(
+      RiskAlertId.create(),
+      {
+        ...fresh(input.tenantId, input.transactionId, c.rule, c.severity),
+        thresholdBps: c.thresholdBps,
+        milestoneId: c.milestoneId,
+        title: c.title,
+        facts: c.facts,
+      },
+      input.now,
+      input.now,
+    );
+    alert.addDomainEvent(new AlertRaised(alert.id, { ...alert.base(), severity: c.severity, ...c.facts }));
     return alert;
   }
 
@@ -131,6 +205,8 @@ export class RiskAlert extends AggregateRoot<RiskAlertId> {
 
   /** Follow a later published report on this transaction. */
   observe(reading: Reading, now: Date): void {
+    if (this.state.rule !== 'procurement_shortfall')
+      throw new Error('only a shortfall alert follows reports');
     if (this.state.status === 'resolved') throw new Error('a resolved alert is never observed again');
     this.record(reading, now);
     const { evaluation } = reading;
@@ -154,6 +230,66 @@ export class RiskAlert extends AggregateRoot<RiskAlertId> {
       this.addDomainEvent(new AlertCleared(this.id, { ...this.base(), ...observed(reading) }));
     }
     this.touch(now);
+  }
+
+  /**
+   * A scheduled rule's re-evaluation: still breached (the reading and severity follow it, and a
+   * cleared alert reopens), or no longer (it clears, awaiting a person's resolution, as a shortfall
+   * does). Returns what changed, or null if nothing did.
+   */
+  follow(
+    reading: Breach | { breached: false; facts: Record<string, unknown> | null },
+    now: Date,
+  ): 'observed' | 'reopened' | 'cleared' | null {
+    if (this.state.rule !== 'adverse_price' && this.state.rule !== 'milestone_overdue')
+      throw new Error('only a scheduled rule is re-evaluated');
+    if (this.state.status === 'resolved') throw new Error('a resolved alert is never re-evaluated');
+    if (reading.breached) {
+      const reopening = this.state.status === 'cleared';
+      const changed =
+        reopening || reading.severity !== this.state.severity || !sameFacts(reading.facts, this.state.facts);
+      if (!changed) return null;
+      const previousSeverity = this.state.severity;
+      this.state = {
+        ...this.state,
+        severity: reading.severity,
+        facts: reading.facts,
+        status: reopening ? 'open' : this.state.status,
+        clearedAt: null,
+      };
+      this.touch(now);
+      const payload = { ...this.base(), severity: reading.severity, ...reading.facts };
+      this.addDomainEvent(
+        reopening
+          ? new AlertReopened(this.id, payload)
+          : new AlertObserved(this.id, { ...payload, previousSeverity }),
+      );
+      return reopening ? 'reopened' : 'observed';
+    }
+    if (this.state.status === 'cleared') return null;
+    this.state = {
+      ...this.state,
+      status: 'cleared',
+      clearedAt: now,
+      facts: reading.facts ?? this.state.facts,
+    };
+    this.touch(now);
+    this.addDomainEvent(
+      new AlertCleared(this.id, {
+        ...this.base(),
+        severity: null,
+        ...(reading.facts ?? this.state.facts ?? {}),
+      }),
+    );
+    return 'cleared';
+  }
+
+  get rule(): AlertRule {
+    return this.state.rule;
+  }
+
+  get milestoneId(): string | null {
+    return this.state.milestoneId;
   }
 
   acknowledge(byUserId: string, note: string | null, now: Date): void {
@@ -229,3 +365,46 @@ function observed(r: Reading) {
     severity: r.evaluation.severity,
   };
 }
+
+/** A scheduled rule's condition, breached. `facts` is the reading shown on the alert and recorded. */
+export type Breach = {
+  breached: true;
+  rule: 'adverse_price' | 'milestone_overdue';
+  severity: AlertSeverity;
+  thresholdBps: number | null;
+  milestoneId: string | null;
+  title: string;
+  facts: Record<string, unknown>;
+};
+
+const NO_ORIGIN = {
+  raisedByUserId: null,
+  milestoneId: null,
+  title: null,
+  detail: null,
+  facts: null,
+} as const;
+
+function fresh(tenantId: string, transactionId: string, rule: AlertRule, severity: AlertSeverity): State {
+  return {
+    tenantId,
+    transactionId,
+    rule,
+    status: 'open',
+    severity,
+    thresholdBps: null,
+    raisedByReportId: null,
+    ...NO_ORIGIN,
+    acknowledgedByUserId: null,
+    acknowledgedAt: null,
+    acknowledgedNote: null,
+    clearedAt: null,
+    clearedByReportId: null,
+    resolvedByUserId: null,
+    resolvedAt: null,
+    resolutionReason: null,
+  };
+}
+
+const sameFacts = (a: Record<string, unknown>, b: Record<string, unknown> | null) =>
+  b !== null && JSON.stringify(a, Object.keys(a).sort()) === JSON.stringify(b, Object.keys(b).sort());

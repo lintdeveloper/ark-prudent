@@ -8,7 +8,15 @@ export const RECOMMENDATION_REPOSITORY = Symbol('RECOMMENDATION_REPOSITORY');
 /** Risk alerts, in the caller's tenant transaction. */
 export interface IRiskAlertRepository {
   /** The unresolved alert for this transaction and rule, row locked; null when there is none. */
-  findUnresolvedForUpdate(transactionId: string, rule: string, tx: Tx): Promise<RiskAlert | null>;
+  /** The unresolved alert for this transaction and rule (and milestone, for the milestone rule), locked. */
+  findUnresolvedForUpdate(
+    transactionId: string,
+    rule: string,
+    tx: Tx,
+    milestoneId?: string | null,
+  ): Promise<RiskAlert | null>;
+  /** Every unresolved alert of a rule in the tenant, locked: what a scheduled rule follows up. */
+  findUnresolvedByRuleForUpdate(rule: string, tx: Tx): Promise<RiskAlert[]>;
   findByIdForUpdate(id: RiskAlertId, tx: Tx): Promise<RiskAlert | null>;
   createInTransaction(alert: RiskAlert, tx: Tx): Promise<void>;
   /** Writes the alert row and appends its new observations. */

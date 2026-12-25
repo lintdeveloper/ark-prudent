@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { AuditTrailModule } from '../audit/audit-trail.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { AcknowledgeAlertHandler } from './application/use-cases/commands/acknowledge-alert/acknowledge-alert.handler';
+import { AlertSweepService } from './application/alert-sweep.service';
+import { EvaluateAlertRulesHandler } from './application/use-cases/commands/evaluate-alert-rules/evaluate-alert-rules.handler';
+import { RaiseAlertHandler } from './application/use-cases/commands/raise-alert/raise-alert.handler';
 import { CompleteRecommendationHandler } from './application/use-cases/commands/complete-recommendation/complete-recommendation.handler';
 import { EvaluatePublishedReportHandler } from './application/use-cases/commands/evaluate-published-report/evaluate-published-report.handler';
 import { RecordRecommendationHandler } from './application/use-cases/commands/record-recommendation/record-recommendation.handler';
@@ -20,12 +23,15 @@ import {
 } from './infrastructure/persistence/prisma-alert.repositories';
 import { AlertsController } from './presentation/http/controllers/alerts.controller';
 
-/** Risk alerts and recommendations (ADR-027), one handler per use case (ADR-029). */
+/** Risk alerts and recommendations (ADR-027, ADR-032), one handler per use case (ADR-029). */
 @Module({
   imports: [OrganizationsModule, AuditTrailModule],
   controllers: [AlertsController],
   providers: [
     EvaluatePublishedReportHandler,
+    EvaluateAlertRulesHandler,
+    RaiseAlertHandler,
+    AlertSweepService,
     AcknowledgeAlertHandler,
     ResolveAlertHandler,
     RecordRecommendationHandler,

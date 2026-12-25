@@ -191,6 +191,7 @@ model User {
   reportsReturned         MonitoringReportReturn[]
   alertsAcknowledged      RiskAlert[]              @relation("AlertAcknowledgedBy")
   alertsResolved          RiskAlert[]              @relation("AlertResolvedBy")
+  alertsRaised            RiskAlert[]              @relation("AlertRaisedByUser")
   recommendationsCreated  Recommendation[]         @relation("RecommendationCreatedBy")
   recommendationsAnswered Recommendation[]         @relation("RecommendationRespondedBy")
   recommendationsClosed   Recommendation[]         @relation("RecommendationClosedBy")
@@ -538,9 +539,9 @@ model RiskAlert {
   rule                 String    @db.VarChar(40)
   status               String    @default("open") @db.VarChar(12)
   severity             String    @db.VarChar(8)
-  thresholdBps         Int       @map("threshold_bps")
+  thresholdBps         Int?      @map("threshold_bps")
   raisedAt             DateTime  @default(now()) @map("raised_at") @db.Timestamptz(6)
-  raisedByReportId     String    @map("raised_by_report_id") @db.Uuid
+  raisedByReportId     String?   @map("raised_by_report_id") @db.Uuid
   acknowledgedByUserId String?   @map("acknowledged_by_user_id") @db.Uuid
   acknowledgedAt       DateTime? @map("acknowledged_at") @db.Timestamptz(6)
   acknowledgedNote     String?   @map("acknowledged_note")
@@ -550,13 +551,22 @@ model RiskAlert {
   resolvedAt           DateTime? @map("resolved_at") @db.Timestamptz(6)
   resolutionReason     String?   @map("resolution_reason")
   updatedAt            DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  /// ADR-032: a manual alert's title and detail and who raised it; the milestone a milestone alert
+  /// is about; a scheduled rule's latest reading.
+  title                String?   @db.VarChar(200)
+  detail               String?
+  raisedByUserId       String?   @map("raised_by_user_id") @db.Uuid
+  milestoneId          String?   @map("milestone_id") @db.Uuid
+  facts                Json?
 
   tenant          Tenant                 @relation(fields: [tenantId], references: [id])
   transaction     Transaction            @relation(fields: [transactionId], references: [id])
-  raisedByReport  MonitoringReport       @relation("AlertRaisedBy", fields: [raisedByReportId, transactionId], references: [id, transactionId], onDelete: Restrict, onUpdate: Restrict)
+  raisedByReport  MonitoringReport?      @relation("AlertRaisedBy", fields: [raisedByReportId, transactionId], references: [id, transactionId], onDelete: Restrict, onUpdate: Restrict)
   clearedByReport MonitoringReport?      @relation("AlertClearedBy", fields: [clearedByReportId, transactionId], references: [id, transactionId], onDelete: Restrict, onUpdate: Restrict)
   acknowledgedBy  User?                  @relation("AlertAcknowledgedBy", fields: [acknowledgedByUserId], references: [id])
   resolvedBy      User?                  @relation("AlertResolvedBy", fields: [resolvedByUserId], references: [id])
+  raisedBy        User?                  @relation("AlertRaisedByUser", fields: [raisedByUserId], references: [id], onDelete: Restrict)
+  milestone       Milestone?             @relation(fields: [milestoneId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   observations    RiskAlertObservation[]
   recommendations Recommendation[]
 
@@ -701,6 +711,8 @@ model Milestone {
   createdBy        User              @relation("MilestoneCreatedBy", fields: [createdByUserId], references: [id])
   achievedBy       User?             @relation("MilestoneAchievedBy", fields: [achievedByUserId], references: [id], onDelete: Restrict)
   cancelledBy      User?             @relation("MilestoneCancelledBy", fields: [cancelledByUserId], references: [id], onDelete: Restrict)
+
+  alerts RiskAlert[]
 
   @@index([transactionId, dueDate])
   @@index([tenantId, dueDate])

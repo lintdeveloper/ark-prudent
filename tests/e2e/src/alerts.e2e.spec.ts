@@ -130,7 +130,7 @@ describe("Alpha's procurement shortfall, report by report", () => {
       unit: 'tonne',
       latest: { deviationBps: 2000, expectedVolume: '100.000', verifiedVolume: '80.000', severity: 'high' },
     });
-    expect(alert!.latest.report.id).toBe(reportId);
+    expect(alert!.latest!.report.id).toBe(reportId);
     firstAlertId = alert!.id;
     expect((await alertsOn('alpha-user')).map((a) => a.id)).toEqual([firstAlertId]);
     // The verified figure now moves on both the investor's and the investee's view.
@@ -192,7 +192,7 @@ describe("Alpha's procurement shortfall, report by report", () => {
       resolved: null,
       latest: { severity: null },
     });
-    expect(alert!.cleared?.report.id).toBe(reportId);
+    expect(alert!.cleared?.report?.id).toBe(reportId);
   });
 
   it('stays cleared, and keeps publishing, when the next count is also within the threshold', async () => {

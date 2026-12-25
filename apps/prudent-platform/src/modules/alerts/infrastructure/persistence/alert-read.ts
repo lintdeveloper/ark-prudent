@@ -1,6 +1,7 @@
 import type { AlertObservation, AlertStatus, Recommendation, RiskAlert } from '@ark-prudent/contracts';
 import { Prisma, type Tx } from '@ark-prudent/database';
 import type { Member } from '../../../organizations/domain/membership';
+import { todayUtc } from '../../../../application/clock';
 import { iso } from '../../../transactions/infrastructure/persistence/transaction-read';
 import { visibleTransactions } from '../../../transactions/infrastructure/persistence/visibility';
 
@@ -12,7 +13,13 @@ type AlertRow = {
   rule: RiskAlert['rule'];
   status: AlertStatus;
   severity: RiskAlert['severity'];
-  thresholdBps: number;
+  thresholdBps: number | null;
+  title: string | null;
+  detail: string | null;
+  facts: Record<string, unknown> | null;
+  milestoneId: string | null;
+  raisedById: string | null;
+  raisedByName: string | null;
   raisedAt: Date;
   ackById: string | null;
   ackByName: string | null;
@@ -33,12 +40,13 @@ type AlertRow = {
 export async function readAlerts(
   tx: Tx,
   member: Member,
-  filter: { id?: string; transactionId?: string; status?: AlertStatus },
+  filter: { id?: string; transactionId?: string; status?: AlertStatus; rule?: RiskAlert['rule'] },
 ): Promise<RiskAlert[]> {
   const where = [visibleTransactions(member)];
   if (filter.id) where.push(Prisma.sql`a.id = ${filter.id}::uuid`);
   if (filter.transactionId) where.push(Prisma.sql`a.transaction_id = ${filter.transactionId}::uuid`);
   if (filter.status) where.push(Prisma.sql`a.status = ${filter.status}`);
+  if (filter.rule) where.push(Prisma.sql`a.rule = ${filter.rule}`);
   const rows = await tx.$queryRaw<AlertRow[]>`
     SELECT a.id::text AS id, a.transaction_id::text AS "transactionId", t.reference AS "transactionReference", t.unit,
            a.rule, a.status, a.severity, a.threshold_bps AS "thresholdBps", a.raised_at AS "raisedAt",
@@ -47,8 +55,11 @@ export async function readAlerts(
            a.cleared_at AS "clearedAt", cr.id::text AS "clearedReportId", cr.reference AS "clearedReference",
            cr.revision AS "clearedRevision",
            rv.id::text AS "resolvedById", rv.display_name AS "resolvedByName", a.resolved_at AS "resolvedAt",
-           a.resolution_reason AS "resolutionReason", a.updated_at AS "updatedAt"
+           a.resolution_reason AS "resolutionReason", a.updated_at AS "updatedAt",
+           a.title, a.detail, a.facts, a.milestone_id::text AS "milestoneId",
+           rb.id::text AS "raisedById", rb.display_name AS "raisedByName"
       FROM risk_alerts a
+      LEFT JOIN users rb ON rb.id = a.raised_by_user_id
       JOIN transactions t ON t.id = a.transaction_id
       LEFT JOIN users ak ON ak.id = a.acknowledged_by_user_id
       LEFT JOIN users rv ON rv.id = a.resolved_by_user_id
@@ -77,23 +88,29 @@ export async function readAlerts(
       transactionId: a.transactionId,
       transactionReference: a.transactionReference,
       rule: a.rule,
+      title: titleOf(a),
+      detail: a.detail,
       status: a.status,
       severity: a.severity,
       thresholdBps: a.thresholdBps,
       unit: a.unit,
-      latest: own[own.length - 1]!,
+      latest: own.at(-1) ?? null,
       observations: own,
+      market: a.rule === 'adverse_price' ? (a.facts as RiskAlert['market']) : null,
+      milestone: a.rule === 'milestone_overdue' ? milestoneReading(a.facts, a.clearedAt) : null,
+      raisedBy: a.raisedById ? { id: a.raisedById, name: a.raisedByName ?? '' } : null,
       raisedAt: iso(a.raisedAt)!,
       acknowledged: a.ackById
         ? { by: { id: a.ackById, name: a.ackByName ?? '' }, at: iso(a.ackAt)!, note: a.ackNote }
         : null,
-      cleared:
-        a.clearedAt && a.clearedReportId
-          ? {
-              at: iso(a.clearedAt)!,
-              report: { id: a.clearedReportId, reference: a.clearedReference!, revision: a.clearedRevision! },
-            }
-          : null,
+      cleared: a.clearedAt
+        ? {
+            at: iso(a.clearedAt)!,
+            report: a.clearedReportId
+              ? { id: a.clearedReportId, reference: a.clearedReference!, revision: a.clearedRevision! }
+              : null,
+          }
+        : null,
       resolved: a.resolvedById
         ? {
             by: { id: a.resolvedById, name: a.resolvedByName ?? '' },
@@ -104,6 +121,26 @@ export async function readAlerts(
       updatedAt: iso(a.updatedAt)!,
     };
   });
+}
+
+/**
+ * The milestone behind a milestone alert. Days overdue are counted at read time — to today, or to
+ * the day the alert cleared — so the stored reading does not change, and record an event, daily.
+ */
+function milestoneReading(
+  facts: Record<string, unknown> | null,
+  clearedAt: Date | null,
+): RiskAlert['milestone'] {
+  const f = facts as { id: string; title: string; kind: string; dueDate: string };
+  const until = clearedAt ? clearedAt.toISOString().slice(0, 10) : todayUtc();
+  const days = Math.round((Date.parse(until) - Date.parse(f.dueDate)) / 86_400_000);
+  return { id: f.id, title: f.title, kind: f.kind, dueDate: f.dueDate, daysOverdue: Math.max(days, 0) };
+}
+
+/** The line an alert is known by. Rules name themselves; a manual alert carries Prudent's own title. */
+function titleOf(a: { rule: RiskAlert['rule']; title: string | null }): string {
+  if (a.title) return a.title;
+  return a.rule === 'procurement_shortfall' ? 'Procurement below expectation' : a.rule;
 }
 
 type RecommendationRow = Omit<Recommendation, 'createdBy' | 'createdAt' | 'investeeResponse' | 'closed'> & {

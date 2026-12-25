@@ -32,6 +32,11 @@ export const PlatformConfigSchema = z
     S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     /** Local S3 servers need path-style URLs; R2 accepts either. */
     S3_FORCE_PATH_STYLE: booleanFlagField.default(false),
+    /**
+     * How often the scheduled alert rules (adverse price, overdue milestone) run for every tenant,
+     * in seconds (ADR-032). 0 turns the schedule off; POST /v1/alerts/evaluate still runs them.
+     */
+    ALERT_SWEEP_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(900),
     CORS_ORIGINS: z
       .string()
       .default('')

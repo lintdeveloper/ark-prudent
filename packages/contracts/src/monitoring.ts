@@ -384,7 +384,12 @@ export type MonitoringReport = z.infer<typeof MonitoringReportSchema>;
 
 // --- Risk alerts and recommendations (ADR-027) -------------------------------------------------
 
-export const ALERT_RULES = ['procurement_shortfall'] as const;
+/**
+ * procurement_shortfall: a published report's verified volume below expectation (ADR-027).
+ * adverse_price: the market price below the projected sale price by more than the threshold.
+ * milestone_overdue: a milestone past its due date, unmet. manual: raised by Prudent (ADR-032).
+ */
+export const ALERT_RULES = ['procurement_shortfall', 'adverse_price', 'milestone_overdue', 'manual'] as const;
 export type AlertRule = (typeof ALERT_RULES)[number];
 export const ALERT_STATUSES = ['open', 'acknowledged', 'cleared', 'resolved'] as const;
 export type AlertStatus = (typeof ALERT_STATUSES)[number];
@@ -403,28 +408,81 @@ export const AlertObservationSchema = z.object({
 });
 export type AlertObservation = z.infer<typeof AlertObservationSchema>;
 
+/** The market reading behind an adverse_price alert, as of its latest evaluation. Kobo as strings. */
+export const AlertMarketReadingSchema = z.object({
+  perUnit: z.string(),
+  projectedSalePrice: z.string(),
+  procurementPrice: z.string(),
+  priceVsProjectedBps: z.number().int(),
+  priceVsProcurementBps: z.number().int(),
+  origin: z.enum(['market', 'derived']),
+  seriesCode: z.string(),
+  period: IsoDateSchema,
+});
+export type AlertMarketReading = z.infer<typeof AlertMarketReadingSchema>;
+
+/** The milestone behind a milestone_overdue alert, as of its latest evaluation. */
+export const AlertMilestoneReadingSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  kind: z.string(),
+  dueDate: IsoDateSchema,
+  daysOverdue: z.number().int(),
+});
+export type AlertMilestoneReading = z.infer<typeof AlertMilestoneReadingSchema>;
+
 export const RiskAlertSchema = z.object({
   id: z.uuid(),
   transactionId: z.uuid(),
   transactionReference: z.string(),
   rule: z.enum(ALERT_RULES),
+  /** What the alert is about, in a line: the rule's name, the milestone's, or Prudent's own title. */
+  title: z.string(),
+  /** Prudent's account of what it saw (manual alerts); null otherwise. */
+  detail: z.string().nullable(),
   status: z.enum(ALERT_STATUSES),
   severity: z.enum(ALERT_SEVERITIES),
-  thresholdBps: z.number().int(),
+  /** The threshold breached; null for a milestone or a manual alert, which have none. */
+  thresholdBps: z.number().int().nullable(),
   unit: z.string(),
-  latest: AlertObservationSchema,
+  /** Shortfall alerts: the latest published report's reading, and every reading. Empty otherwise. */
+  latest: AlertObservationSchema.nullable(),
   observations: AlertObservationSchema.array(),
+  market: AlertMarketReadingSchema.nullable(),
+  milestone: AlertMilestoneReadingSchema.nullable(),
+  /** The person who raised a manual alert; null for an alert the rules raised. */
+  raisedBy: PersonRefSchema.nullable(),
   raisedAt: TimestampSchema,
   acknowledged: z
     .object({ by: PersonRefSchema, at: TimestampSchema, note: z.string().nullable() })
     .nullable(),
-  cleared: z.object({ at: TimestampSchema, report: ReportRefSchema }).nullable(),
+  /** Back within its condition: by a published report (shortfall), or on re-evaluation (scheduled rules). */
+  cleared: z.object({ at: TimestampSchema, report: ReportRefSchema.nullable() }).nullable(),
   resolved: z.object({ by: PersonRefSchema, at: TimestampSchema, reason: z.string() }).nullable(),
   updatedAt: TimestampSchema,
 });
 export type RiskAlert = z.infer<typeof RiskAlertSchema>;
 
-export const AlertListQuerySchema = z.object({ status: z.enum(ALERT_STATUSES).optional() }).strict();
+export const AlertListQuerySchema = z
+  .object({ status: z.enum(ALERT_STATUSES).optional(), rule: z.enum(ALERT_RULES).optional() })
+  .strict();
+
+/** POST /v1/transactions/:id/alerts: Prudent raises an alert from what it saw (ADR-032). */
+export const RaiseAlertRequestSchema = z
+  .object({ title: text(200), detail: text(4000), severity: z.enum(ALERT_SEVERITIES) })
+  .strict();
+export type RaiseAlertRequest = z.infer<typeof RaiseAlertRequestSchema>;
+
+/** What one run of the scheduled rules did. */
+export const AlertEvaluationSchema = z.object({
+  transactions: z.number().int(),
+  raised: z.number().int(),
+  observed: z.number().int(),
+  cleared: z.number().int(),
+  /** Transactions whose price could not be judged: no current market price, stale, or simulated. */
+  priceUnjudged: z.number().int(),
+});
+export type AlertEvaluation = z.infer<typeof AlertEvaluationSchema>;
 
 /** `?status=&transactionId=` on GET /v1/reports, the book-wide list (ADR-032). */
 export const ReportListQuerySchema = z
