@@ -30,11 +30,13 @@ export class PasswordResetMailer {
     if (typeof user.tenantId !== 'string') return;
     const scope = tenantScope(user.tenantId);
     await withTenantTx(this.db, scope, async (tx) => {
+      // The membership records its organization's type, so the portal is known without reading
+      // organizations, which (since S1/session-21) show nothing without an organization scope.
+      // Eligibility was decided before the token existed (AuthAccessPolicy.mayIssueResetLink).
       const [row] = await tx.$queryRaw<{ type: OrganizationType }[]>`
-        SELECT o.type FROM users u
+        SELECT m.organization_type AS type FROM users u
           JOIN organization_memberships m ON m.user_id = u.id
-          JOIN organizations o ON o.id = m.organization_id
-         WHERE u.external_id = ${user.id}`;
+         WHERE u.external_id = ${user.id} AND m.status = 'active'`;
       if (!row) {
         this.logger.warn(
           { authUserId: user.id },

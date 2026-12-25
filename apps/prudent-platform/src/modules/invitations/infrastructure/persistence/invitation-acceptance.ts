@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Tx } from '@ark-prudent/database';
 
 export type AcceptedInvitation = { invitation_id: string; user_id: string; membership_id: string };
@@ -13,9 +12,7 @@ export async function acceptInTransaction(
   input: {
     tokenHash: string;
     authUserId: string;
-    tenantId: string;
     email: string;
-    displayName: string;
     passwordHash: string;
   },
 ): Promise<AcceptedInvitation | 'unavailable' | 'already_member'> {
@@ -28,14 +25,12 @@ export async function acceptInTransaction(
   // One login per email, across every tenant. If one exists (or is being created right now by a
   // parallel accept elsewhere), the unique key decides and everything above rolls back. The answer
   // goes to whoever holds this link, i.e. the owner of the email, so it reveals nothing to them.
-  const created = await tx.$queryRaw<unknown[]>`
-    INSERT INTO auth_user (id, tenant_id, name, email, email_verified)
-    VALUES (${input.authUserId}::uuid, ${input.tenantId}::uuid, ${input.displayName}, ${input.email}, true)
-    ON CONFLICT (email) DO NOTHING
-    RETURNING id`;
-  if (created.length === 0) return 'already_member';
-  await tx.$executeRaw`
-    INSERT INTO auth_account (id, user_id, account_id, provider_id, password)
-    VALUES (${randomUUID()}::uuid, ${input.authUserId}::uuid, ${input.authUserId}, 'credential', ${input.passwordHash})`;
+  // The login is created by a SECURITY DEFINER function, because this role has no privilege on the
+  // authentication tables (ADR-036). It takes the name and email from the invitation this
+  // transaction just accepted, never from the caller.
+  const [login] = await tx.$queryRaw<{ outcome: 'created' | 'exists' | 'unavailable' }[]>`
+    SELECT prudent_create_invited_login(${input.tokenHash}, ${input.authUserId}::uuid, ${input.passwordHash}) AS outcome`;
+  if (login?.outcome === 'exists') return 'already_member';
+  if (login?.outcome !== 'created') return 'unavailable';
   return accepted;
 }

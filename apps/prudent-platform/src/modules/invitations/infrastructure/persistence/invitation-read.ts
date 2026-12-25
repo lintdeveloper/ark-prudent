@@ -83,8 +83,10 @@ export async function findOrganization(tx: Tx, id: string): Promise<InvitingOrga
  * invitation. Only this tenant is consulted: a login in another tenant is never revealed here.
  */
 export async function existingPerson(tx: Tx, email: string): Promise<'member' | 'pending' | null> {
+  // The login check is a SECURITY DEFINER function returning one boolean for THIS tenant: this
+  // role cannot read the authentication tables (ADR-036).
   const rows = await tx.$queryRaw<{ pending: boolean }[]>`
-    SELECT false AS pending FROM auth_user WHERE email = ${email} AND tenant_id = prudent_current_tenant()
+    SELECT false AS pending WHERE prudent_login_exists_in_tenant(${email})
     UNION ALL SELECT false FROM users WHERE email = ${email}
     UNION ALL SELECT true FROM invitations WHERE email = ${email} AND status = 'pending'`;
   if (rows.some((r) => !r.pending)) return 'member';

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { rateLimitSite } from '../../infrastructure/rate-limiter.service';
 import { clientIp, rateLimitAddress } from './client-ip';
 
 const KEY = 'p'.repeat(40);
@@ -47,5 +48,13 @@ describe('rateLimitAddress', () => {
     expect(clientIp(req({ 'x-portal-key': KEY, 'x-forwarded-for': '2001:db8:1:2:3:4:5:6' }), [KEY])).toBe(
       '2001:db8:1:2::/64',
     );
+  });
+});
+
+describe('rateLimitSite', () => {
+  it('maps an IPv6 /64 bucket to its /48, and IPv4 to nothing', () => {
+    expect(rateLimitSite('2001:db8:a:1::/64')).toBe('2001:db8:a::/48');
+    expect(rateLimitSite(rateLimitAddress('2001:db8:a:ffff:1:2:3:4'))).toBe('2001:db8:a::/48');
+    expect(rateLimitSite('203.0.113.7')).toBeNull();
   });
 });

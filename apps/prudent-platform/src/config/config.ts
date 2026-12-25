@@ -1,6 +1,8 @@
 import {
   AppEnvironmentSchema,
   booleanFlagField,
+  deployedPostgresUrlIssue,
+  httpsUrlIssue,
   httpUrlField,
   logLevelField,
   parseEnv,
@@ -15,6 +17,11 @@ export const PlatformConfigSchema = z
     PORT: portField,
     LOG_LEVEL: logLevelField.default('info'),
     DATABASE_URL: postgresUrlField,
+    /**
+     * Better Auth's own connection, as prudent_auth: the ONLY role that may touch the authentication
+     * tables (ADR-036). Must be a different role from DATABASE_URL's.
+     */
+    AUTH_DATABASE_URL: postgresUrlField,
     DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
     OPENAPI_ENABLED: booleanFlagField.default(false),
     /** Where evidence files are kept (ADR-026). Deployed, this must be a persistent volume. */
@@ -84,9 +91,39 @@ export const PlatformConfigSchema = z
       for (const key of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const)
         if (!c[key])
           ctx.addIssue({ code: 'custom', path: [key], message: 'required when EVIDENCE_STORAGE is s3' });
+    if (databaseUser(c.AUTH_DATABASE_URL) === databaseUser(c.DATABASE_URL))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_DATABASE_URL'],
+        message: 'must sign in as a different role from DATABASE_URL (prudent_auth, ADR-036)',
+      });
     // Refuse at boot what would otherwise be a documented-but-unenforced rule.
     const deployed = c.APP_ENV === 'staging' || c.APP_ENV === 'production';
     if (deployed) {
+      for (const key of ['DATABASE_URL', 'AUTH_DATABASE_URL'] as const) {
+        const issue = deployedPostgresUrlIssue(c[key]);
+        if (issue) ctx.addIssue({ code: 'custom', path: [key], message: issue });
+      }
+      if (c.EVIDENCE_STORAGE !== 's3')
+        ctx.addIssue({
+          code: 'custom',
+          path: ['EVIDENCE_STORAGE'],
+          message: 'must be s3 in staging and production: local disk is lost with the container (ADR-032)',
+        });
+      if (c.S3_ENDPOINT && httpsUrlIssue(c.S3_ENDPOINT))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_ENDPOINT'],
+          message: 'must be https in staging and production',
+        });
+      c.CORS_ORIGINS.forEach((origin, i) => {
+        if (httpsUrlIssue(origin))
+          ctx.addIssue({
+            code: 'custom',
+            path: ['CORS_ORIGINS', i],
+            message: 'must be https in staging and production',
+          });
+      });
       for (const key of [
         'API_PUBLIC_URL',
         'PORTAL_URL_ADMIN',
@@ -119,6 +156,15 @@ export const PlatformConfigSchema = z
       ctx.addIssue({ code: 'custom', path: ['OPENAPI_ENABLED'], message: 'must be false in production' });
     }
   });
+
+/** The role a PostgreSQL URL signs in as, or the whole URL when it cannot be parsed (never equal). */
+function databaseUser(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url).username);
+  } catch {
+    return url;
+  }
+}
 
 /**
  * A deployed secret must not be a placeholder (the published example is long enough to pass a

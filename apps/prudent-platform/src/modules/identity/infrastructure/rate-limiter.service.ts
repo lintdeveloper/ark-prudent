@@ -16,9 +16,34 @@ export const RATE_LIMITS = {
    * that ends, never a lock someone must lift (ADR-013 §9).
    */
   signInFailuresPerEmail: { limit: 10, windowSeconds: 15 * 60 },
-  resetPerEmail: { limit: 3, windowSeconds: 60 * 60 },
+  /**
+   * Reset requests for one email FROM ONE CALLER (client IP, IPv6 per /64): a single caller cannot
+   * bomb an inbox, and answers 429 past it. Keyed with the caller so that a stranger exhausting it
+   * exhausts only their own allowance, never the owner's (S1/session-21, Workstream E).
+   */
+  resetPerEmailPerCaller: { limit: 3, windowSeconds: 60 * 60 },
+  /**
+   * Reset LINKS created for one account, from every caller together: the bound on how many emails
+   * an account can receive. Over it, requests are dropped silently (AuthAccessPolicy). The window
+   * equals the link lifetime, so whenever this withholds a link the owner already holds this many
+   * that are still valid; a unit test keeps the two equal.
+   */
+  resetLinksPerAccount: { limit: 3, windowSeconds: 60 * 60 },
   publicPerIp: { limit: 30, windowSeconds: 60 },
+  /**
+   * Reset requests per IPv6 /48 (one site). The per-IP limit counts a /64, so a /48 alone holds
+   * 65,536 of them: enough to keep the shared reset queue full and drop other people's requests.
+   * IPv4 is already one address per bucket and is not counted here (S1/session-21 review).
+   */
+  resetPerSite: { limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimit>;
+
+/**
+ * How long the worker keeps a bucket after its window started (prudent_sweep_rate_limit_buckets,
+ * migration 20270108110000). Every window above must be shorter, or the sweep could delete a live
+ * count; a unit test holds them to it.
+ */
+export const RATE_LIMIT_RETENTION_SECONDS = 24 * 60 * 60;
 
 /** Rate-limit keys never contain a raw email address. */
 export const emailKey = (email: string) => createHash('sha256').update(email.toLowerCase()).digest('hex');
@@ -62,4 +87,10 @@ function tooMany(retryAfterSeconds: number): ApiException {
     message: `Too many attempts. Try again in ${retryAfterSeconds} seconds.`,
     meta: { retryAfterSeconds },
   });
+}
+
+/** The IPv6 /48 a /64 bucket belongs to (one site), or null for an IPv4 address. */
+export function rateLimitSite(address: string): string | null {
+  if (!address.endsWith('::/64')) return null;
+  return `${address.slice(0, -'::/64'.length).split(':').slice(0, 3).join(':')}::/48`;
 }

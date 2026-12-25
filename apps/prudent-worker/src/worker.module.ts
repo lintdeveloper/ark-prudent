@@ -1,5 +1,5 @@
-import { type DynamicModule, Module } from '@nestjs/common';
-import { createDatabaseClient } from '@ark-prudent/database';
+import { type DynamicModule, Logger, Module } from '@nestjs/common';
+import { assertConnectionSecurity, createDatabaseClient, type DatabaseClient } from '@ark-prudent/database';
 import { LoggerModule } from 'nestjs-pino';
 import { WORKER_CONFIG, type WorkerConfig } from './config';
 import { DATABASE } from './database';
@@ -8,6 +8,7 @@ import { smtpMailer } from './email/smtp-mailer';
 import { EVENT_CONSUMERS } from './outbox/event-handlers';
 import { MarketDataService } from './market/market-data.service';
 import { OutboxRelayService } from './outbox/outbox-relay.service';
+import { RateLimitSweeper } from './maintenance/rate-limit-sweeper';
 
 @Module({})
 export class WorkerModule {
@@ -23,16 +24,32 @@ export class WorkerModule {
         { provide: WORKER_CONFIG, useValue: config },
         {
           provide: DATABASE,
-          useFactory: () =>
-            createDatabaseClient({
+          // Deployed, refuse to start on a connection the server reports as plaintext (ADR-037). An
+          // unreachable database is logged: the worker has no readiness probe, and every connection
+          // it opens is still bound by sslmode=verify-full, which node-postgres will not downgrade.
+          useFactory: async (): Promise<DatabaseClient> => {
+            const db = createDatabaseClient({
               connectionString: config.DATABASE_URL,
               applicationName: 'prudent-worker',
               maxConnections: config.DB_POOL_MAX,
-            }),
+            });
+            const check = await assertConnectionSecurity(
+              (sql) => db.$queryRawUnsafe(sql),
+              config.APP_ENV,
+              'DATABASE_URL',
+            );
+            if (check.outcome === 'unverified')
+              new Logger('WorkerModule').warn(
+                { reason: check.reason },
+                'DATABASE_URL: TLS not verified at boot (database unreachable)',
+              );
+            return db;
+          },
         },
         { provide: EVENT_CONSUMERS, useValue: emailConsumers(smtpMailer(config.SMTP_URL, config.MAIL_FROM)) },
         OutboxRelayService,
         MarketDataService,
+        RateLimitSweeper,
       ],
     };
   }

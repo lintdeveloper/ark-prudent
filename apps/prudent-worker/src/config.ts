@@ -1,4 +1,11 @@
-import { AppEnvironmentSchema, logLevelField, parseEnv, postgresUrlField } from '@ark-prudent/validation';
+import {
+  AppEnvironmentSchema,
+  deployedPostgresUrlIssue,
+  deployedSmtpUrlIssue,
+  logLevelField,
+  parseEnv,
+  postgresUrlField,
+} from '@ark-prudent/validation';
 import { z } from 'zod';
 
 export const WorkerConfigSchema = z
@@ -26,13 +33,35 @@ export const WorkerConfigSchema = z
     /** Outgoing mail. Defaults to Mailpit on loopback for development; required when deployed. */
     SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
     MAIL_FROM: z.string().min(3).default('Ark Prudent <no-reply@demo.arkprudent.app>'),
+    /**
+     * Expired rate-limit buckets (S1/session-21, migration 20270108110000): how often the sweep runs
+     * (0 turns it off), and how many rows one run may delete at most.
+     */
+    RATE_LIMIT_SWEEP_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(86_400_000)
+      .default(10 * 60_000),
+    RATE_LIMIT_SWEEP_BATCH: z.coerce.number().int().min(1).max(5_000).default(1_000),
   })
   .transform((c) => ({
     ...c,
     SMTP_URL:
       c.SMTP_URL ?? (c.APP_ENV === 'staging' || c.APP_ENV === 'production' ? '' : 'smtp://127.0.0.1:1025'),
   }))
-  .refine((c) => c.SMTP_URL !== '', { path: ['SMTP_URL'], message: 'required in staging and production' });
+  .superRefine((c, ctx) => {
+    if (c.SMTP_URL === '') {
+      ctx.addIssue({ code: 'custom', path: ['SMTP_URL'], message: 'required in staging and production' });
+      return;
+    }
+    if (c.APP_ENV !== 'staging' && c.APP_ENV !== 'production') return;
+    // Deployed transport rules (S1/session-21, Workstream G), shared with the API.
+    const db = deployedPostgresUrlIssue(c.DATABASE_URL);
+    if (db) ctx.addIssue({ code: 'custom', path: ['DATABASE_URL'], message: db });
+    const smtp = deployedSmtpUrlIssue(c.SMTP_URL);
+    if (smtp) ctx.addIssue({ code: 'custom', path: ['SMTP_URL'], message: smtp });
+  });
 export type WorkerConfig = z.infer<typeof WorkerConfigSchema>;
 export const WORKER_CONFIG = Symbol('WORKER_CONFIG');
 

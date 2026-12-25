@@ -43,9 +43,7 @@ export class AcceptInvitationHandler implements IUseCase<AcceptInvitationCommand
       const accepted = await acceptInTransaction(tx, {
         tokenHash,
         authUserId,
-        tenantId: found.tenant_id,
         email: found.email,
-        displayName: found.display_name,
         passwordHash,
       });
       if (accepted === 'unavailable') throw invitationUnavailable();

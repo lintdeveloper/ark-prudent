@@ -47,9 +47,20 @@ export class PrismaMembershipRepository implements IMembershipRepository {
     return 'ok';
   }
 
+  /**
+   * Through SECURITY DEFINER functions: this role has no privilege on the authentication tables
+   * (ADR-036). Each is bound to the transaction's tenant and refuses anyone but Prudent staff.
+   */
   async revokeSessions(userId: string, tx: Tx): Promise<number> {
-    return tx.$executeRaw`
-      DELETE FROM auth_session WHERE user_id::text = (SELECT external_id FROM users WHERE id = ${userId}::uuid)`;
+    const [row] = await tx.$queryRaw<{ ended: number }[]>`
+      SELECT prudent_revoke_user_sessions(${userId}::uuid) AS ended`;
+    return row?.ended ?? 0;
+  }
+
+  async revokeOrganizationSessions(organizationId: string, tx: Tx): Promise<number> {
+    const [row] = await tx.$queryRaw<{ ended: number }[]>`
+      SELECT prudent_revoke_organization_sessions(${organizationId}::uuid) AS ended`;
+    return row?.ended ?? 0;
   }
 }
 

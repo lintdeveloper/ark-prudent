@@ -15,6 +15,9 @@ import { type Member, type MembershipRow, evaluateMembership } from '../domain/m
 
 export type MemberContext = { member: Member; scope: OrganizationScope };
 
+type OrganizationFields =
+  'organizationType' | 'organizationName' | 'organizationStatus' | 'organizationCreatedAt';
+
 /**
  * Runs work AS the caller's organization: one database transaction that (1) sets the tenant from
  * the verified token, (2) resolves the membership from persisted records, (3) narrows the
@@ -80,18 +83,39 @@ export class MembershipService {
     return withTenantTx(this.db, tenantScope(actor.tenantId), (tx) => this.lookup(tx, actor));
   }
 
+  /**
+   * Two reads, because organizations show nothing without an organization scope (S1/session-21):
+   * first the person and their membership (visible to the tenant), then, with the transaction
+   * narrowed to THAT membership's organization, the organization itself, which the record_read
+   * policy admits as `id = prudent_current_org()`. The narrowing is the same one asMember applies
+   * next, so it grants nothing the caller would not hold anyway; if the verdict is a refusal the
+   * transaction ends with the exception.
+   */
   private async lookup(tx: Tx, actor: ActorContext): Promise<Member> {
-    const rows = await tx.$queryRaw<MembershipRow[]>`
+    const [person] = await tx.$queryRaw<Omit<MembershipRow, OrganizationFields>[]>`
         SELECT u.id::text AS "userId", u.display_name AS "displayName", u.status AS "userStatus",
                m.id::text AS "membershipId", m.status AS "membershipStatus", m.role,
                m.effective_from AS "effectiveFrom", m.effective_to AS "effectiveTo",
-               o.id::text AS "organizationId", o.type AS "organizationType", o.name AS "organizationName",
-               o.status AS "organizationStatus", o.created_at AS "organizationCreatedAt"
+               m.organization_id::text AS "organizationId"
           FROM users u
           LEFT JOIN organization_memberships m ON m.user_id = u.id
-          LEFT JOIN organizations o ON o.id = m.organization_id
          WHERE u.external_id = ${actor.externalId}`;
-    const verdict = evaluateMembership(actor.externalId, rows[0], new Date());
+    let organization: Pick<MembershipRow, OrganizationFields> = {
+      organizationType: null,
+      organizationName: null,
+      organizationStatus: null,
+      organizationCreatedAt: null,
+    };
+    if (person?.organizationId) {
+      await setOrganizationContext(tx, organizationScope(tenantScope(actor.tenantId), person.organizationId));
+      const [org] = await tx.$queryRaw<Pick<MembershipRow, OrganizationFields>[]>`
+          SELECT o.type AS "organizationType", o.name AS "organizationName",
+                 o.status AS "organizationStatus", o.created_at AS "organizationCreatedAt"
+            FROM organizations o WHERE o.id = ${person.organizationId}::uuid`;
+      if (org) organization = org;
+    }
+    const row: MembershipRow | undefined = person ? { ...person, ...organization } : undefined;
+    const verdict = evaluateMembership(actor.externalId, row, new Date());
     if (!verdict.ok) throw new ApiException(verdict.code);
     return verdict.member;
   }
