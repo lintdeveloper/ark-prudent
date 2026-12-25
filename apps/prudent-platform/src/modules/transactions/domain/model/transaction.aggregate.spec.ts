@@ -201,6 +201,7 @@ describe('Transaction.amend (ADR-031)', () => {
     latestReportPeriodEnd: null,
     openMilestones: [],
     investorAccessEnded: false,
+    archivedParty: null,
   };
   const correction = (changes: Record<string, unknown>) =>
     ({ kind: 'correction', reason: 'Typo at entry', changes }) as Parameters<Transaction['amend']>[0];
@@ -333,5 +334,13 @@ describe('Transaction.amend (ADR-031)', () => {
         stored().amend(correction({ capitalDeployed: '12000' }), { ...none, investorAccessEnded: true }, 'u'),
       )?.message,
     ).toMatch(/access has ended/);
+    const archived = { ...none, archivedParty: 'Kano Grains Ltd' };
+    expect(failure(() => stored().amend(correction({ capitalDeployed: '12000' }), archived, 'u')).code).toBe(
+      'organization_archived',
+    );
+    // A change that reopens nothing is still allowed.
+    expect(stored().amend(correction({ deviationThresholdBps: 1500 }), archived, 'u').changes).toHaveProperty(
+      'deviationThresholdBps',
+    );
   });
 });

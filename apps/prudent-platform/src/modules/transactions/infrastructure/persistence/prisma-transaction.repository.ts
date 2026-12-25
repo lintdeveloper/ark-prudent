@@ -19,7 +19,7 @@ import { visibleTransactions } from './visibility';
 export class PrismaTransactionRepository implements ITransactionRepository {
   async findParties(ids: string[], tx: Tx): Promise<Map<string, Party>> {
     const rows = await tx.$queryRaw<{ id: string; type: OrganizationType; status: string }[]>`
-      SELECT id::text, type, status FROM organizations WHERE id = ANY(${ids}::uuid[])`;
+      SELECT id::text, type, status FROM organizations WHERE id = ANY(${ids}::uuid[]) FOR SHARE`;
     return new Map(rows.map((r) => [r.id, r]));
   }
 
@@ -124,6 +124,12 @@ export class PrismaTransactionRepository implements ITransactionRepository {
                WHERE transaction_id = ${id.value}::uuid) AS "latestReportPeriodEnd",
              EXISTS (SELECT 1 FROM transaction_access_grants
                       WHERE transaction_id = ${id.value}::uuid AND status = 'ended') AS "accessEnded"`;
+    // FOR SHARE: an archive of either party running alongside waits for this change, and this change
+    // waits for the archive and then sees it.
+    const archived = await tx.$queryRaw<{ name: string; status: string }[]>`
+      SELECT o.name, o.status FROM organizations o JOIN transactions t ON o.id IN (t.investee_org_id, t.investor_org_id)
+       WHERE t.id = ${id.value}::uuid
+         FOR SHARE OF o`;
     const milestones = await tx.$queryRaw<{ title: string; dueDate: string; targetAmount: string | null }[]>`
       SELECT title, to_char(due_date, 'YYYY-MM-DD') AS "dueDate", target_amount_kobo::text AS "targetAmount"
         FROM milestones WHERE transaction_id = ${id.value}::uuid AND status = 'open'`;
@@ -131,6 +137,7 @@ export class PrismaTransactionRepository implements ITransactionRepository {
       hasReport: facts!.hasReport,
       latestReportPeriodEnd: facts!.latestReportPeriodEnd,
       investorAccessEnded: facts!.accessEnded,
+      archivedParty: archived.find((o) => o.status === 'archived')?.name ?? null,
       openMilestones: milestones.map((m) => ({
         ...m,
         targetAmount: m.targetAmount === null ? null : BigInt(m.targetAmount),

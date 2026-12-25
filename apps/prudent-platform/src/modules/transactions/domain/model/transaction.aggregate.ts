@@ -26,6 +26,8 @@ export type AmendmentContext = {
   latestReportPeriodEnd: string | null;
   openMilestones: { title: string; dueDate: string; targetAmount: bigint | null }[];
   investorAccessEnded: boolean;
+  /** A party to the transaction that is archived, if any: it owes nothing, for good. */
+  archivedParty: string | null;
 };
 
 /** Each changed term, old and new, in its wire form (money as subunit digits). */
@@ -400,6 +402,13 @@ export class Transaction extends AggregateRoot<TransactionId> {
           'changes.capitalDeployed',
           "The investor's access has ended, so the capital cannot reopen an obligation that was settled.",
         );
+      if (capital.isGreaterThan(repaid) && context.archivedParty !== null)
+        throw new ApiException('organization_archived', {
+          message: `${context.archivedParty} is archived, so the capital cannot reopen an obligation it is party to.`,
+          fields: [
+            { field: 'changes.capitalDeployed', code: 'invalid_value', message: 'A party is archived.' },
+          ],
+        });
       const over = context.openMilestones
         .filter((m) => m.targetAmount !== null && m.targetAmount > capital.amount)
         .sort((a, b) => (b.targetAmount! > a.targetAmount! ? 1 : -1))[0];
