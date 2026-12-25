@@ -10,7 +10,8 @@ import {
 } from '@ark-prudent/contracts';
 import type { TenantScope, Tx } from '@ark-prudent/database';
 import { ApiException } from '../../infrastructure/api-exception';
-import { AlertsService } from '../alerts/alerts.service';
+import { EvaluatePublishedReportCommand } from '../alerts/application/use-cases/commands/evaluate-published-report/evaluate-published-report.command';
+import { EvaluatePublishedReportHandler } from '../alerts/application/use-cases/commands/evaluate-published-report/evaluate-published-report.handler';
 import { AuditTrailService } from '../audit/audit-trail.service';
 import {
   type Member,
@@ -42,7 +43,7 @@ export class MonitoringService {
     private readonly audit: AuditTrailService,
     @Inject(MONITORING_REPORT_REPOSITORY) private readonly reports: IMonitoringReportRepository,
     @Inject(EVIDENCE_STORAGE) private readonly storage: EvidenceStorage,
-    private readonly alerts: AlertsService,
+    private readonly evaluateAlerts: EvaluatePublishedReportHandler,
   ) {}
 
   /** A first draft on a transaction, or (with `supersedesReportId`) an amendment of a published one. */
@@ -141,7 +142,7 @@ export class MonitoringService {
       }
       // A2: the published figures are checked against the transaction's threshold in this same
       // transaction, so a published report and its alert never disagree. Drafts never get here.
-      await this.alerts.evaluatePublishedReport(tx, scope, id);
+      await this.evaluateAlerts.execute(new EvaluatePublishedReportCommand(tx, scope, id));
       return this.view(tx, member, id);
     });
   }

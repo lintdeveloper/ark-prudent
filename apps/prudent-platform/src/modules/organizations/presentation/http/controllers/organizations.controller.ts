@@ -4,7 +4,10 @@ import type { ActorContext } from '@ark-prudent/auth';
 import { PageQuerySchema } from '@ark-prudent/contracts';
 import { ResponseMessage, paginate } from '../../../../../infrastructure/response-envelope';
 import { parseInput } from '../../../../../infrastructure/validation';
-import { AnyAuthenticated, RequireRoles } from '../../../../authorization/presentation/http/decorators/require-roles.decorator';
+import {
+  AnyAuthenticated,
+  RequireRoles,
+} from '../../../../authorization/presentation/http/decorators/require-roles.decorator';
 import { CurrentActor } from '../../../../identity/presentation/http/decorators/current-actor.decorator';
 import { OrganizationsService } from '../../../organizations.service';
 

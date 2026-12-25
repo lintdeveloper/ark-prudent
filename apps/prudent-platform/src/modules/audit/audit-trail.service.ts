@@ -11,6 +11,9 @@ import {
 } from '@ark-prudent/database';
 import { TenancyService } from '../tenancy/tenancy.service';
 
+/** Anything that buffers domain events: every aggregate root. */
+export type EventSource = { pullDomainEvents(): { getEventName(): string; payload: unknown }[] };
+
 /**
  * Audit trail: tamper-evident, per-tenant hash chain, written in the caller's transaction.
  * Sealing (signed checkpoints) and an auditor export are not built.
@@ -27,6 +30,15 @@ export class AuditTrailService {
     payload: Record<string, unknown>,
   ): Promise<AuditRecord> {
     return appendAuditEvent(tx, scope, { id: randomUUID(), eventType, payload });
+  }
+
+  /**
+   * Record every event an aggregate raised as one audit entry each, in the caller's transaction
+   * (ADR-025: domain events are the audit entries). Pulling clears the aggregate's buffer.
+   */
+  async recordEvents(tx: Tx, scope: TenantScope, aggregate: EventSource): Promise<void> {
+    for (const event of aggregate.pullDomainEvents())
+      await this.record(tx, scope, event.getEventName(), event.payload as Record<string, unknown>);
   }
 
   verify(scope: TenantScope): Promise<ChainVerification> {
