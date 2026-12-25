@@ -464,7 +464,18 @@ describe('review hardening (S1/session-5)', () => {
       meta: { perPage: 2 },
     });
     const cursor = (first.envelope.meta as { nextCursor: string }).nextCursor;
-    expect(cursor).toBe(first.items[1]!.id);
+    // Cursors are opaque since ADR-035: the last row's sort key, not its id. A raw id, which this
+    // list used to accept, is refused rather than silently restarting the walk.
+    expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(cursor).not.toBe(first.items[1]!.id);
+    const legacy = await call('prudent-admin', `/v1/transactions?perPage=2&cursor=${first.items[1]!.id}`, {
+      tenantId: T2,
+    });
+    expect(legacy.status).toBe(400);
+    expect(legacy.body).toMatchObject({
+      code: 'validation_failed',
+      fields: [{ field: 'cursor', code: 'invalid_value' }],
+    });
     const second = await call('prudent-admin', `/v1/transactions?perPage=2&cursor=${cursor}`, {
       tenantId: T2,
     });

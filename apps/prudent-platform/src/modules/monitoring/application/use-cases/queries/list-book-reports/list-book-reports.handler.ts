@@ -1,8 +1,9 @@
+import type { Page } from '../../../../../../infrastructure/response-envelope';
 import { Injectable } from '@nestjs/common';
 import type { MonitoringReport as ReportView } from '@ark-prudent/contracts';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
-import { readReports } from '../../../../infrastructure/persistence/report-read';
+import { readReportPage } from '../../../../infrastructure/persistence/report-read';
 import { ListBookReportsQuery } from './list-book-reports.query';
 
 /**
@@ -11,10 +12,10 @@ import { ListBookReportsQuery } from './list-book-reports.query';
  * whatever the filter asks for.
  */
 @Injectable()
-export class ListBookReportsHandler implements IUseCase<ListBookReportsQuery, ReportView[]> {
+export class ListBookReportsHandler implements IUseCase<ListBookReportsQuery, Page<ReportView>> {
   constructor(private readonly membership: MembershipService) {}
 
-  execute({ actor, filter }: ListBookReportsQuery): Promise<ReportView[]> {
-    return this.membership.asMember(actor, (tx, { member }) => readReports(tx, member, filter));
+  execute({ actor, filter, page }: ListBookReportsQuery): Promise<Page<ReportView>> {
+    return this.membership.asMember(actor, (tx, { member }) => readReportPage(tx, member, filter, page));
   }
 }

@@ -27,7 +27,7 @@ import {
   UpdateReportRequestSchema,
 } from '@ark-prudent/contracts';
 import type { Response } from 'express';
-import { RawResponse, ResponseMessage, paginate } from '../../../../../infrastructure/response-envelope';
+import { RawResponse, ResponseMessage } from '../../../../../infrastructure/response-envelope';
 import { parseInput } from '../../../../../infrastructure/validation';
 import { RequireRoles } from '../../../../authorization/presentation/http/decorators/require-roles.decorator';
 import { CurrentActor } from '../../../../identity/presentation/http/decorators/current-actor.decorator';
@@ -95,19 +95,16 @@ export class MonitoringController {
       ReportListQuerySchema.extend(PageQuerySchema.shape).strict(),
       query,
     );
-    return paginate(
-      await this.listBookReports.execute(new ListBookReportsQuery(actor, { status, transactionId })),
-      (r) => r.id,
-      paging,
-    );
+    return this.listBookReports.execute(new ListBookReportsQuery(actor, { status, transactionId }, paging));
   }
 
   @Get('transactions/:id/reports')
   @RequireRoles(...EVERYONE)
   @ResponseMessage('Reports retrieved')
   async list(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Query() query: unknown) {
-    const paging = parseInput(PageQuerySchema.strict(), query);
-    return paginate(await this.listReports.execute(new ListReportsQuery(actor, id)), (r) => r.id, paging);
+    return this.listReports.execute(
+      new ListReportsQuery(actor, id, parseInput(PageQuerySchema.strict(), query)),
+    );
   }
 
   @Get('reports/:id')

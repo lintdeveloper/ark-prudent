@@ -2,7 +2,7 @@ import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { ActorContext } from '@ark-prudent/auth';
 import { AuditListQuerySchema, PageQuerySchema } from '@ark-prudent/contracts';
-import { Page, ResponseMessage, paginate } from '../../../../../infrastructure/response-envelope';
+import { Page, ResponseMessage } from '../../../../../infrastructure/response-envelope';
 import { parseInput } from '../../../../../infrastructure/validation';
 import { RequireRoles } from '../../../../authorization/presentation/http/decorators/require-roles.decorator';
 import { CurrentActor } from '../../../../identity/presentation/http/decorators/current-actor.decorator';
@@ -34,11 +34,8 @@ export class ActivityController {
     @Param('id', uuid) id: string,
     @Query() query: unknown,
   ) {
-    const paging = parseInput(PageQuerySchema.strict(), query);
-    return paginate(
-      await this.activity.execute(new GetTransactionActivityQuery(actor, id)),
-      (e) => e.seq,
-      paging,
+    return this.activity.execute(
+      new GetTransactionActivityQuery(actor, id, parseInput(PageQuerySchema.strict(), query)),
     );
   }
 

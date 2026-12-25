@@ -3,6 +3,8 @@ import { Prisma, type Tx } from '@ark-prudent/database';
 import type { Member } from '../../../organizations/domain/membership';
 import { iso } from '../../../transactions/infrastructure/persistence/transaction-read';
 import { visibleTransactions } from '../../../transactions/infrastructure/persistence/visibility';
+import { Keyset, type PageRequest } from '../../../../infrastructure/keyset';
+import { Page } from '../../../../infrastructure/response-envelope';
 
 /**
  * Which reports a member may read: Prudent sees every report on the book. An investor or investee
@@ -55,16 +57,45 @@ type EvidenceRow = Omit<Evidence, 'uploadedBy' | 'uploadedAt' | 'capturedAt'> & 
   capturedAt: Date | null;
 };
 
-export async function readReports(
+type ReportFilter = { id?: string; transactionId?: string; status?: MonitoringReport['status'] };
+
+/** Newest reference first, latest revision first; the id makes the order total (ADR-035). */
+const REPORT_ORDER = new Keyset(
+  [
+    { sql: Prisma.sql`r.reference`, kind: 'text' },
+    { sql: Prisma.sql`r.revision`, kind: 'int' },
+    { sql: Prisma.sql`r.id`, kind: 'uuid' },
+  ],
+  'desc',
+);
+
+export async function readReports(tx: Tx, member: Member, filter: ReportFilter): Promise<MonitoringReport[]> {
+  return toReports(tx, member, await queryReports(tx, member, filter));
+}
+
+/** One page of reports, sought in SQL; evidence and returns are read for that page only. */
+export async function readReportPage(
   tx: Tx,
   member: Member,
-  filter: { id?: string; transactionId?: string; status?: MonitoringReport['status'] },
-): Promise<MonitoringReport[]> {
+  filter: ReportFilter,
+  page: PageRequest,
+): Promise<Page<MonitoringReport>> {
+  const { kept, nextCursor } = REPORT_ORDER.cut(await queryReports(tx, member, filter, page), page);
+  return new Page(await toReports(tx, member, kept), { perPage: page.perPage, nextCursor });
+}
+
+async function queryReports(
+  tx: Tx,
+  member: Member,
+  filter: ReportFilter,
+  page?: PageRequest,
+): Promise<(Row & { pageKey: string[] })[]> {
   const where = [visibleReports(member)];
   if (filter.id) where.push(Prisma.sql`r.id = ${filter.id}::uuid`);
   if (filter.transactionId) where.push(Prisma.sql`r.transaction_id = ${filter.transactionId}::uuid`);
   if (filter.status) where.push(Prisma.sql`r.status = ${filter.status}`);
-  const rows = await tx.$queryRaw<Row[]>`
+  if (page) where.push(REPORT_ORDER.after(page));
+  return tx.$queryRaw<(Row & { pageKey: string[] })[]>`
     SELECT r.id::text AS id, r.transaction_id::text AS "transactionId", r.reference, r.revision, r.status,
            r.supersedes_report_id::text AS "supersedesReportId",
            (SELECT n.id::text FROM monitoring_reports n WHERE n.supersedes_report_id = r.id) AS "supersededByReportId",
@@ -75,14 +106,19 @@ export async function readReports(
            cb.id::text AS "createdById", cb.display_name AS "createdByName", r.created_at AS "createdAt",
            sb.id::text AS "submittedById", sb.display_name AS "submittedByName", r.submitted_at AS "submittedAt",
            pb.id::text AS "publishedById", pb.display_name AS "publishedByName", r.published_at AS "publishedAt",
-           r.issues_found AS "issuesFound", r.superseded_at AS "supersededAt", r.updated_at AS "updatedAt"
+           r.issues_found AS "issuesFound", r.superseded_at AS "supersededAt", r.updated_at AS "updatedAt",
+           ${REPORT_ORDER.select()}
       FROM monitoring_reports r
       JOIN transactions t ON t.id = r.transaction_id
       JOIN users cb ON cb.id = r.created_by_user_id
       LEFT JOIN users sb ON sb.id = r.submitted_by_user_id
       LEFT JOIN users pb ON pb.id = r.published_by_user_id
      WHERE ${Prisma.join(where, ' AND ')}
-     ORDER BY r.reference DESC, r.revision DESC`;
+     ORDER BY ${REPORT_ORDER.orderBy()}
+     ${page ? REPORT_ORDER.limit(page) : Prisma.empty}`;
+}
+
+async function toReports(tx: Tx, member: Member, rows: Row[]): Promise<MonitoringReport[]> {
   if (rows.length === 0) return [];
 
   const ids = rows.map((r) => r.id);

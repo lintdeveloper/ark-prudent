@@ -65,11 +65,8 @@ export class TransactionsController {
   @RequireRoles('prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee')
   @ResponseMessage('Transactions retrieved')
   async list(@CurrentActor() actor: ActorContext, @Query() query: unknown) {
-    const paging = parseInput(PageQuerySchema.strict(), query);
-    return paginate(
-      await this.listTransactions.execute(new ListTransactionsQuery(actor)),
-      (t) => t.id,
-      paging,
+    return this.listTransactions.execute(
+      new ListTransactionsQuery(actor, parseInput(PageQuerySchema.strict(), query)),
     );
   }
 

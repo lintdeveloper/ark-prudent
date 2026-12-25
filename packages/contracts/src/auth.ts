@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { ORGANIZATION_TYPES, TimestampSchema } from './monitoring';
+import { ORGANIZATION_TYPES } from './organizations';
+import { TimestampSchema } from './primitives';
 
 /**
  * Authentication and invitation contracts (ADR-013, ADR-018). Passwords are 12-128 characters with

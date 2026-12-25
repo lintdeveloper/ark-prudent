@@ -6,6 +6,29 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-19: backend readiness for the portals (ADR-035)
+
+- **A typed client for every route**: `createPrudentApi(createPrudentClient(…))` in
+  `@ark-prudent/api-client`, with request types from the contracts, every response validated, lists
+  as `{ items, perPage, nextCursor }` plus `allPages()`, `{ data, replayed }` for idempotent writes,
+  and evidence downloads as bytes with their file name. Proven against the built API by a new e2e
+  suite that uses nothing else.
+- **Lists that grow with the book page in SQL** (transactions, alerts, recommendations, reports, a
+  transaction's activity): keyset on a fixed order, with the cursor carrying the database's own key
+  text so rows sharing a millisecond are never skipped or repeated. **Cursors are now opaque** and a
+  tampered one is a `400` on `cursor`; previously some lists took a raw id or sequence number.
+  Milestones still page in memory, by design.
+- **No reference can cross a tenant.** Migration `20270106090000_same_tenant_references` guards the
+  42 references whose foreign key does not carry `tenant_id` (a foreign key is checked without
+  row-level security). Before it, a direct database write could file an alert against another
+  tenant's transaction or record another tenant's user as an actor; the API never did, and
+  row-level security kept such rows invisible to the other tenant.
+- The `monitoring.ts` contracts file is split into `primitives`, `transactions`, `reports` and
+  `alerts`; every export keeps its name and stays importable from the package root.
+- Decided: dashboards are composed from existing endpoints (no summary endpoint), and the alert
+  sweep takes a lease row when a second API instance is deployed (ADR-032 gaps 3 and 5).
+- Fixed: a forged cursor naming an impossible date (30 February) reached PostgreSQL and failed as a 500.
+
 ### S1/session-18: repayment reversal (ADR-034)
 
 - **A repayment recorded in error can be reversed**, never edited:

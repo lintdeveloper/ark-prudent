@@ -1,6 +1,6 @@
 # ADR-032: Before the portals — people leave, history is readable, queues span the book, alerts come from more than reports, and evidence can live in a bucket
 
-**Status:** Accepted — built in S1/session-16; merged to develop (PR #11); not deployed yet; gap 1 resolved by ADR-033
+**Status:** Accepted — built in S1/session-16; merged to develop (PR #11); not deployed yet; gap 1 resolved by ADR-033; gaps 3 and 5 decided by ADR-035
 **Date:** 2026-12-25 · **Session:** S1/session-16
 **Supersedes / amends:**
 

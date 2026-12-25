@@ -321,6 +321,17 @@ Every response except `/health/*`:
 - Branch on **`code`**, never on `message`. `retryable: true` marks the errors worth repeating.
 - Field codes: `required`, `invalid_type`, `invalid_format`, `invalid_value`, `invalid_amount`, `too_short`, `too_long`, `too_small`, `too_big`, `not_allowed` (an unknown field or query parameter, one entry per key).
 - Lists take `?perPage=` (1–100, default 50) and `?cursor=`; `meta.nextCursor: null` is the last page.
+- **Cursors are opaque.** Pass back the `nextCursor` you were given; never build or edit one. A
+  cursor that was altered, or that came from another list, is `400 validation_failed` on `cursor`
+  (`invalid_value`).
+- Transactions, alerts, recommendations, reports, a transaction's activity and the audit trail page
+  **in the database** (keyset on a fixed order, ADR-035): a page costs the same however deep it is,
+  and a row added while you page does not shift the pages you have not read yet. Milestones page
+  over the full visible list, because their status is computed when they are read (ADR-030); so do
+  the small per-transaction and per-organization lists.
+- Dashboards are composed from these endpoints in parallel; there is no summary endpoint (ADR-035).
+- `@ark-prudent/api-client` wraps every route here with its request and response types:
+  `createPrudentApi(createPrudentClient({ baseUrl, getAccessToken }))`.
 
 **Correlation**
 

@@ -47,16 +47,18 @@ export function createPrudentClient(options: PrudentClientOptions) {
   const doFetch = options.fetch ?? fetch;
   const base = options.baseUrl.replace(/\/+$/, '');
 
-  /** Low-level: the whole body, validated against `schema`. Health endpoints are not enveloped. */
-  async function raw<S extends z.ZodType>(
+  /**
+   * One HTTP exchange: correlation id, bearer token and deadline set; a non-2xx answer thrown as a
+   * PrudentApiError carrying the error envelope. The caller reads the body.
+   */
+  async function send(
     path: string,
-    schema: S,
-    init: RequestInit & { correlationId?: string } = {},
-  ): Promise<{ body: z.infer<S>; headers: Headers }> {
+    init: RequestInit & { correlationId?: string; accept?: string } = {},
+  ): Promise<Response> {
     const correlationId = init.correlationId ?? globalThis.crypto.randomUUID();
     const headers = new Headers(init.headers);
     headers.set(CORRELATION_ID_HEADER, correlationId);
-    headers.set('accept', 'application/json');
+    headers.set('accept', init.accept ?? 'application/json');
     const token = await options.getAccessToken?.();
     if (token) headers.set('authorization', `Bearer ${token}`);
 
@@ -65,12 +67,22 @@ export function createPrudentClient(options: PrudentClientOptions) {
       headers,
       signal: init.signal ?? AbortSignal.timeout(options.timeoutMs ?? 5000),
     });
-    const body: unknown = await response.json().catch(() => undefined);
-
     if (!response.ok) {
+      const body: unknown = await response.json().catch(() => undefined);
       const error = ApiErrorSchema.safeParse(body);
       throw new PrudentApiError(response.status, error.success ? error.data : undefined, correlationId);
     }
+    return response;
+  }
+
+  /** Low-level: the whole body, validated against `schema`. Health endpoints are not enveloped. */
+  async function raw<S extends z.ZodType>(
+    path: string,
+    schema: S,
+    init: RequestInit & { correlationId?: string } = {},
+  ): Promise<{ body: z.infer<S>; headers: Headers }> {
+    const response = await send(path, init);
+    const body: unknown = await response.json().catch(() => undefined);
     const parsed = schema.safeParse(body);
     if (!parsed.success) throw new ContractViolationError(`response from ${path} did not match its contract`);
     return { body: parsed.data, headers: response.headers };
@@ -101,6 +113,7 @@ export function createPrudentClient(options: PrudentClientOptions) {
   }
 
   return {
+    send,
     raw,
     call,
     /** Just the `data` of an enveloped call. */

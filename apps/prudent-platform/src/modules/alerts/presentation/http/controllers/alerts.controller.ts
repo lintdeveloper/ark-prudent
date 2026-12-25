@@ -13,7 +13,7 @@ import {
   RespondToRecommendationRequestSchema,
   WithdrawRecommendationRequestSchema,
 } from '@ark-prudent/contracts';
-import { ResponseMessage, paginate } from '../../../../../infrastructure/response-envelope';
+import { ResponseMessage } from '../../../../../infrastructure/response-envelope';
 import { parseInput } from '../../../../../infrastructure/validation';
 import { RequireRoles } from '../../../../authorization/presentation/http/decorators/require-roles.decorator';
 import { CurrentActor } from '../../../../identity/presentation/http/decorators/current-actor.decorator';
@@ -83,11 +83,7 @@ export class AlertsController {
       AlertListQuerySchema.extend(PageQuerySchema.shape).strict(),
       query,
     );
-    return paginate(
-      await this.listAlerts.execute(new ListAlertsQuery(actor, status, rule)),
-      (a) => a.id,
-      paging,
-    );
+    return this.listAlerts.execute(new ListAlertsQuery(actor, paging, status, rule));
   }
 
   @Get('alerts/:id')
@@ -105,11 +101,8 @@ export class AlertsController {
     @Param('id', uuid) id: string,
     @Query() query: unknown,
   ) {
-    const paging = parseInput(PageQuerySchema.strict(), query);
-    return paginate(
-      await this.listTransactionAlerts.execute(new ListTransactionAlertsQuery(actor, id)),
-      (a) => a.id,
-      paging,
+    return this.listTransactionAlerts.execute(
+      new ListTransactionAlertsQuery(actor, id, parseInput(PageQuerySchema.strict(), query)),
     );
   }
 
@@ -159,12 +152,8 @@ export class AlertsController {
       RecommendationListQuerySchema.extend(PageQuerySchema.shape).strict(),
       query,
     );
-    return paginate(
-      await this.listBook.execute(
-        new ListBookRecommendationsQuery(actor, { status, overdue, responsibleParty, transactionId }),
-      ),
-      (r) => r.id,
-      paging,
+    return this.listBook.execute(
+      new ListBookRecommendationsQuery(actor, { status, overdue, responsibleParty, transactionId }, paging),
     );
   }
 
@@ -185,11 +174,8 @@ export class AlertsController {
     @Param('id', uuid) id: string,
     @Query() query: unknown,
   ) {
-    const paging = parseInput(PageQuerySchema.strict(), query);
-    return paginate(
-      await this.listRecommendations.execute(new ListRecommendationsQuery(actor, id)),
-      (r) => r.id,
-      paging,
+    return this.listRecommendations.execute(
+      new ListRecommendationsQuery(actor, id, parseInput(PageQuerySchema.strict(), query)),
     );
   }
 

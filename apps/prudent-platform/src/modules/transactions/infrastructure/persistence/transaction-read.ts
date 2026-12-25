@@ -4,6 +4,8 @@ import { Prisma, type Tx } from '@ark-prudent/database';
 import type { Member } from '../../../organizations/domain/membership';
 import { outstandingPrincipal } from '../../domain/exposure';
 import { visibleTransactions } from './visibility';
+import { Keyset, type PageRequest } from '../../../../infrastructure/keyset';
+import type { Page } from '../../../../infrastructure/response-envelope';
 
 /** One row of the transaction read model. Money is selected as text and parsed to bigint. */
 type TransactionRow = {
@@ -48,9 +50,43 @@ export const CURRENT_VERIFIED_ORDER = Prisma.sql`m.period_end DESC, m.published_
 export type TransactionView = Transaction & { capital: bigint; repaid: bigint };
 
 /** Read the transactions `member` may see, optionally one by id. Scoped in SQL, then by RLS. */
+/** The book's order: by reference, then id. Keyset paging seeks on the same key (ADR-035). */
+const TRANSACTION_ORDER = new Keyset(
+  [
+    { sql: Prisma.sql`t.reference`, kind: 'text' },
+    { sql: Prisma.sql`t.id`, kind: 'uuid' },
+  ],
+  'asc',
+);
+
 export async function readTransactions(tx: Tx, member: Member, id?: string): Promise<TransactionView[]> {
-  const byId = id ? Prisma.sql`AND t.id = ${id}::uuid` : Prisma.empty;
-  const rows = await tx.$queryRaw<TransactionRow[]>`
+  return (await queryTransactions(tx, member, id ? Prisma.sql`t.id = ${id}::uuid` : Prisma.sql`TRUE`)).map(
+    toView,
+  );
+}
+
+/** One page of the transactions the member can see, sought in SQL. */
+export async function readTransactionPage(
+  tx: Tx,
+  member: Member,
+  page: PageRequest,
+): Promise<Page<Transaction>> {
+  const rows = await queryTransactions(
+    tx,
+    member,
+    TRANSACTION_ORDER.after(page),
+    TRANSACTION_ORDER.limit(page),
+  );
+  return TRANSACTION_ORDER.page(rows, page, (kept) => kept.map((r) => toTransactionWire(toView(r))));
+}
+
+async function queryTransactions(
+  tx: Tx,
+  member: Member,
+  where: Prisma.Sql,
+  limit: Prisma.Sql = Prisma.empty,
+): Promise<(TransactionRow & { pageKey: string[] })[]> {
+  return tx.$queryRaw<(TransactionRow & { pageKey: string[] })[]>`
     SELECT t.id::text AS id, t.reference, t.status,
            t.investee_org_id::text AS "investeeId", ie.name AS "investeeName",
            t.investor_org_id::text AS "investorId", ir.name AS "investorName",
@@ -67,7 +103,8 @@ export async function readTransactions(tx: Tx, member: Member, id?: string): Pro
            t.closed_at AS "closedAt", cb.id::text AS "closedById", cb.display_name AS "closedByName",
            t.closure_reason AS "closureReason",
            v.id::text AS "verifiedReportId", v.reference AS "verifiedReference", v.revision AS "verifiedRevision",
-           v.verified_volume::text AS "verifiedVolume", v.published_at AS "verifiedAt"
+           v.verified_volume::text AS "verifiedVolume", v.published_at AS "verifiedAt",
+           ${TRANSACTION_ORDER.select()}
       FROM transactions t
       JOIN organizations ie ON ie.id = t.investee_org_id
       JOIN organizations ir ON ir.id = t.investor_org_id
@@ -81,9 +118,9 @@ export async function readTransactions(tx: Tx, member: Member, id?: string): Pro
          WHERE m.transaction_id = t.id AND m.status = 'published' AND m.verified_volume IS NOT NULL
          ORDER BY ${CURRENT_VERIFIED_ORDER}
          LIMIT 1) v ON TRUE
-     WHERE ${visibleTransactions(member)} ${byId}
-     ORDER BY t.reference, t.id`;
-  return rows.map(toView);
+     WHERE ${visibleTransactions(member)} AND ${where}
+     ORDER BY ${TRANSACTION_ORDER.orderBy()}
+     ${limit}`;
 }
 
 function toView(r: TransactionRow): TransactionView {

@@ -4,6 +4,8 @@ import type { Member } from '../../../organizations/domain/membership';
 import { todayUtc } from '../../../../application/clock';
 import { iso } from '../../../transactions/infrastructure/persistence/transaction-read';
 import { visibleTransactions } from '../../../transactions/infrastructure/persistence/visibility';
+import { Keyset, type PageRequest } from '../../../../infrastructure/keyset';
+import { Page } from '../../../../infrastructure/response-envelope';
 
 type AlertRow = {
   id: string;
@@ -37,17 +39,45 @@ type AlertRow = {
 };
 
 /** Alerts the member may see: Prudent the whole book, others those on transactions they can see. */
-export async function readAlerts(
+type AlertFilter = { id?: string; transactionId?: string; status?: AlertStatus; rule?: RiskAlert['rule'] };
+
+/** Newest first. Keyset paging seeks on the same key (ADR-035). */
+const ALERT_ORDER = new Keyset(
+  [
+    { sql: Prisma.sql`a.raised_at`, kind: 'timestamptz' },
+    { sql: Prisma.sql`a.id`, kind: 'uuid' },
+  ],
+  'desc',
+);
+
+export async function readAlerts(tx: Tx, member: Member, filter: AlertFilter): Promise<RiskAlert[]> {
+  return toAlerts(tx, await queryAlerts(tx, member, filter));
+}
+
+/** One page of alerts, sought in SQL; observations are read for that page only. */
+export async function readAlertPage(
   tx: Tx,
   member: Member,
-  filter: { id?: string; transactionId?: string; status?: AlertStatus; rule?: RiskAlert['rule'] },
-): Promise<RiskAlert[]> {
+  filter: AlertFilter,
+  page: PageRequest,
+): Promise<Page<RiskAlert>> {
+  const { kept, nextCursor } = ALERT_ORDER.cut(await queryAlerts(tx, member, filter, page), page);
+  return new Page(await toAlerts(tx, kept), { perPage: page.perPage, nextCursor });
+}
+
+async function queryAlerts(
+  tx: Tx,
+  member: Member,
+  filter: AlertFilter,
+  page?: PageRequest,
+): Promise<(AlertRow & { pageKey: string[] })[]> {
   const where = [visibleTransactions(member)];
   if (filter.id) where.push(Prisma.sql`a.id = ${filter.id}::uuid`);
   if (filter.transactionId) where.push(Prisma.sql`a.transaction_id = ${filter.transactionId}::uuid`);
   if (filter.status) where.push(Prisma.sql`a.status = ${filter.status}`);
   if (filter.rule) where.push(Prisma.sql`a.rule = ${filter.rule}`);
-  const rows = await tx.$queryRaw<AlertRow[]>`
+  if (page) where.push(ALERT_ORDER.after(page));
+  return tx.$queryRaw<(AlertRow & { pageKey: string[] })[]>`
     SELECT a.id::text AS id, a.transaction_id::text AS "transactionId", t.reference AS "transactionReference", t.unit,
            a.rule, a.status, a.severity, a.threshold_bps AS "thresholdBps", a.raised_at AS "raisedAt",
            ak.id::text AS "ackById", ak.display_name AS "ackByName", a.acknowledged_at AS "ackAt",
@@ -57,7 +87,8 @@ export async function readAlerts(
            rv.id::text AS "resolvedById", rv.display_name AS "resolvedByName", a.resolved_at AS "resolvedAt",
            a.resolution_reason AS "resolutionReason", a.updated_at AS "updatedAt",
            a.title, a.detail, a.facts, a.milestone_id::text AS "milestoneId",
-           rb.id::text AS "raisedById", rb.display_name AS "raisedByName"
+           rb.id::text AS "raisedById", rb.display_name AS "raisedByName",
+           ${ALERT_ORDER.select()}
       FROM risk_alerts a
       LEFT JOIN users rb ON rb.id = a.raised_by_user_id
       JOIN transactions t ON t.id = a.transaction_id
@@ -65,7 +96,11 @@ export async function readAlerts(
       LEFT JOIN users rv ON rv.id = a.resolved_by_user_id
       LEFT JOIN monitoring_reports cr ON cr.id = a.cleared_by_report_id
      WHERE ${Prisma.join(where, ' AND ')}
-     ORDER BY a.raised_at DESC, a.id DESC`;
+     ORDER BY ${ALERT_ORDER.orderBy()}
+     ${page ? ALERT_ORDER.limit(page) : Prisma.empty}`;
+}
+
+async function toAlerts(tx: Tx, rows: AlertRow[]): Promise<RiskAlert[]> {
   if (rows.length === 0) return [];
 
   const observations = await tx.$queryRaw<
@@ -167,17 +202,49 @@ type RecommendationRow = Omit<Recommendation, 'createdBy' | 'createdAt' | 'inves
 const OVERDUE = Prisma.sql`r.status = 'open' AND r.due_date IS NOT NULL
   AND r.due_date < (now() AT TIME ZONE 'Africa/Lagos')::date`;
 
+type RecommendationFilter = {
+  id?: string;
+  transactionId?: string;
+  status?: Recommendation['status'];
+  overdue?: boolean;
+  responsibleParty?: Recommendation['responsibleParty'];
+};
+
+/** Newest first. Keyset paging seeks on the same key (ADR-035). */
+const RECOMMENDATION_ORDER = new Keyset(
+  [
+    { sql: Prisma.sql`r.created_at`, kind: 'timestamptz' },
+    { sql: Prisma.sql`r.id`, kind: 'uuid' },
+  ],
+  'desc',
+);
+
 export async function readRecommendations(
   tx: Tx,
   member: Member,
-  filter: {
-    id?: string;
-    transactionId?: string;
-    status?: Recommendation['status'];
-    overdue?: boolean;
-    responsibleParty?: Recommendation['responsibleParty'];
-  },
+  filter: RecommendationFilter,
 ): Promise<Recommendation[]> {
+  return (await queryRecommendations(tx, member, filter)).map(toRecommendation);
+}
+
+/** One page of recommendations, sought in SQL. */
+export async function readRecommendationPage(
+  tx: Tx,
+  member: Member,
+  filter: RecommendationFilter,
+  page: PageRequest,
+): Promise<Page<Recommendation>> {
+  return RECOMMENDATION_ORDER.page(await queryRecommendations(tx, member, filter, page), page, (kept) =>
+    kept.map(toRecommendation),
+  );
+}
+
+async function queryRecommendations(
+  tx: Tx,
+  member: Member,
+  filter: RecommendationFilter,
+  page?: PageRequest,
+): Promise<(RecommendationRow & { pageKey: string[] })[]> {
   const where = [visibleTransactions(member)];
   if (filter.id) where.push(Prisma.sql`r.id = ${filter.id}::uuid`);
   if (filter.transactionId) where.push(Prisma.sql`r.transaction_id = ${filter.transactionId}::uuid`);
@@ -185,7 +252,8 @@ export async function readRecommendations(
   if (filter.responsibleParty) where.push(Prisma.sql`r.responsible_party = ${filter.responsibleParty}`);
   // The same definition of overdue as the column below, so the filter and the flag never disagree.
   if (filter.overdue !== undefined) where.push(Prisma.sql`(${OVERDUE}) = ${filter.overdue}`);
-  const rows = await tx.$queryRaw<RecommendationRow[]>`
+  if (page) where.push(RECOMMENDATION_ORDER.after(page));
+  return tx.$queryRaw<(RecommendationRow & { pageKey: string[] })[]>`
     SELECT r.id::text AS id, r.transaction_id::text AS "transactionId", r.alert_id::text AS "alertId",
            r.title, r.action, r.priority, r.responsible_party AS "responsibleParty",
            to_char(r.due_date, 'YYYY-MM-DD') AS "dueDate", r.status,
@@ -194,15 +262,20 @@ export async function readRecommendations(
            r.investee_response AS response, rb.id::text AS "respondedById", rb.display_name AS "respondedByName",
            r.responded_at AS "respondedAt",
            xb.id::text AS "closedById", xb.display_name AS "closedByName", r.closed_at AS "closedAt",
-           r.closure_note AS "closureNote"
+           r.closure_note AS "closureNote",
+           ${RECOMMENDATION_ORDER.select()}
       FROM recommendations r
       JOIN transactions t ON t.id = r.transaction_id
       JOIN users cb ON cb.id = r.created_by_user_id
       LEFT JOIN users rb ON rb.id = r.responded_by_user_id
       LEFT JOIN users xb ON xb.id = r.closed_by_user_id
      WHERE ${Prisma.join(where, ' AND ')}
-     ORDER BY r.created_at DESC, r.id DESC`;
-  return rows.map((r) => ({
+     ORDER BY ${RECOMMENDATION_ORDER.orderBy()}
+     ${page ? RECOMMENDATION_ORDER.limit(page) : Prisma.empty}`;
+}
+
+function toRecommendation(r: RecommendationRow): Recommendation {
+  return {
     id: r.id,
     transactionId: r.transactionId,
     alertId: r.alertId,
@@ -227,5 +300,5 @@ export async function readRecommendations(
       r.closedById && r.closureNote
         ? { by: { id: r.closedById, name: r.closedByName ?? '' }, at: iso(r.closedAt)!, note: r.closureNote }
         : null,
-  }));
+  };
 }
