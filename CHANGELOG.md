@@ -8,18 +8,22 @@ is released yet.
 
 ### S1/session-13: one handler per use case, and a thin HTTP layer (ADR-029)
 
-- **Every API operation is a use case**: 46 handlers (23 commands, 23 queries) under
+- **Every feature-module operation is a use case**: 46 handlers (23 commands, 23 queries) under
   `modules/<module>/application/use-cases/{commands,queries}/<name>/`, each a command or query class
   plus a handler implementing `IUseCase`. Controllers call them directly, with no bus.
 - **Four layers per module**: `domain/`, `application/`, `infrastructure/` (repositories and SQL
   read models under `persistence/`) and `presentation/http/` (controllers, guards, decorators). The
   seven per-module services are gone. The shared ones (membership, audit trail, tenancy, session
   issuing) live under `application/`.
-- **Enforced** by three new dependency-cruiser rules: controllers never reach storage, use cases
-  never import HTTP code, no service at a module root. The domain may not import application code.
+- **Enforced** by three new dependency-cruiser rules: feature controllers never import storage,
+  use cases never import HTTP code, and a module root holds only its module file. The domain may not import application code.
   Each rule is proven by injection.
-- **No behaviour change**: same routes, responses, error codes, audit entries and SQL. Tests are
-  unchanged and all pass: unit 183, integration 93, e2e 97. Contracts gain the
+- **No behaviour change**: same routes, responses, error codes and audit entries. Two shared reads
+  select more columns than the old inline queries, with the same results. The review found that the
+  evidence timestamp was being taken after the storage write; it is now taken before it again, as
+  it was. The existing tests are unchanged and pass. New handler unit tests pin the evidence order
+  and timestamp and show that a replayed repayment writes nothing: unit 187, integration 93,
+  e2e 97. Contracts gain the
   `PortfolioExposure`, `BookExposure` and `Membership` types for schemas that already existed.
 
 ### S1/session-12: commodity prices, freshness and valuation (ADR-028)

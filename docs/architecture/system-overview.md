@@ -189,10 +189,10 @@ Module rules that are **enforced** (`pnpm boundaries`):
 - Backend code never imports frontend packages.
 - Domain code imports no framework, ORM, infrastructure, application or presentation code
   (`domain-is-pure`).
-- Controllers never reach storage: no repository, read model, `@ark-prudent/database` or Prisma
+- Feature-module controllers never import storage: no repository, read model, `@ark-prudent/database` or Prisma
   (`controllers-call-use-cases`).
 - Use cases never import the HTTP layer or Express (`use-cases-not-http`).
-- No `*.service.ts` at a module root (`no-module-root-services`).
+- A module root holds only its `<module>.module.ts` (`module-root-holds-only-the-module`).
 
 ## Data model (implemented tables)
 

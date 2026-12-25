@@ -40,8 +40,8 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 
 Newest first; one line per change of status.
 
-- 2026-12-25 · S1/session-13 · ADR-029 Accepted and built: every API operation is a use-case
-  handler (23 commands, 23 queries) under `application/use-cases`, called directly by controllers in
+- 2026-12-25 · S1/session-13 · ADR-029 Accepted and built: every feature-module operation is a
+  use-case handler (23 commands, 23 queries) under `application/use-cases`, called directly by controllers in
   `presentation/http`; read models under `infrastructure/persistence`; three new boundary rules.
   ADR-025 amended (§5 services → handlers, §10 rules). No behaviour change.
 - 2026-12-25 · S1/session-13 · ADR-028 merged to `develop` in PR #7, with the review fixes (bounded

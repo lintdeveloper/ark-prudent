@@ -52,9 +52,11 @@ reads as SQL read models) stands unchanged.
 3. **Called directly, no bus.** A controller injects the handlers it needs and calls
    `handler.execute(new XCommand(...))`. One use case may call another directly: publishing a report
    runs `EvaluatePublishedReportHandler` in the same database transaction (A2).
-4. **Controllers are thin.** They parse input with the zod contract (`parseInput`), call one handler,
+4. **Feature controllers are thin.** The controllers in `modules/*/presentation/http/` parse input with the zod contract (`parseInput`), call one handler,
    and shape the HTTP response: pagination, status code, the `Idempotent-Replayed` header, the
-   download headers. They hold no rules and run no SQL.
+   download headers. They hold no rules and import no storage. The health controller
+   (`src/health/`) is outside the modules and runs `SELECT 1` itself, which is what a readiness
+   probe is for.
 5. **Shared application services stay services.** `MembershipService` (the unit of work as the
    caller), `AuditTrailService` (now with `recordEvents`, so every handler records its aggregate's
    events the same way), `TenancyService`, `SessionIssuer` (opens a session for sign-in and for
@@ -67,17 +69,29 @@ reads as SQL read models) stands unchanged.
    - `controllers-call-use-cases`: `presentation/` may not import `infrastructure/persistence/`,
      `domain/repositories/`, `@ark-prudent/database` or Prisma;
    - `use-cases-not-http`: `application/` may not import `presentation/` or Express;
-   - `no-module-root-services`: nothing may import a `*.service.ts` at a module root;
+   - `module-root-holds-only-the-module`: nothing may import a file at a module root other than
+     `<module>.module.ts`;
    - `domain-is-pure` now also forbids `application/` and `presentation/`.
+
+   These rules see direct imports only. A file under `application/` that re-exported persistence
+   functions would let a controller reach them through it, so `application/` re-exports nothing from
+   `infrastructure/`. Shared application helpers that run SQL (`reportView`, `loadValuer`,
+   `MembershipService`) are for use cases; review, not the tool, keeps them out of controllers.
 
 ## Consequences
 
 - To find an operation, open the folder with its name. A new operation is a new folder, and its
   dependencies are visible in one constructor.
 - Some boilerplate: a command class and a handler for each operation, and longer controller
-  constructors. This is accepted as the cost of readable, separately testable operations.
-- Behaviour did not change. Every route, status code, error code, audit entry and SQL statement is
-  the same. The only additions are TypeScript types exported from `@ark-prudent/contracts`
+  constructors. This is accepted as the cost of readable operations that can each be tested with
+  their collaborators replaced: `attach-evidence` and `record-repayment` have handler unit tests,
+  and the rest are covered end to end.
+- Behaviour did not change. Every route, status code, error code and audit entry is the same, and
+  the SQL is the same except where a shared read now selects more columns than the old inline query
+  used (resending an invitation reads the organization row; accepting one reads the preview with
+  `SELECT *`), with the same results. The independent review found one value that had moved: when
+  evidence is attached, the handler took its timestamp after the storage write rather than before
+  it. That was fixed and is pinned by a unit test. The only additions are TypeScript types exported from `@ark-prudent/contracts`
   (`PortfolioExposure`, `BookExposure`, `Membership`) for the schemas that already existed.
 - Not done in this session: the market value objects (`UnitPrice`, `FxConversion`) proposed when it
   was planned. The pricing already lives in the pure `market/domain/valuation.ts`, and wrapping it
@@ -89,9 +103,10 @@ reads as SQL read models) stands unchanged.
   integration and e2e. All 97 e2e tests go through the real HTTP API and database. The numbers are
   in the CHANGELOG for this session.
 - **The rules fail when broken.** Each new rule was proven by injection: an import was added, the
-  rule fired, and the import was removed. Seven cases were checked:
+  rule fired, and the import was removed. Nine cases were checked:
   - a controller importing a read model, a repository token, or `@ark-prudent/database` →
     `controllers-call-use-cases`;
   - a handler importing a guard, or Express → `use-cases-not-http`;
   - a domain file importing application code → `domain-is-pure`;
-  - a module importing a root `stray.service.ts` → `no-module-root-services`.
+  - a module importing a root `stray.service.ts`, `stray.controller.ts` or `stray-read.ts` →
+    `module-root-holds-only-the-module`.
