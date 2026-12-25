@@ -13,6 +13,7 @@
     "@ark-prudent/auth": "workspace:*",
     "@ark-prudent/contracts": "workspace:*",
     "@ark-prudent/database": "workspace:*",
+    "@ark-prudent/market-data": "workspace:*",
     "@ark-prudent/eslint-config": "workspace:*",
     "@ark-prudent/typescript-config": "workspace:*",
     "@types/node": "24.19.5",
