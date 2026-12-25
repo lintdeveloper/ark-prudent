@@ -32,11 +32,18 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-024](ADR-024-api-response-envelope-and-money-on-the-wire.md)       | API response envelope, errors and money on the wire                                                             | Accepted — built in S1/session-6; not deployed yet                                                                                                   |
 | [ADR-025](ADR-025-tactical-domain-model.md)                             | Value objects, aggregates and repositories where the business rules live                                        | Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; merged to develop, not deployed yet                       |
 | [ADR-026](ADR-026-monitoring-reports-evidence-and-four-eyes.md)         | Monitoring reports are reviewed by a second person, never changed once published, and backed by hashed evidence | Accepted — built in S1/session-10 and merged to develop (PR #5); evidence on the server disk; not deployed yet                                       |
+| [ADR-027](ADR-027-risk-alerts-and-recommendations.md)                   | Risk alerts raised by published reports and resolved by a person; recommendations name who acts and by when     | Accepted — built in S1/session-11; not merged or deployed yet                                                                                        |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-25 · S1/session-11 · ADR-027 Accepted and built: procurement-shortfall alerts raised in
+  the publishing transaction (exact integer rule, strict "exceeds", high at twice the threshold), one
+  unresolved alert per transaction with an observation per published report, cleared automatically
+  but resolved only by a person with a reason, a new alert after resolution; recommendations with a
+  responsible party and due date, one investee response, closed only by Prudent; verified metrics on
+  transactions from published reports only. Not merged or deployed.
 - 2026-12-25 · S1/session-11 · ADR-026 merged to `develop` in PR #5, with the review fixes
   (UTF-8 file names, database four-eyes for submitters and uploaders, supersession guard, evidence
   repair). Not deployed.
