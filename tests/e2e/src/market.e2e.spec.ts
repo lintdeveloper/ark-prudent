@@ -14,7 +14,7 @@ import {
   sampleTransactionId,
   seedSampleData,
 } from '@ark-prudent/database';
-import { divRound, microsToKobo, mulMicros, toMicros } from '@ark-prudent/market-data';
+import { divRound, toMicros } from '@ark-prudent/market-data';
 import { REPO_ROOT, type Started, httpOk, startProcess, waitFor } from './processes';
 import { apiClient, fieldCodes, runPasswordHash } from './session';
 
@@ -64,6 +64,8 @@ const cbnAverage = async (from: string, to: string) => {
     rows,
   };
 };
+/** USD value × naira micros per dollar, rounded once to kobo. */
+const koboOf = (usd: string, rateMicros: bigint) => divRound(toMicros(usd) * rateMicros * 100n, 10n ** 12n);
 const monthEnd = (period: string) => {
   const d = new Date(`${period}T00:00:00Z`);
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
@@ -147,7 +149,7 @@ describe('a market-priced transaction: Horizon soybeans, IMF USD/t × the CBN ra
     const m = await market('investor-a', 'TX-HORIZON-SOYBEANS');
     const latest = (await observations('imf-soybeans')).at(-1)!;
     const { micros: rate } = await cbnAverage(latest.period, monthEnd(latest.period));
-    const perUnit = microsToKobo(mulMicros(toMicros(latest.value), rate));
+    const perUnit = koboOf(latest.value, rate);
     expect(m.price).toMatchObject({
       perUnit: perUnit.toString(),
       origin: 'market',
@@ -158,6 +160,7 @@ describe('a market-priced transaction: Horizon soybeans, IMF USD/t × the CBN ra
         sourceCurrency: 'USD',
         rateMethod: 'period_average',
         rateSeriesCode: 'cbn-usd-ngn',
+        rateStale: false,
       },
     });
     expect(BigInt(m.price!.conversion!.rate.replace('.', ''))).toBe(rate);
@@ -223,7 +226,7 @@ describe('a derived price: Meridian lithium ore, indexed to the battery-grade be
     const start = obs.filter((o) => o.period <= '2026-09-01').at(-1)!;
     const latest = obs.at(-1)!;
     const naira = async (o: (typeof obs)[number]) =>
-      microsToKobo(mulMicros(toMicros(o.value), (await cbnAverage(o.period, monthEnd(o.period))).micros));
+      koboOf(o.value, (await cbnAverage(o.period, monthEnd(o.period))).micros);
     const [startKobo, latestKobo] = [await naira(start), await naira(latest)];
     expect(m.price).toMatchObject({
       origin: 'derived',

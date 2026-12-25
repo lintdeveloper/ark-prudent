@@ -23,11 +23,16 @@ async function main(): Promise<void> {
         series: SERIES,
         state: async (code) => {
           const row = (await readPriceSeriesStatus(db)).find((s) => s.code === code);
-          return { observations: row?.observations ?? 0, lastAttemptAt: null, consecutiveFailures: 0 };
+          return {
+            observations: row?.observations ?? 0,
+            lastAttemptAt: null,
+            lastSuccessAt: null,
+            consecutiveFailures: 0,
+          };
         },
         record: (code, values, meta) => recordPriceObservations(db, code, values, meta),
         recordFetch: (code, outcome) => recordPriceFetch(db, code, outcome),
-        fetch: fetchSeries,
+        fetch: (series, today, history) => fetchSeries(series, today, { history }),
         generate: generateSeries,
         snapshot: snapshotObservations,
         now: () => new Date(),

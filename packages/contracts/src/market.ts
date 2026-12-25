@@ -78,6 +78,11 @@ export const ConversionSchema = z.object({
   rateDays: z.number().int(),
   rateSeriesCode: z.string(),
   rateSourceName: z.string(),
+  /**
+   * True when no rate exists inside the price's period and the latest earlier one is older than the
+   * FX series' staleness window; the price's freshness is then `stale` too.
+   */
+  rateStale: z.boolean(),
 });
 
 export const DerivationSchema = z.object({

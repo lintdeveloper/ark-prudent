@@ -27,6 +27,10 @@ is released yet.
   Catalogue and observations: `GET /v1/market/series`, `/v1/market/series/:code/observations`.
 - Database: migration `20261230090000_market_prices` (two global tables, CHECKs, origin guard,
   append-only, column-level grants, the catalogue rows).
+- Review fixes: the worker stops between series on shutdown (bounded wait); an old FX rate from
+  before a price's period marks the price stale (`rateStale`), and a worker without a success for
+  20 days fetches history; converted and index prices round once, to kobo; exposure groups
+  commodity and unit case-insensitively; a missing start rate is reported as such.
 - Deferred: the adverse-price alert, a second commodity source, the portal screens.
 
 ### S1/session-11: risk alerts, recommendations and verified metrics (ADR-027)

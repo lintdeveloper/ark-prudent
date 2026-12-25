@@ -69,7 +69,7 @@ and ADR-027 (the verified volume comes from the latest published report).
    shows real, honestly dated prices even if a source is down. In `live` mode a market series is
    then fetched when due (12 h monthly, 3 h daily), with timeouts, retries with jittered backoff,
    and per-series backoff after failures (5 min doubling to 6 h). **A failed fetch is recorded and
-   the last real value stays and ages; nothing is substituted.** `MARKET_DATA_MODE=snapshot` never
+   the last real value stays and ages; nothing is substituted.** A series that has never fetched successfully, or not for 20 days, asks the source for its **history** (CBN's full file) so a missed month is refilled. On shutdown the worker starts no further series and waits at most 5 s for the one in flight (price writes are append-only and idempotent), so a hanging source cannot turn a clean stop into a failed exit. `MARKET_DATA_MODE=snapshot` never
    touches the network (tests, offline demos); `off` disables it.
 7. Every parser **fails closed**: a wrong indicator, a non-monthly period, a non-numeric or
    negative value, or a future period rejects the whole response rather than storing part of it.
@@ -78,7 +78,7 @@ and ADR-027 (the verified volume comes from the latest published report).
 
 8. **Conversion**: a USD price for a period is converted at the **mean of the official daily rates in
    that same period** (the month, for a monthly price), from the highest-priority FX series that
-   has any; otherwise the latest rate on or before the period's end. The response states the rate,
+   has any; otherwise the latest rate on or before the period's end. **That fallback is stale** when it is older than the FX series' staleness window at the period's end (`conversion.rateStale`), and the price is then `stale` whatever the commodity's own age. The response states the rate,
    method, date range, day count and source.
 9. **Basis**: `direct` — the series price is the price. `index` — the deal price moves by the
    benchmark's naira change since the transaction's start: `procurement × benchmark_now ÷
@@ -92,8 +92,7 @@ benchmark_at_start`; the response shows both benchmark points and the change, an
     FX rate, or no benchmark at the start each give `price: null` with a reason and message.
 12. **Freshness** is per series cadence: `current` or `stale` with the age in days since the period
     ended. A stale price is still shown, marked.
-13. **Exact arithmetic**: kobo and six-place decimals as bigint; basis points rounded half away from
-    zero. No floating point anywhere on the path.
+13. **Exact arithmetic**: values and rates are six-place decimals as bigint; a converted price is carried as an exact fraction and **rounded once, to kobo** (an index price, once, from the exact benchmark ratio); basis points rounded half away from zero. The period-average rate itself is stated to six places and is the rate used. No floating point anywhere on the path.
 14. **Visibility**: the catalogue and observations are readable by every signed-in role; a
     transaction's valuation and `GET /v1/market/exposure` follow the transaction's own visibility
     (row-level security plus the shared predicate, ADR-023).
@@ -138,6 +137,11 @@ benchmark_at_start`; the response shows both benchmark points and the change, an
   soybeans priced at the recomputed IMF × CBN period average, valued only after a published report;
   lithium derived from the benchmark change; sesame simulated; visibility; a commodity with no series
   answers with a reason, never zero.
+- Review fixes, each with a test seen to fail under injection: shutdown stops between series;
+  a stale fallback rate marks the price stale; history is requested after 20 days without
+  success; a converted price and an index price round once; exposure groups commodity and unit as
+  pricing matches them (trimmed, case-insensitive); a missing start rate is `no_fx_rate`, not a
+  missing benchmark.
 - Injection proofs run this session (each seen to fail, then restored): no period average (e2e);
   recorder never revises (integration); visibility bypassed in the app **and** the database scope
   (e2e; the app bypass alone is caught by row-level security, so both were defeated together);

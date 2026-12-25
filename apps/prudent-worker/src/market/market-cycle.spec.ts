@@ -15,6 +15,7 @@ function deps(states: Record<string, Partial<SeriesState>> = {}, over: Partial<M
     state: async (code) => ({
       observations: 5,
       lastAttemptAt: null,
+      lastSuccessAt: new Date(NOW.getTime() - 86_400_000),
       consecutiveFailures: 0,
       ...states[code],
     }),
@@ -92,6 +93,29 @@ describe('runMarketCycle', () => {
     const off = deps();
     await runMarketCycle(off.d, 'off');
     expect(off.record).not.toHaveBeenCalled();
+  });
+
+  it('asks for history when it has never succeeded or not for 20 days, so a missed month is refilled', async () => {
+    const recent = deps();
+    await runMarketCycle(recent.d, 'live');
+    expect(recent.fetch.mock.calls[0]![2]).toBe(false);
+    const never = deps({ 'imf-soybeans': { lastSuccessAt: null } });
+    await runMarketCycle(never.d, 'live');
+    expect(never.fetch.mock.calls[0]![2]).toBe(true);
+    const long = deps({ 'imf-soybeans': { lastSuccessAt: new Date(NOW.getTime() - 21 * 86_400_000) } });
+    await runMarketCycle(long.d, 'live');
+    expect(long.fetch.mock.calls[0]![2]).toBe(true);
+  });
+
+  it('stops before the next series once shutdown begins', async () => {
+    let stopping = false;
+    const { d, record, fetch } = deps({}, { stopping: () => stopping });
+    fetch.mockImplementation(async () => {
+      stopping = true;
+      return [{ period: '2026-11-01', value: '445' }];
+    });
+    await runMarketCycle(d, 'live');
+    expect(record.mock.calls.map((call) => String(call[0]))).toEqual(['imf-soybeans']); // sesame never started
   });
 
   it('covers the whole catalogue', () => {

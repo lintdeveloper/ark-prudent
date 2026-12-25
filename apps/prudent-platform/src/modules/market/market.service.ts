@@ -20,7 +20,7 @@ import {
   toObservation,
   toPricePoint,
 } from './market-read';
-import { type PricePoint, SENSITIVITY_FALLS_BPS, valueTransaction } from './valuation';
+import { type PricePoint, SENSITIVITY_FALLS_BPS, indexStart, valueTransaction } from './valuation';
 
 const HISTORY_POINTS = { monthly: 12, daily: 90 } as const;
 
@@ -128,9 +128,12 @@ export class MarketService {
       input.latest = latest;
       if (s.basis === 'index') {
         const atStart = observations.filter((o) => o.period <= t.startDate).at(-1);
-        const start = atStart ? point(atStart) : null;
-        if (!start || 'unavailable' in start)
-          return valueTransaction({ ...input, unavailable: unavailable('no_start_benchmark', t.startDate) });
+        const start = indexStart(atStart ? point(atStart) : null);
+        if ('reason' in start)
+          return valueTransaction({
+            ...input,
+            unavailable: unavailable(start.reason, start.reason === 'no_fx_rate' ? s.code : t.startDate),
+          });
         input.start = start;
       }
       input.history = observations
@@ -174,7 +177,8 @@ export function aggregate(valued: TransactionMarket[]): MarketExposure {
       });
       continue;
     }
-    const key = `${v.commodity}|${v.unit}`;
+    // The same normalisation pricing uses, so one series never splits into two exposure rows.
+    const key = `${v.commodity.trim().toLowerCase()}|${v.unit.trim().toLowerCase()}`;
     groups.set(key, [...(groups.get(key) ?? []), v]);
   }
   const sum = (xs: (string | null)[]) => xs.reduce((a, x) => a + BigInt(x ?? '0'), 0n);

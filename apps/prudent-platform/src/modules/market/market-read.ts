@@ -1,6 +1,10 @@
-import type { MarketSeries, SeriesObservation, TransactionMarket } from '@ark-prudent/contracts';
+import type { MarketSeries, SeriesObservation } from '@ark-prudent/contracts';
 import { Prisma, type Tx } from '@ark-prudent/database';
-import { divRound, freshness, fromMicros, mulMicros, periodEnd, toMicros } from '@ark-prudent/market-data';
+import { divRound, freshness, fromMicros, periodEnd, toMicros } from '@ark-prudent/market-data';
+
+const MICROS = 1_000_000n;
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 import { iso } from '../transactions/transaction-read';
 import type { PricePoint } from './valuation';
 
@@ -128,11 +132,7 @@ export async function readFxBook(tx: Tx, series: SeriesRow[]): Promise<FxBook> {
  * period from the highest-priority series that has any; otherwise the latest rate on or before
  * the period's end. Exact (micros), never floating point.
  */
-export function rateFor(
-  book: FxBook,
-  from: string,
-  to: string,
-): (NonNullable<NonNullable<TransactionMarket['price']>['conversion']> & { micros: bigint }) | null {
+export function rateFor(book: FxBook, from: string, to: string): ReturnType<typeof conversionOf> | null {
   for (const { row, observations } of book.series) {
     const inPeriod = observations.filter((o) => o.period >= from && o.period <= to);
     if (inPeriod.length === 0) continue;
@@ -181,6 +181,10 @@ function conversionOf(
     rateDays,
     rateSeriesCode: row.code,
     rateSourceName: row.sourceName,
+    // A rate from outside the price's own period is only acceptable while it is within the FX
+    // series' staleness window of the period's end; beyond that the price it converts is stale.
+    rateStale: false,
+    staleAfterDays: row.staleAfterDays,
   };
 }
 
@@ -193,24 +197,32 @@ export function toPricePoint(
 ): PricePoint | { unavailable: 'no_fx_rate' } {
   const end = periodEnd(o.period, s.cadence);
   const valueMicros = toMicros(o.value);
-  let perUnitMicros = valueMicros;
+  // Exact naira per unit as a fraction; rounded ONCE, to kobo, where it is used.
+  let perUnit = { num: valueMicros, den: MICROS };
   let conversion = null;
   if (s.currency !== 'NGN') {
     const rate = s.currency === 'USD' ? rateFor(book, o.period, end) : null;
     if (!rate) return { unavailable: 'no_fx_rate' };
-    const { micros, ...rest } = rate;
-    perUnitMicros = mulMicros(valueMicros, micros);
-    conversion = { ...rest, sourceValue: fromMicros(valueMicros), sourceCurrency: s.currency };
+    const { micros, staleAfterDays: fxStaleAfter, ...rest } = rate;
+    perUnit = { num: valueMicros * micros, den: MICROS * MICROS };
+    conversion = {
+      ...rest,
+      rateStale: rate.rateMethod === 'latest_on_or_before' && daysBetween(rate.rateTo, end) > fxStaleAfter,
+      sourceValue: fromMicros(valueMicros),
+      sourceCurrency: s.currency,
+    };
   }
+  const own = freshness(o.period, s.cadence, s.staleAfterDays, today);
   return {
     period: o.period,
-    perUnitMicros,
+    perUnit,
     price: {
       origin: s.origin,
       basisNote: s.basisNote,
       observation: toObservation(s, o),
       freshness: {
-        ...pick(freshness(o.period, s.cadence, s.staleAfterDays, today)),
+        status: own.status === 'stale' || conversion?.rateStale ? 'stale' : 'current',
+        ageDays: own.ageDays,
         staleAfterDays: s.staleAfterDays,
       },
       source: {

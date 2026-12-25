@@ -1,10 +1,10 @@
 import type { MarketPrice, TransactionMarket } from '@ark-prudent/contracts';
-import { divRound, koboToMicros, microsToKobo } from '@ark-prudent/market-data';
+import { divRound } from '@ark-prudent/market-data';
 
-/** One price, already in NAIRA MICROS per unit, with everything needed to say where it came from. */
+/** One price, in NAIRA per unit as an exact fraction, with everything needed to say where it came from. */
 export interface PricePoint {
   period: string;
-  perUnitMicros: bigint;
+  perUnit: { num: bigint; den: bigint };
   price: Omit<MarketPrice, 'perUnit' | 'origin' | 'derivation'> & { origin: 'market' | 'simulated' };
 }
 
@@ -97,11 +97,11 @@ function price(input: ValuationInput): { perUnit: bigint; price: Omit<MarketPric
   const latest = input.latest;
   if (!latest) return null;
   if (input.basis === 'direct')
-    return { perUnit: microsToKobo(latest.perUnitMicros), price: { ...latest.price, derivation: null } };
+    return { perUnit: kobo(latest), price: { ...latest.price, derivation: null } };
   const start = input.start;
-  if (!start || start.perUnitMicros === 0n) return null;
-  const startKobo = microsToKobo(start.perUnitMicros);
-  const latestKobo = microsToKobo(latest.perUnitMicros);
+  if (!start || start.perUnit.num === 0n) return null;
+  const startKobo = kobo(start);
+  const latestKobo = kobo(latest);
   return {
     perUnit: pointKobo(input, latest),
     price: {
@@ -111,7 +111,12 @@ function price(input: ValuationInput): { perUnit: bigint; price: Omit<MarketPric
         method: 'benchmark_index',
         benchmarkStart: { period: start.period, perUnit: startKobo.toString() },
         benchmarkLatest: { period: latest.period, perUnit: latestKobo.toString() },
-        changeBps: bps(latest.perUnitMicros - start.perUnitMicros, start.perUnitMicros)!,
+        changeBps: Number(
+          divRound(
+            (latest.perUnit.num * start.perUnit.den - start.perUnit.num * latest.perUnit.den) * 10_000n,
+            start.perUnit.num * latest.perUnit.den,
+          ),
+        ),
       },
     },
   };
@@ -119,11 +124,10 @@ function price(input: ValuationInput): { perUnit: bigint; price: Omit<MarketPric
 
 /** A point's price in kobo per unit: the series price, or the deal price indexed to the benchmark. */
 function pointKobo(input: ValuationInput, p: PricePoint): bigint {
-  if (input.basis === 'direct') return microsToKobo(p.perUnitMicros);
-  const start = input.start!;
-  return microsToKobo(
-    divRound(koboToMicros(input.transaction.procurementPrice) * p.perUnitMicros, start.perUnitMicros),
-  );
+  if (input.basis === 'direct') return kobo(p);
+  const s = input.start!.perUnit;
+  // procurement × (p ÷ start), one division, one rounding.
+  return divRound(input.transaction.procurementPrice * p.perUnit.num * s.den, s.num * p.perUnit.den);
 }
 
 /** Verified thousandths × kobo per unit ÷ 1000. */
@@ -138,3 +142,19 @@ function markToMarket(volume: string | null, perUnit: bigint): bigint | null {
 const scale = (kobo: bigint, factorBps: bigint): bigint => divRound(kobo * factorBps, 10_000n);
 const bps = (part: bigint, whole: bigint): number | null =>
   whole === 0n ? null : Number(divRound(part * 10_000n, whole));
+
+/** Kobo per unit from the exact naira fraction: the only rounding on the price path. */
+const kobo = (p: PricePoint): bigint => divRound(p.perUnit.num * 100n, p.perUnit.den);
+
+/**
+ * The benchmark point an index-priced deal is measured from, or the true reason there is none: a
+ * benchmark that exists but cannot be converted is a missing RATE, not a missing benchmark, and a
+ * zero benchmark cannot be divided by.
+ */
+export function indexStart(
+  start: PricePoint | { unavailable: 'no_fx_rate' } | null,
+): PricePoint | { reason: 'no_fx_rate' | 'no_start_benchmark' } {
+  if (start && 'unavailable' in start) return { reason: 'no_fx_rate' };
+  if (!start || start.perUnit.num === 0n) return { reason: 'no_start_benchmark' };
+  return start;
+}

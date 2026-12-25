@@ -5,6 +5,7 @@ export type MarketDataMode = 'live' | 'snapshot' | 'off';
 export interface SeriesState {
   observations: number;
   lastAttemptAt: Date | null;
+  lastSuccessAt: Date | null;
   consecutiveFailures: number;
 }
 
@@ -17,12 +18,18 @@ export interface MarketDeps {
     meta: { retrievedAt: Date; retrievedFrom: 'live' | 'snapshot' | 'generated' },
   ): Promise<{ inserted: number; revised: number }>;
   recordFetch(code: string, outcome: { at: Date; error?: string }): Promise<void>;
-  fetch(series: SeriesDefinition, today: string): Promise<RawObservation[]>;
+  /** `history`: ask the source for its full history (CBN), not just the current window. */
+  fetch(series: SeriesDefinition, today: string, history: boolean): Promise<RawObservation[]>;
   generate(series: SeriesDefinition, today: string): RawObservation[];
   snapshot(series: SeriesDefinition): { retrievedAt: string; observations: RawObservation[] } | null;
   now(): Date;
   log(level: 'info' | 'warn', message: string, fields: Record<string, unknown>): void;
+  /** Checked before each series, so shutdown never waits for the rest of a cycle. */
+  stopping?(): boolean;
 }
+
+/** Without a success for this long, the next fetch asks for history so a missed month is refilled. */
+export const HISTORY_AFTER_MS = 20 * 86_400_000;
 
 /** How long to wait after an attempt before the next one: by cadence, or by backoff after failures. */
 export function nextAttemptAfterMs(series: SeriesDefinition, failures: number): number {
@@ -43,6 +50,7 @@ export async function runMarketCycle(deps: MarketDeps, mode: MarketDataMode): Pr
   const now = deps.now();
   const today = now.toISOString().slice(0, 10);
   for (const series of deps.series) {
+    if (deps.stopping?.()) return;
     try {
       if (series.origin === 'simulated') {
         const result = await deps.record(series.code, deps.generate(series, today), {
@@ -75,7 +83,9 @@ export async function runMarketCycle(deps: MarketDeps, mode: MarketDataMode): Pr
       )
         continue;
       try {
-        const values = await deps.fetch(series, today);
+        const history =
+          state.lastSuccessAt === null || now.getTime() - state.lastSuccessAt.getTime() > HISTORY_AFTER_MS;
+        const values = await deps.fetch(series, today, history);
         const result = await deps.record(series.code, values, { retrievedAt: now, retrievedFrom: 'live' });
         await deps.recordFetch(series.code, { at: now });
         deps.log('info', 'prices fetched', { series: series.code, ...result });

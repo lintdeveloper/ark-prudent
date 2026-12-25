@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aggregate } from './market.service';
-import { type PricePoint, type ValuationInput, valueTransaction } from './valuation';
+import { type PricePoint, type ValuationInput, indexStart, valueTransaction } from './valuation';
 
 const naira = (n: number) => BigInt(n) * 100n;
 const micros = (nairaPerUnit: number) => BigInt(nairaPerUnit) * 1_000_000n;
@@ -10,7 +10,7 @@ const point = (
   origin: 'market' | 'simulated' = 'market',
 ): PricePoint => ({
   period,
-  perUnitMicros: micros(nairaPerUnit),
+  perUnit: { num: micros(nairaPerUnit), den: 1_000_000n },
   price: {
     origin,
     basisNote: 'note',
@@ -138,6 +138,39 @@ describe('valueTransaction', () => {
   });
 });
 
+describe('exact pricing', () => {
+  it('rounds a converted price ONCE, to kobo (no rounding to micros first)', () => {
+    // $0.010000 × ₦100.499951 = ₦1.00499951 → 100 kobo. Rounding to micros first gives 1.005000 → 101.
+    const latest = { ...point('2026-11-01', 0), perUnit: { num: 10_000n * 100_499_951n, den: 10n ** 12n } };
+    expect(valueTransaction(soybeans({ latest })).price?.perUnit).toBe('100');
+  });
+
+  it('indexes from the exact fractions, not from rounded benchmark kobo', () => {
+    // Benchmarks ₦1.004999 → ₦2.009998: exactly ×2, so ₦3m becomes exactly ₦6m.
+    const at = (period: string, num: bigint) => ({ ...point(period, 0), perUnit: { num, den: 1_000_000n } });
+    const v = valueTransaction(
+      soybeans({
+        transaction: { ...soybeans().transaction, procurementPrice: naira(3_000_000) },
+        basis: 'index',
+        start: at('2026-09-01', 1_004_999n),
+        latest: at('2026-11-01', 2_009_998n),
+        history: [],
+      }),
+    );
+    expect(v.price).toMatchObject({ perUnit: '600000000', derivation: { changeBps: 10_000 } });
+  });
+});
+
+describe('indexStart', () => {
+  it('names the real reason a deal cannot be indexed', () => {
+    expect(indexStart({ unavailable: 'no_fx_rate' })).toEqual({ reason: 'no_fx_rate' });
+    expect(indexStart(null)).toEqual({ reason: 'no_start_benchmark' });
+    expect(indexStart({ ...point('2026-09-01', 0) })).toEqual({ reason: 'no_start_benchmark' });
+    const ok = point('2026-09-01', 200);
+    expect(indexStart(ok)).toBe(ok);
+  });
+});
+
 describe('aggregate', () => {
   it('sums per commodity and in total, and lists what could not be valued', () => {
     const a = valueTransaction(soybeans());
@@ -151,6 +184,18 @@ describe('aggregate', () => {
         },
       }),
     );
+    const sameCommodityOtherSpelling = valueTransaction(
+      soybeans({
+        transaction: {
+          ...soybeans().transaction,
+          id: '00000000-0000-4000-8000-000000000004',
+          commodity: ' soybeans',
+          unit: 'Tonne',
+          verifiedVolume: '0.000',
+          outstandingPrincipal: 0n,
+        },
+      }),
+    );
     const none = valueTransaction(
       soybeans({
         transaction: {
@@ -161,11 +206,11 @@ describe('aggregate', () => {
         },
       }),
     );
-    const out = aggregate([a, b, none]);
+    const out = aggregate([a, b, sameCommodityOtherSpelling, none]);
     expect(out.commodities).toEqual([
       expect.objectContaining({
         commodity: 'Soybeans',
-        transactions: 2,
+        transactions: 3,
         verifiedVolume: '100.000',
         markToMarket: '6220000000', // 100 t × ₦622k
         outstandingPrincipal: '6000000000',
