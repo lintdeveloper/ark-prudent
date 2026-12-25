@@ -8,6 +8,7 @@ import {
   seedSampleData,
   tenantScope,
   withOrganizationTx,
+  withTenantTx,
 } from '@ark-prudent/database';
 import { app, newTenant, owner } from './clients';
 
@@ -150,6 +151,33 @@ describe('organization profiles', () => {
       ),
     ).toHaveLength(1);
     expect((await seen('prudent')).length).toBeGreaterThan(5);
+  });
+
+  it("are all readable before a membership is resolved, so a new organization's member can sign in", async () => {
+    // The API resolves a caller's membership with only the tenant set, then narrows to the
+    // organization; an investee with no transaction yet must be reachable in that first step.
+    const fresh = await create(t1, 'prudent', { name: 'Fresh Investee Ltd' });
+    const visible = await withTenantTx(
+      appDb,
+      tenantScope(t1),
+      (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM organizations`,
+    );
+    expect(visible.map((o) => o.id)).toEqual(
+      expect.arrayContaining([fresh, sampleOrgId(t1, 'alpha'), sampleOrgId(t1, 'investor-b')]),
+    );
+    const other = await withTenantTx(
+      appDb,
+      tenantScope(t2),
+      (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM organizations WHERE id = ${fresh}::uuid`,
+    );
+    expect(other).toEqual([]);
+    // Once narrowed to an organization, the new investee is invisible to an unrelated investor.
+    const narrowed = await as(
+      t1,
+      'investor-b',
+      (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM organizations WHERE id = ${fresh}::uuid`,
+    );
+    expect(narrowed).toEqual([]);
   });
 
   it('let a member keep its own contact details current, and nothing else about it', async () => {
