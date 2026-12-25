@@ -5,10 +5,6 @@ import type { Member } from '../../organizations/domain/membership';
 import { readAlerts, readRecommendations } from '../infrastructure/persistence/alert-read';
 
 /** Lookups the alert and recommendation use cases share. */
-export {
-  canSeeTransaction,
-  requireVisibleTransaction as requireTransaction,
-} from '../../transactions/infrastructure/persistence/visibility';
 
 export async function alertView(tx: Tx, member: Member, id: string): Promise<AlertView> {
   const [alert] = await readAlerts(tx, member, { id });

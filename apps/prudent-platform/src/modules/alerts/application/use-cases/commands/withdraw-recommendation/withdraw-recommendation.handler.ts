@@ -6,7 +6,8 @@ import { MembershipService } from '../../../../../organizations/application/memb
 import { requirePrudentOperator } from '../../../../../organizations/domain/membership';
 import { type IRecommendationRepository, RECOMMENDATION_REPOSITORY } from '../../../../domain/repositories';
 import { RecommendationId } from '../../../../domain/value-objects';
-import { canSeeTransaction, recommendationNotFound, recommendationView } from '../../../alert-access';
+import { recommendationNotFound, recommendationView } from '../../../alert-access';
+import { canSeeTransaction } from '../../../../../transactions/infrastructure/persistence/visibility';
 import { WithdrawRecommendationCommand } from './withdraw-recommendation.command';
 
 /** Prudent closes a recommendation as withdrawn, with a reason. */

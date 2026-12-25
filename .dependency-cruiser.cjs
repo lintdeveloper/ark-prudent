@@ -90,12 +90,15 @@ module.exports = {
       },
     },
     {
-      name: 'no-module-root-services',
+      name: 'module-root-holds-only-the-module',
       severity: 'error',
       comment:
-        'Feature operations are use-case handlers under application/use-cases (ADR-029). A module root holds only its Nest module file; a new *.service.ts there is the old shape coming back.',
+        'A module root holds only its Nest module file (ADR-029). Operations are use-case handlers under application/use-cases; controllers live in presentation/http; storage in infrastructure. A service, controller or read model at the root is the old shape coming back.',
       from: { path: '^apps/prudent-platform/src/' },
-      to: { path: '^apps/prudent-platform/src/modules/[^/]+/[^/]+\\.service\\.ts$' },
+      to: {
+        path: '^apps/prudent-platform/src/modules/[^/]+/[^/]+\\.ts$',
+        pathNot: '\\.module\\.ts$',
+      },
     },
     {
       name: 'domain-types-only-from-database',

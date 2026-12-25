@@ -3,7 +3,7 @@ import type { RiskAlert as AlertView } from '@ark-prudent/contracts';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
 import { readAlerts } from '../../../../infrastructure/persistence/alert-read';
-import { requireTransaction } from '../../../alert-access';
+import { requireVisibleTransaction } from '../../../../../transactions/infrastructure/persistence/visibility';
 import { ListTransactionAlertsQuery } from './list-transaction-alerts.query';
 
 /** Alerts on one visible transaction; a transaction the caller cannot see is a 404. */
@@ -13,7 +13,7 @@ export class ListTransactionAlertsHandler implements IUseCase<ListTransactionAle
 
   execute({ actor, transactionId }: ListTransactionAlertsQuery): Promise<AlertView[]> {
     return this.membership.asMember(actor, async (tx, { member }) => {
-      await requireTransaction(tx, member, transactionId);
+      await requireVisibleTransaction(tx, member, transactionId);
       return readAlerts(tx, member, { transactionId });
     });
   }

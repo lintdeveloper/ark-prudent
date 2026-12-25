@@ -3,7 +3,7 @@ import type { Recommendation as RecommendationView } from '@ark-prudent/contract
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
 import { readRecommendations } from '../../../../infrastructure/persistence/alert-read';
-import { requireTransaction } from '../../../alert-access';
+import { requireVisibleTransaction } from '../../../../../transactions/infrastructure/persistence/visibility';
 import { ListRecommendationsQuery } from './list-recommendations.query';
 
 /** Recommendations on one visible transaction, with `overdue` computed. */
@@ -13,7 +13,7 @@ export class ListRecommendationsHandler implements IUseCase<ListRecommendationsQ
 
   execute({ actor, transactionId }: ListRecommendationsQuery): Promise<RecommendationView[]> {
     return this.membership.asMember(actor, async (tx, { member }) => {
-      await requireTransaction(tx, member, transactionId);
+      await requireVisibleTransaction(tx, member, transactionId);
       return readRecommendations(tx, member, { transactionId });
     });
   }

@@ -40,6 +40,7 @@ export class AttachEvidenceHandler implements IUseCase<AttachEvidenceCommand, Re
     return this.membership.asMember(actor, async (tx, { member, scope }) => {
       requirePrudentOperator(member);
       const report = await loadReportForUpdate(this.reports, tx, reportId);
+      const now = new Date(); // the change's time, taken before the bytes are stored
       report.assertAcceptsEvidence(); // before the bytes are stored, not after
       const sha256 = await this.storage.put(scope.tenantId, file.buffer);
       report.attachEvidence(
@@ -56,7 +57,7 @@ export class AttachEvidenceHandler implements IUseCase<AttachEvidenceCommand, Re
           locationSource: fields.locationSource ?? null,
         },
         member.userId,
-        new Date(),
+        now,
       );
       await this.reports.saveInTransaction(report, tx);
       await this.audit.recordEvents(tx, scope, report);
