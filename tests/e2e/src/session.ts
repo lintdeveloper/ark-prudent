@@ -109,8 +109,8 @@ export function apiClient(api: string) {
       return fetch(`${api}${path}`, { headers: { authorization: `Bearer ${bearer}` } });
     },
     /** Call as any email that has a login. */
-    async asEmail(email: string, path: string, init: RequestInit = {}) {
-      return send(path, init, await signIn(email));
+    async asEmail(email: string, path: string, init: RequestInit = {}, password?: string) {
+      return send(path, init, await signIn(email, password));
     },
     forget: (email: string) => tokens.delete(email),
   };
