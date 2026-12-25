@@ -26,6 +26,10 @@ is released yet.
 - **Guarded by the database** for any writer: CHECKs, the `prudent_guard_milestone` trigger, no
   delete, and RLS. The second migration closes a NULL-passing CHECK that the integration suite found.
   It runs in one transaction and refuses to deploy over targetless rows.
+- **Hardened after the independent review**: the guard now refuses a milestone on another tenant's
+  transaction (it used to skip its checks when RLS hid the row), checks the term only when the due
+  date or target changes, locks the cited report, and keeps a canceller and a note with their
+  status. The set audit entry carries the description.
 - **Deferred:** an alert when a milestone becomes overdue (needs a scheduled job), and the screens.
 
 ### S1/session-13: one handler per use case, and a thin HTTP layer (ADR-029)

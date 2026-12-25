@@ -61,15 +61,15 @@
 
 ### Routes
 
-| Method and path                        | Roles                              | Responses                                                                                                       |
-| -------------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `POST /v1/transactions/:id/milestones` | `prudent_admin`, `prudent_analyst` | 201 `Milestone` · 400 · 403 · 404                                                                               |
-| `GET /v1/transactions/:id/milestones`  | all five roles                     | 200 `Milestone[]` (by due date, paged) · 404                                                                    |
-| `GET /v1/milestones?status=&kind=`     | all five roles                     | 200 `Milestone[]` across every visible transaction, paged                                                       |
-| `GET /v1/milestones/:id`               | all five roles                     | 200 `Milestone` · 404                                                                                           |
-| `PATCH /v1/milestones/:id`             | `prudent_admin`, `prudent_analyst` | 200 · 400 · 403 · 404 · 409 `milestone_not_open` · 422 `milestone_target_not_applicable`                        |
-| `POST /v1/milestones/:id/achieve`      | `prudent_admin`, `prudent_analyst` | 200 · 400 (report not published or not on this transaction) · 409 `milestone_not_open`, `milestone_met_by_data` |
-| `POST /v1/milestones/:id/cancel`       | `prudent_admin`, `prudent_analyst` | 200 · 400 · 403 · 404 · 409 `milestone_not_open`                                                                |
+| Method and path                        | Roles                              | Responses                                                                                                                   |
+| -------------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/transactions/:id/milestones` | `prudent_admin`, `prudent_analyst` | 201 `Milestone` · 400 · 403 · 404                                                                                           |
+| `GET /v1/transactions/:id/milestones`  | all five roles                     | 200 `Milestone[]` (by due date, paged) · 400 · 404                                                                          |
+| `GET /v1/milestones?status=&kind=`     | all five roles                     | 200 `Milestone[]` across every visible transaction, paged                                                                   |
+| `GET /v1/milestones/:id`               | all five roles                     | 200 `Milestone` · 404                                                                                                       |
+| `PATCH /v1/milestones/:id`             | `prudent_admin`, `prudent_analyst` | 200 · 400 · 403 · 404 · 409 `milestone_not_open` · 422 `milestone_target_not_applicable`                                    |
+| `POST /v1/milestones/:id/achieve`      | `prudent_admin`, `prudent_analyst` | 200 · 400 (report not published or not on this transaction) · 403 · 404 · 409 `milestone_not_open`, `milestone_met_by_data` |
+| `POST /v1/milestones/:id/cancel`       | `prudent_admin`, `prudent_analyst` | 200 · 400 · 403 · 404 · 409 `milestone_not_open`                                                                            |
 
 Audit events: `milestone.set`, `milestone.revised`, `milestone.achieved`, `milestone.cancelled`.
 
@@ -94,6 +94,18 @@ Audit events: `milestone.set`, `milestone.revised`, `milestone.achieved`, `miles
   one transaction: Prisma does not wrap a Postgres migration in one, and the first local run
   committed the DROP before the ADD failed. It also refuses to deploy over targetless rows, and
   it did refuse once, on a row left behind by a test.
+- **Hardened after the session's independent review** (`20261231110000_milestone_guard_hardening`):
+  - the guard refused nothing when it could not see the transaction. Under RLS, another tenant's
+    transaction reads as no row, the comparisons became NULL, and a milestone could be filed against
+    it with any date and amount. It now refuses a missing or foreign transaction;
+  - the term is checked only when the due date or target is set or changes. A milestone left out of
+    term by a later change to the transaction can still be cancelled or revised;
+  - the cited report is locked `FOR SHARE`, so an amendment cannot supersede it between the check
+    and the commit;
+  - the confirming and cancelling users are `ON DELETE RESTRICT`, which the CHECKs already
+    required in effect. A canceller goes only with a cancellation, and a note only with an
+    achievement;
+  - the `milestone.set` audit entry now carries the description.
 
 ## Verification
 
@@ -103,9 +115,14 @@ Audit events: `milestone.set`, `milestone.revised`, `milestone.achieved`, `miles
   - the aggregate's refusals: wrong-kind target, outside the term, above the capital, a revision
     that changes nothing, a draft or foreign report, a volume milestone ticked by hand, a change
     after achieved or cancelled.
-- **Integration** (`tests/integration/src/milestones.int.spec.ts`, 7 tests), run as `prudent_app`
+- **Integration** (`tests/integration/src/milestones.int.spec.ts`, 11 tests), run as `prudent_app`
   with no WHERE clauses: RLS reads (Prudent, both parties, nobody else, no other tenant) and writes
-  (Prudent only); every CHECK and trigger rule; no delete.
+  (Prudent only); every CHECK and trigger rule, including a well-formed cancelled insert and a
+  cross-tenant transaction; cancelling after the term moves; no delete.
+- **Proven by injection:** each review fix was broken and its own test watched fail: the
+  cross-tenant guard, the insert-open guard, the term-only-on-change rule, both new CHECKs, and the
+  audit description. The `FOR SHARE` lock runs on every achieve in the suites, but no concurrency
+  test proves the race it closes.
 - **E2E** (`tests/e2e/src/milestones.e2e.spec.ts`, 9 tests). One history on Alpha:
   - set three milestones;
   - a draft report moves nothing;
