@@ -2,6 +2,7 @@ export * from './client';
 export * from './audit-trail';
 export * from './idempotency';
 export * from './inbox';
+export * from './market-prices';
 export * from './organization-scope';
 export * from './outbox';
 export * from './sample-data';
