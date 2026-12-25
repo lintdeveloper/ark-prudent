@@ -12,8 +12,7 @@ import {
 
 const HISTORY_POINTS = { monthly: 12, daily: 90 } as const;
 
-/** What "today" is when judging freshness: the UTC calendar date. */
-export const todayUtc = (): string => new Date().toISOString().slice(0, 10);
+export { todayUtc } from '../../../application/clock';
 
 /**
  * Loads the reference data once (series, FX book, observations on demand) and returns a function
