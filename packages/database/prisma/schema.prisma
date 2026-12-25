@@ -672,8 +672,8 @@ model Milestone {
   transaction      Transaction       @relation(fields: [transactionId], references: [id])
   achievedByReport MonitoringReport? @relation("MilestoneAchievedByReport", fields: [achievedByReportId, transactionId], references: [id, transactionId], onDelete: Restrict, onUpdate: Restrict)
   createdBy        User              @relation("MilestoneCreatedBy", fields: [createdByUserId], references: [id])
-  achievedBy       User?             @relation("MilestoneAchievedBy", fields: [achievedByUserId], references: [id])
-  cancelledBy      User?             @relation("MilestoneCancelledBy", fields: [cancelledByUserId], references: [id])
+  achievedBy       User?             @relation("MilestoneAchievedBy", fields: [achievedByUserId], references: [id], onDelete: Restrict)
+  cancelledBy      User?             @relation("MilestoneCancelledBy", fields: [cancelledByUserId], references: [id], onDelete: Restrict)
 
   @@index([transactionId, dueDate])
   @@index([tenantId, dueDate])

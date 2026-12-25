@@ -30,7 +30,12 @@ const published = { id: 'report-1', transactionId: 'tx-1', status: 'published' }
 
 describe('Milestone.set', () => {
   it('sets a procurement milestone open, with its volume in shortest form and one event', () => {
-    const m = Milestone.set({ ...base, kind: 'procurement', targetVolume: '100.000' });
+    const m = Milestone.set({
+      ...base,
+      kind: 'procurement',
+      targetVolume: '100.000',
+      description: ' From Kano ',
+    });
     expect(m.toSnapshot()).toMatchObject({ status: 'open', targetVolume: '100', targetAmount: null });
     const events = m.pullDomainEvents();
     expect(events.map((e) => e.getEventName())).toEqual(['milestone.set']);
@@ -38,6 +43,7 @@ describe('Milestone.set', () => {
       kind: 'procurement',
       targetVolume: '100',
       dueDate: '2026-12-31',
+      description: 'From Kano',
     });
   });
 

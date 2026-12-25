@@ -89,6 +89,19 @@ describe('milestones', () => {
     await expect(insert(t1, 'alpha', { kind: 'activity' })).rejects.toThrow(/row-level security/);
     await expect(insert(t1, 'investor-a', { kind: 'activity' })).rejects.toThrow(/row-level security/);
     await expect(insert(t1, 'prudent', { kind: 'activity', status: 'achieved' })).rejects.toThrow();
+    // A well-formed cancelled row passes every CHECK; only the trigger refuses it.
+    await expect(
+      as(
+        t1,
+        'prudent',
+        (tx) => tx.$executeRaw`
+        INSERT INTO milestones (id, tenant_id, transaction_id, kind, title, due_date, status, cancelled_at,
+          cancel_reason, cancelled_by_user_id, created_by_user_id)
+        VALUES (${randomUUID()}::uuid, ${t1}::uuid, ${sampleTransactionId(t1, ALPHA)}::uuid, 'activity',
+          'Born cancelled', '2026-12-31', 'cancelled', now(), 'never open',
+          ${sampleUserId(t1, 'prudent-admin')}::uuid, ${sampleUserId(t1, 'prudent-analyst')}::uuid)`,
+      ),
+    ).rejects.toThrow(/set open/);
     expect(await activity()).toMatch(/^[0-9a-f-]{36}$/);
   });
 
@@ -127,6 +140,62 @@ describe('milestones', () => {
         (tx) => tx.$executeRaw`UPDATE milestones SET due_date = '2027-05-01' WHERE id = ${id}::uuid`,
       ),
     ).rejects.toThrow(/start and maturity/);
+  });
+
+  it("are never filed against another tenant's transaction", async () => {
+    await expect(
+      as(
+        t1,
+        'prudent',
+        (tx) => tx.$executeRaw`
+        INSERT INTO milestones (id, tenant_id, transaction_id, kind, title, due_date, target_amount_kobo,
+          created_by_user_id)
+        VALUES (${randomUUID()}::uuid, ${t1}::uuid, ${sampleTransactionId(t2, ALPHA)}::uuid, 'repayment',
+          'Cross-tenant', '2030-01-01', 999999999999999, ${sampleUserId(t1, 'prudent-analyst')}::uuid)`,
+      ),
+    ).rejects.toThrow(/in its own tenant/);
+  });
+
+  it("can still be cancelled after the transaction's term moves under them", async () => {
+    const t3 = await newTenant(ownerDb, 'milestones-3');
+    await seedSampleData(ownerDb, t3, 'unused');
+    const id = await insert(t3, 'prudent', { kind: 'activity', dueDate: '2027-03-01' });
+    await ownerDb.$executeRaw`UPDATE transactions SET maturity_date = '2027-02-01'
+      WHERE id = ${sampleTransactionId(t3, ALPHA)}::uuid`;
+    await as(
+      t3,
+      'prudent',
+      (tx) => tx.$executeRaw`
+      UPDATE milestones SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'Term shortened',
+             cancelled_by_user_id = ${sampleUserId(t3, 'prudent-admin')}::uuid WHERE id = ${id}::uuid`,
+    );
+    const [row] = await ownerDb.$queryRaw<
+      { status: string }[]
+    >`SELECT status FROM milestones WHERE id = ${id}::uuid`;
+    expect(row!.status).toBe('cancelled');
+  });
+
+  it('carry a note only when achieved', async () => {
+    const id = await activity();
+    await expect(
+      as(
+        t1,
+        'prudent',
+        (tx) => tx.$executeRaw`UPDATE milestones SET achievement_note = 'early' WHERE id = ${id}::uuid`,
+      ),
+    ).rejects.toThrow(/milestones_note_only_when_achieved/);
+  });
+
+  it('carry a canceller only when cancelled', async () => {
+    const id = await activity();
+    await expect(
+      as(
+        t1,
+        'prudent',
+        (tx) => tx.$executeRaw`
+        UPDATE milestones SET cancelled_by_user_id = ${sampleUserId(t1, 'prudent-admin')}::uuid WHERE id = ${id}::uuid`,
+      ),
+    ).rejects.toThrow(/milestones_cancelled_by/);
   });
 
   it('are achieved only from a published report on their transaction, and only activities', async () => {

@@ -7,6 +7,7 @@ export class MilestoneSet extends DomainEvent<
   MilestoneId,
   Base & {
     title: string;
+    description: string | null;
     dueDate: string;
     targetVolume: string | null;
     targetAmount: string | null;

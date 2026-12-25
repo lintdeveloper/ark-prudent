@@ -101,6 +101,7 @@ export class Milestone extends AggregateRoot<MilestoneId> {
       new MilestoneSet(m.id, {
         ...m.base(),
         title,
+        description: m.toSnapshot().description,
         dueDate: input.dueDate,
         targetVolume: target.targetVolume,
         targetAmount: target.targetAmount?.toString() ?? null,
