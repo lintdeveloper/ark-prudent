@@ -42,7 +42,7 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 
 Newest first; one line per change of status.
 
-- 2026-12-26 · S1/session-15 · ADR-031 Accepted and built: organization profiles keyed by CAC registration
+- 2026-12-25 · S1/session-15 · ADR-031 Accepted and built: organization profiles keyed by CAC registration
   (look-alike names held for confirmation, verification as an outcome, suspend and archive, members edit
   their own contact), and transaction terms changed only by a recorded correction or amendment, enforced
   by a deferred trigger for any writer. ADR-030 amended (a term can no longer move under an open

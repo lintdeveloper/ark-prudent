@@ -1,7 +1,7 @@
 # ADR-031: Organizations and transaction terms are records Prudent maintains, and every change is kept
 
 **Status:** Accepted — built in S1/session-15; on its session branch, not merged yet
-**Date:** 2026-12-26 · **Session:** S1/session-15
+**Date:** 2026-12-25 · **Session:** S1/session-15
 **Supersedes / amends:** amends ADR-030 (§Consequences, "the term is checked only when the due
 date or target changes … a milestone left out of term by a later change to the transaction can
 still be cancelled"): a transaction's term can no longer move under an open milestone, so that
