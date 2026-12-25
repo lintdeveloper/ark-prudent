@@ -15,6 +15,7 @@ import { IdentityModule } from './modules/identity/identity.module';
 import { InvitationsModule } from './modules/invitations/invitations.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
+import { MarketModule } from './modules/market/market.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
 import { TransactionsModule } from './modules/transactions/transactions.module';
 
@@ -61,6 +62,7 @@ export class AppModule {
         OrganizationsModule,
         TransactionsModule,
         MonitoringModule,
+        MarketModule,
         InvitationsModule,
       ],
       controllers: [HealthController],

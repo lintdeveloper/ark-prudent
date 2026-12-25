@@ -32,12 +32,22 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-024](ADR-024-api-response-envelope-and-money-on-the-wire.md)       | API response envelope, errors and money on the wire                                                             | Accepted — built in S1/session-6; not deployed yet                                                                                                   |
 | [ADR-025](ADR-025-tactical-domain-model.md)                             | Value objects, aggregates and repositories where the business rules live                                        | Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; merged to develop, not deployed yet                       |
 | [ADR-026](ADR-026-monitoring-reports-evidence-and-four-eyes.md)         | Monitoring reports are reviewed by a second person, never changed once published, and backed by hashed evidence | Accepted — built in S1/session-10 and merged to develop (PR #5); evidence on the server disk; not deployed yet                                       |
-| [ADR-027](ADR-027-risk-alerts-and-recommendations.md)                   | Risk alerts raised by published reports and resolved by a person; recommendations name who acts and by when     | Accepted — built in S1/session-11; not merged or deployed yet                                                                                        |
+| [ADR-027](ADR-027-risk-alerts-and-recommendations.md)                   | Risk alerts raised by published reports and resolved by a person; recommendations name who acts and by when     | Accepted — built in S1/session-11 and merged to develop (PR #6); not deployed yet                                                                    |
+| [ADR-028](ADR-028-commodity-prices-sources-freshness-and-valuation.md)  | Commodity prices from named public sources, origin and freshness on every value, valuation of verified stock    | Accepted — built in S1/session-12 on branch `S1/session-12-commodity-prices`; not merged, not deployed                                               |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-25 · S1/session-12 · ADR-028 Accepted and built: IMF PCPS soybeans and lithium, CBN and
+  open.er-api FX, simulated sesame labelled as such; origin required (market or simulated, plus
+  derived for index-basis deals), append-only observations with revisions, recorded snapshots for a
+  fresh deployment, never a simulated fallback; per-transaction price, margins, mark-to-market on
+  verified volume, cover, headroom and −10/−20/−30% sensitivity; exposure by commodity. The
+  adverse-price alert is deferred.
+- 2026-12-25 · S1/session-12 · ADR-027 merged to `develop` in PR #6, with the review fixes (cleared
+  alerts stay cleared on a further compliant report; the latest period, not the latest publication,
+  drives alerts and verified metrics; high needs 10 points beyond the threshold). Not deployed.
 - 2026-12-25 · S1/session-11 · ADR-027 Accepted and built: procurement-shortfall alerts raised in
   the publishing transaction (exact integer rule, strict "exceeds", high at twice the threshold or 10 points beyond it), one
   unresolved alert per transaction with an observation per published report, cleared automatically

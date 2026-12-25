@@ -1,0 +1,36 @@
+{
+  "name": "@ark-prudent/market-data",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Commodity and exchange-rate market data: the series catalogue, strict source parsers (IMF PCPS, Central Bank of Nigeria, open.er-api), exact decimal arithmetic, a deterministic labelled simulation, and recorded real responses. No database access.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "snapshots"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "probe": "node dist/probe.js"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@ark-prudent/eslint-config": "workspace:*",
+    "@ark-prudent/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

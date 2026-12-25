@@ -89,19 +89,21 @@ A portal started without the API still loads, and shows the platform as unreacha
 
 ### `apps/prudent-worker/.env`
 
-| Variable                  | Required                        | Default                                                   |
-| ------------------------- | ------------------------------- | --------------------------------------------------------- |
-| `APP_ENV`                 | **yes**                         | —                                                         |
-| `DATABASE_URL`            | **yes** (`prudent_worker` role) | —                                                         |
-| `OUTBOX_POLL_INTERVAL_MS` | no                              | 1000                                                      |
-| `OUTBOX_BATCH_SIZE`       | no                              | 50                                                        |
-| `OUTBOX_LEASE_MS`         | no                              | 30000                                                     |
-| `OUTBOX_MAX_ATTEMPTS`     | no                              | 8                                                         |
-| `SHUTDOWN_GRACE_MS`       | no                              | 20000                                                     |
-| `WORKER_ID`               | no                              | `hostname:pid`                                            |
-| `WORKER_HEARTBEAT_FILE`   | no                              | `/tmp/prudent-worker.heartbeat`                           |
-| `SMTP_URL`                | **in staging and production**   | `smtp://127.0.0.1:1025` (Mailpit) in development and test |
-| `MAIL_FROM`               | no                              | `Ark Prudent <no-reply@demo.arkprudent.app>`              |
+| Variable                  | Required                        | Default                                                         |
+| ------------------------- | ------------------------------- | --------------------------------------------------------------- |
+| `APP_ENV`                 | **yes**                         | —                                                               |
+| `DATABASE_URL`            | **yes** (`prudent_worker` role) | —                                                               |
+| `OUTBOX_POLL_INTERVAL_MS` | no                              | 1000                                                            |
+| `OUTBOX_BATCH_SIZE`       | no                              | 50                                                              |
+| `OUTBOX_LEASE_MS`         | no                              | 30000                                                           |
+| `OUTBOX_MAX_ATTEMPTS`     | no                              | 8                                                               |
+| `SHUTDOWN_GRACE_MS`       | no                              | 20000                                                           |
+| `WORKER_ID`               | no                              | `hostname:pid`                                                  |
+| `WORKER_HEARTBEAT_FILE`   | no                              | `/tmp/prudent-worker.heartbeat`                                 |
+| `MARKET_DATA_MODE`        | no                              | `live`; `snapshot` = recorded responses only, no network; `off` |
+| `MARKET_POLL_INTERVAL_MS` | no                              | 900000 (15 min); each series is fetched by its own cadence      |
+| `SMTP_URL`                | **in staging and production**   | `smtp://127.0.0.1:1025` (Mailpit) in development and test       |
+| `MAIL_FROM`               | no                              | `Ark Prudent <no-reply@demo.arkprudent.app>`                    |
 
 ### `apps/<portal>/.env.local`
 

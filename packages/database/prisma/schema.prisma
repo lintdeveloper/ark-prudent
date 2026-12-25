@@ -587,3 +587,52 @@ model Recommendation {
   @@index([transactionId])
   @@map("recommendations")
 }
+
+/// A market price series (ADR-028): GLOBAL reference data, not tenant data, so it has no tenant
+/// and no row-level security. The app may only read it; the worker updates the fetch status only.
+model PriceSeries {
+  code                String             @id @db.VarChar(60)
+  kind                String             @db.VarChar(12)
+  commodity           String             @db.VarChar(60)
+  description         String
+  source              String             @db.VarChar(20)
+  sourceName          String             @map("source_name") @db.VarChar(120)
+  sourceUrl           String             @map("source_url")
+  licenceNote         String             @map("licence_note")
+  /// market | simulated. No default, on purpose.
+  origin              String             @db.VarChar(12)
+  currency            String             @db.VarChar(3)
+  unit                String             @db.VarChar(20)
+  cadence             String             @db.VarChar(10)
+  staleAfterDays      Int                @map("stale_after_days")
+  priority            Int
+  basis               String             @db.VarChar(10)
+  basisNote           String             @map("basis_note")
+  lastAttemptAt       DateTime?          @map("last_attempt_at") @db.Timestamptz(3)
+  lastSuccessAt       DateTime?          @map("last_success_at") @db.Timestamptz(3)
+  lastError           String?            @map("last_error")
+  consecutiveFailures Int                @default(0) @map("consecutive_failures")
+  observations        PriceObservation[]
+
+  @@map("price_series")
+}
+
+/// One value of a series for one period, append-only. A revised value is a new revision, never an
+/// update, so what was shown on a date can always be reconstructed.
+model PriceObservation {
+  id            String      @id @db.Uuid
+  seriesCode    String      @map("series_code") @db.VarChar(60)
+  /// The first day of the period the value describes (the day, or the first of the month).
+  period        DateTime    @db.Date
+  value         Decimal     @db.Decimal(20, 6)
+  revision      Int
+  /// When we obtained the value: a live fetch, a recorded snapshot, or generated (simulated).
+  retrievedAt   DateTime    @map("retrieved_at") @db.Timestamptz(3)
+  retrievedFrom String      @map("retrieved_from") @db.VarChar(10)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  series        PriceSeries @relation(fields: [seriesCode], references: [code], onDelete: Restrict)
+
+  @@unique([seriesCode, period, revision])
+  @@index([seriesCode, period(sort: Desc)])
+  @@map("price_observations")
+}
