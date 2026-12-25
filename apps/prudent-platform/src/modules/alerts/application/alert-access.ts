@@ -2,20 +2,13 @@ import type { Recommendation as RecommendationView, RiskAlert as AlertView } fro
 import type { Tx } from '@ark-prudent/database';
 import { ApiException } from '../../../infrastructure/api-exception';
 import type { Member } from '../../organizations/domain/membership';
-import { visibleTransactions } from '../../transactions/infrastructure/persistence/visibility';
 import { readAlerts, readRecommendations } from '../infrastructure/persistence/alert-read';
 
-/** Lookups the alert and recommendation use cases share. Record-level access is ADR-023's predicate. */
-export async function canSeeTransaction(tx: Tx, member: Member, transactionId: string): Promise<boolean> {
-  const [found] = await tx.$queryRaw<unknown[]>`
-    SELECT 1 FROM transactions t WHERE t.id = ${transactionId}::uuid AND ${visibleTransactions(member)}`;
-  return Boolean(found);
-}
-
-export async function requireTransaction(tx: Tx, member: Member, transactionId: string): Promise<void> {
-  if (!(await canSeeTransaction(tx, member, transactionId)))
-    throw new ApiException('not_found', { message: 'Transaction not found.' });
-}
+/** Lookups the alert and recommendation use cases share. */
+export {
+  canSeeTransaction,
+  requireVisibleTransaction as requireTransaction,
+} from '../../transactions/infrastructure/persistence/visibility';
 
 export async function alertView(tx: Tx, member: Member, id: string): Promise<AlertView> {
   const [alert] = await readAlerts(tx, member, { id });

@@ -30,7 +30,25 @@ import { RawResponse, ResponseMessage, paginate } from '../../../../../infrastru
 import { parseInput } from '../../../../../infrastructure/validation';
 import { RequireRoles } from '../../../../authorization/presentation/http/decorators/require-roles.decorator';
 import { CurrentActor } from '../../../../identity/presentation/http/decorators/current-actor.decorator';
-import { MonitoringService, type UploadedFile as Upload } from '../../../monitoring.service';
+import { DraftReportCommand } from '../../../application/use-cases/commands/draft-report/draft-report.command';
+import { DraftReportHandler } from '../../../application/use-cases/commands/draft-report/draft-report.handler';
+import { UpdateReportCommand } from '../../../application/use-cases/commands/update-report/update-report.command';
+import { UpdateReportHandler } from '../../../application/use-cases/commands/update-report/update-report.handler';
+import { SubmitReportCommand } from '../../../application/use-cases/commands/submit-report/submit-report.command';
+import { SubmitReportHandler } from '../../../application/use-cases/commands/submit-report/submit-report.handler';
+import { ReturnReportCommand } from '../../../application/use-cases/commands/return-report/return-report.command';
+import { ReturnReportHandler } from '../../../application/use-cases/commands/return-report/return-report.handler';
+import { PublishReportCommand } from '../../../application/use-cases/commands/publish-report/publish-report.command';
+import { PublishReportHandler } from '../../../application/use-cases/commands/publish-report/publish-report.handler';
+import { AttachEvidenceCommand } from '../../../application/use-cases/commands/attach-evidence/attach-evidence.command';
+import { AttachEvidenceHandler } from '../../../application/use-cases/commands/attach-evidence/attach-evidence.handler';
+import { ListReportsQuery } from '../../../application/use-cases/queries/list-reports/list-reports.query';
+import { ListReportsHandler } from '../../../application/use-cases/queries/list-reports/list-reports.handler';
+import { GetReportQuery } from '../../../application/use-cases/queries/get-report/get-report.query';
+import { GetReportHandler } from '../../../application/use-cases/queries/get-report/get-report.handler';
+import { GetEvidenceContentQuery } from '../../../application/use-cases/queries/get-evidence-content/get-evidence-content.query';
+import { GetEvidenceContentHandler } from '../../../application/use-cases/queries/get-evidence-content/get-evidence-content.handler';
+import type { UploadedFile as Upload } from '../../../application/use-cases/commands/attach-evidence/attach-evidence.command';
 
 const uuid = new ParseUUIDPipe({ version: undefined });
 const EVERYONE = ['prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee'] as const;
@@ -44,13 +62,25 @@ const EVERYONE = ['prudent_admin', 'prudent_analyst', 'prudent_verifier', 'inves
 @ApiBearerAuth()
 @Controller('v1')
 export class MonitoringController {
-  constructor(private readonly monitoring: MonitoringService) {}
+  constructor(
+    private readonly draftReport: DraftReportHandler,
+    private readonly listReports: ListReportsHandler,
+    private readonly getReport: GetReportHandler,
+    private readonly updateReport: UpdateReportHandler,
+    private readonly attachEvidenceToReport: AttachEvidenceHandler,
+    private readonly getEvidenceContent: GetEvidenceContentHandler,
+    private readonly submitReport: SubmitReportHandler,
+    private readonly returnReport: ReturnReportHandler,
+    private readonly publishReport: PublishReportHandler,
+  ) {}
 
   @Post('transactions/:id/reports')
   @RequireRoles('prudent_admin', 'prudent_analyst')
   @ResponseMessage('Report drafted')
   create(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Body() body: unknown) {
-    return this.monitoring.create(actor, id, parseInput(CreateReportRequestSchema, body));
+    return this.draftReport.execute(
+      new DraftReportCommand(actor, id, parseInput(CreateReportRequestSchema, body)),
+    );
   }
 
   @Get('transactions/:id/reports')
@@ -58,21 +88,23 @@ export class MonitoringController {
   @ResponseMessage('Reports retrieved')
   async list(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Query() query: unknown) {
     const paging = parseInput(PageQuerySchema.strict(), query);
-    return paginate(await this.monitoring.list(actor, id), (r) => r.id, paging);
+    return paginate(await this.listReports.execute(new ListReportsQuery(actor, id)), (r) => r.id, paging);
   }
 
   @Get('reports/:id')
   @RequireRoles(...EVERYONE)
   @ResponseMessage('Report retrieved')
   get(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string) {
-    return this.monitoring.get(actor, id);
+    return this.getReport.execute(new GetReportQuery(actor, id));
   }
 
   @Patch('reports/:id')
   @RequireRoles('prudent_admin', 'prudent_analyst')
   @ResponseMessage('Report updated')
   update(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Body() body: unknown) {
-    return this.monitoring.update(actor, id, parseInput(UpdateReportRequestSchema, body));
+    return this.updateReport.execute(
+      new UpdateReportCommand(actor, id, parseInput(UpdateReportRequestSchema, body)),
+    );
   }
 
   @Post('reports/:id/evidence')
@@ -93,11 +125,13 @@ export class MonitoringController {
     @UploadedFile() file: Upload | undefined,
     @Body() body: unknown,
   ) {
-    return this.monitoring.attachEvidence(
-      actor,
-      id,
-      file,
-      parseInput(EvidenceUploadFieldsSchema, { ...(body as object) }),
+    return this.attachEvidenceToReport.execute(
+      new AttachEvidenceCommand(
+        actor,
+        id,
+        file,
+        parseInput(EvidenceUploadFieldsSchema, { ...(body as object) }),
+      ),
     );
   }
 
@@ -111,7 +145,7 @@ export class MonitoringController {
     @Param('evidenceId', uuid) evidenceId: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const file = await this.monitoring.evidenceContent(actor, id, evidenceId);
+    const file = await this.getEvidenceContent.execute(new GetEvidenceContentQuery(actor, id, evidenceId));
     res.setHeader('Content-Type', file.contentType);
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -124,7 +158,7 @@ export class MonitoringController {
   @RequireRoles('prudent_admin', 'prudent_analyst')
   @ResponseMessage('Report submitted for review')
   submit(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string) {
-    return this.monitoring.submit(actor, id);
+    return this.submitReport.execute(new SubmitReportCommand(actor, id));
   }
 
   @Post('reports/:id/return')
@@ -132,7 +166,9 @@ export class MonitoringController {
   @RequireRoles('prudent_admin', 'prudent_verifier')
   @ResponseMessage('Report returned to draft')
   returnToDraft(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Body() body: unknown) {
-    return this.monitoring.returnToDraft(actor, id, parseInput(ReturnReportRequestSchema, body));
+    return this.returnReport.execute(
+      new ReturnReportCommand(actor, id, parseInput(ReturnReportRequestSchema, body)),
+    );
   }
 
   @Post('reports/:id/publish')
@@ -140,6 +176,8 @@ export class MonitoringController {
   @RequireRoles('prudent_admin', 'prudent_verifier')
   @ResponseMessage('Report published')
   publish(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Body() body: unknown) {
-    return this.monitoring.publish(actor, id, parseInput(PublishReportRequestSchema, body).issuesFound);
+    return this.publishReport.execute(
+      new PublishReportCommand(actor, id, parseInput(PublishReportRequestSchema, body).issuesFound),
+    );
   }
 }

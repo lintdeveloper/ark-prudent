@@ -1,4 +1,5 @@
-import { Prisma } from '@ark-prudent/database';
+import { Prisma, type Tx } from '@ark-prudent/database';
+import { ApiException } from '../../../../infrastructure/api-exception';
 import type { Member } from '../../../organizations/domain/membership';
 
 /**
@@ -45,4 +46,21 @@ function grantPredicate(member: Member): Prisma.Sql {
     case 'investor':
       return Prisma.sql`g.investor_org_id = ${org}::uuid`;
   }
+}
+
+/** Whether the member can see the transaction (the record-level predicate, behind row-level security). */
+export async function canSeeTransaction(tx: Tx, member: Member, transactionId: string): Promise<boolean> {
+  const [found] = await tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM transactions t WHERE t.id = ${transactionId}::uuid AND ${visibleTransactions(member)}`;
+  return Boolean(found);
+}
+
+/** A transaction the member cannot see is a 404, so its existence does not leak (ADR-023). */
+export async function requireVisibleTransaction(
+  tx: Tx,
+  member: Member,
+  transactionId: string,
+): Promise<void> {
+  if (!(await canSeeTransaction(tx, member, transactionId)))
+    throw new ApiException('not_found', { message: 'Transaction not found.' });
 }
