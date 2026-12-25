@@ -35,12 +35,14 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-027](ADR-027-risk-alerts-and-recommendations.md)                   | Risk alerts raised by published reports and resolved by a person; recommendations name who acts and by when     | Accepted — built in S1/session-11 and merged to develop (PR #6); not deployed yet                                                                               |
 | [ADR-028](ADR-028-commodity-prices-sources-freshness-and-valuation.md)  | Commodity prices from named public sources, origin and freshness on every value, valuation of verified stock    | Accepted — built in S1/session-12 and merged to develop (PR #7); not deployed yet                                                                               |
 | [ADR-029](ADR-029-use-case-handlers-and-the-http-layer.md)              | One handler per use case, called by a thin HTTP layer, in four layers per module                                | Accepted — built in S1/session-13 and merged to develop (PR #8); not deployed yet                                                                               |
-| [ADR-030](ADR-030-milestones.md)                                        | Milestones are agreed targets, met only by verified facts                                                       | Accepted — built in S1/session-14; not merged yet                                                                                                               |
+| [ADR-030](ADR-030-milestones.md)                                        | Milestones are agreed targets, met only by verified facts                                                       | Accepted — built in S1/session-14 and merged to develop (PR #9); not deployed yet                                                                               |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-25 · S1/session-15 · ADR-030 merged to `develop` in PR #9, with the review hardening (cross-tenant
+  guard, term checked only on change, cited report locked, RESTRICT on the confirming users). Not deployed.
 - 2026-12-25 · S1/session-14 · ADR-030 Accepted and built: milestones of three kinds (procurement volume,
   cumulative repayment, confirmed activity), status computed on read from published reports and the
   repayment ledger only; set, revised with a reason, confirmed and cancelled by Prudent operators, read by

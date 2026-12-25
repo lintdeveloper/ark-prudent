@@ -1,6 +1,6 @@
 # ADR-030: Milestones are agreed targets, met only by verified facts
 
-**Status:** Accepted — built in S1/session-14; not merged yet
+**Status:** Accepted — built in S1/session-14 and merged to develop (PR #9); not deployed yet
 **Date:** 2026-12-25 · **Session:** S1/session-14
 **Supersedes / amends:** none. Builds on ADR-026 (only a published report is verified), ADR-027
 (verified metrics use the current published report) and ADR-023 (record-level access).
