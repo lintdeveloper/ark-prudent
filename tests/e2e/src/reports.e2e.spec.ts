@@ -188,6 +188,8 @@ describe('the Alpha monitoring visit, from draft to the investor', () => {
       'monitoring_report.edited',
       'monitoring_report.submitted',
       'monitoring_report.published',
+      // 80 t of 100 t breaches Alpha's 10% threshold, so publishing raises the alert (ADR-027, A2).
+      'alert.raised',
     ]);
 
     // Investor A, who funded Alpha, reads it with its evidence but without Prudent's review notes.
