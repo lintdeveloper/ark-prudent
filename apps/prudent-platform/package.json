@@ -17,6 +17,7 @@
     "@ark-prudent/database": "workspace:*",
     "@ark-prudent/market-data": "workspace:*",
     "@ark-prudent/validation": "workspace:*",
+    "@aws-sdk/client-s3": "3.1192.0",
     "@nestjs/common": "12.7.6",
     "@nestjs/core": "12.7.6",
     "@nestjs/platform-express": "12.7.6",

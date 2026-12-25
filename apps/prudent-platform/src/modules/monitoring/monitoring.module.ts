@@ -6,6 +6,7 @@ import { OrganizationsModule } from '../organizations/organizations.module';
 import { MONITORING_REPORT_REPOSITORY } from './domain/repositories';
 import { EVIDENCE_STORAGE } from './application/ports/evidence-storage.port';
 import { LocalDiskEvidenceStorage } from './infrastructure/storage/local-disk-evidence-storage';
+import { S3EvidenceStorage } from './infrastructure/storage/s3-evidence-storage';
 import { PrismaMonitoringReportRepository } from './infrastructure/persistence/prisma-monitoring-report.repository';
 import { MonitoringController } from './presentation/http/controllers/monitoring.controller';
 import { DraftReportHandler } from './application/use-cases/commands/draft-report/draft-report.handler';
@@ -35,7 +36,17 @@ import { GetEvidenceContentHandler } from './application/use-cases/queries/get-e
     { provide: MONITORING_REPORT_REPOSITORY, useClass: PrismaMonitoringReportRepository },
     {
       provide: EVIDENCE_STORAGE,
-      useFactory: (config: PlatformConfig) => new LocalDiskEvidenceStorage(config.EVIDENCE_DIR),
+      useFactory: (config: PlatformConfig) =>
+        config.EVIDENCE_STORAGE === 's3'
+          ? new S3EvidenceStorage({
+              endpoint: config.S3_ENDPOINT!,
+              region: config.S3_REGION,
+              bucket: config.S3_BUCKET!,
+              accessKeyId: config.S3_ACCESS_KEY_ID!,
+              secretAccessKey: config.S3_SECRET_ACCESS_KEY!,
+              forcePathStyle: config.S3_FORCE_PATH_STYLE,
+            })
+          : new LocalDiskEvidenceStorage(config.EVIDENCE_DIR),
       inject: [PLATFORM_CONFIG],
     },
   ],

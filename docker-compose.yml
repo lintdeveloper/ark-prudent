@@ -32,5 +32,14 @@ services:
       - '127.0.0.1:1025:1025'
       - '127.0.0.1:8025:8025'
 
+  # A local S3-compatible server standing in for the Cloudflare R2 evidence bucket (ADR-032), so the
+  # bucket adapter is tested against a real S3 API here and in CI. Path-style, no credentials checked.
+  s3:
+    image: adobe/s3mock:5.2.3@sha256:ab01a6946750f451ca215a47e91030695b260e4003b8a5a6201d25029b8fca92
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: prudent-evidence
+    ports:
+      - '127.0.0.1:${S3_PORT:-9090}:9090'
+
 volumes:
   postgres-data:
