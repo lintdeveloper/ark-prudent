@@ -257,4 +257,43 @@ describe('organization profiles', () => {
     expect(horizonSees).toHaveLength(0);
     expect(await update(tenant, 'prudent', sampleOrgId(tenant, 'horizon'), `status = 'active'`)).toBe(1);
   });
+
+  it('take part in no new transaction opened while they are being suspended', async () => {
+    // The suspension holds the organization's row; the opening transaction must wait for it and
+    // then see "suspended", not read the status committed before it and slip through.
+    const tenant = await newTenant(ownerDb, 'orgs-race');
+    await seedSampleData(ownerDb, tenant, 'unused');
+    const horizon = sampleOrgId(tenant, 'horizon');
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let suspended!: () => void;
+    const isSuspended = new Promise<void>((resolve) => (suspended = resolve));
+    const suspension = as(tenant, 'prudent', async (tx) => {
+      await tx.$executeRaw`UPDATE organizations SET status = 'suspended' WHERE id = ${horizon}::uuid`;
+      suspended();
+      await held;
+    });
+    await isSuspended;
+    let opened = false;
+    const opening = as(
+      tenant,
+      'prudent',
+      (tx) => tx.$executeRaw`
+        INSERT INTO transactions (id, tenant_id, reference, investee_org_id, investor_org_id, commodity,
+          capital_deployed_kobo, expected_volume, procurement_price_kobo, projected_sale_price_kobo, start_date,
+          maturity_date, deviation_threshold_bps, created_by_user_id)
+        VALUES (${randomUUID()}::uuid, ${tenant}::uuid, 'TX-RACE', ${horizon}::uuid,
+          ${sampleOrgId(tenant, 'investor-a')}::uuid, 'Soybeans', 100, 1, 1, 1, '2026-12-01', '2027-01-01', 1000,
+          ${sampleUserId(tenant, 'prudent-admin')}::uuid)`,
+    ).finally(() => (opened = true));
+    const outcome = opening.then(
+      () => 'opened',
+      (e: Error) => e.message,
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    expect(opened).toBe(false); // waiting on the suspension's lock
+    release();
+    await suspension;
+    expect(await outcome).toMatch(/between active organizations/);
+  });
 });
