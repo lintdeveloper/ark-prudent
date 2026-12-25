@@ -95,7 +95,7 @@ describe('@ark-prudent/api-client against the built API', () => {
     const health = await createPrudentClient({ baseUrl: API }).health();
     expect(health.status).toBe('ok');
     const bad = await refusal(
-      anonymous().auth.signIn({ email: sampleUserEmail(T, 'investor-a'), password: 'wrong-pw-123' }),
+      anonymous().auth.signIn({ email: sampleUserEmail(T, 'investor-a'), password: `${RUN_PASSWORD}-not` }),
     );
     expect(bad).toEqual({ status: 401, code: 'invalid_credentials' });
     expect((await refusal(anonymous().me())).status).toBe(401);
