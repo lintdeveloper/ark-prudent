@@ -130,6 +130,16 @@ export const ERROR_CATALOGUE = {
     status: 409,
     message: 'An organization with this registration is already recorded.',
   },
+  membership_ended: { status: 409, message: 'This membership has ended and cannot change.' },
+  membership_status_unchanged: { status: 409, message: 'The membership already has that status or role.' },
+  membership_self_change: {
+    status: 409,
+    message: 'You cannot change your own membership. Ask another administrator.',
+  },
+  membership_last_admin: {
+    status: 409,
+    message: 'This is the last active Prudent administrator. Make someone else an administrator first.',
+  },
   organization_archived: { status: 409, message: 'This organization is archived, so it cannot be changed.' },
   organization_status_unchanged: { status: 409, message: 'The organization already has that status.' },
   organization_has_outstanding_principal: {

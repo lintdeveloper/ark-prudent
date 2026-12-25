@@ -61,8 +61,22 @@ export const MembershipSchema = z.object({
   status: z.enum(['active', 'suspended', 'ended']),
   effectiveFrom: TimestampSchema,
   effectiveTo: TimestampSchema.nullable(),
+  /** Why and when the status last changed (suspended, reactivated or ended); null if it never has. */
+  statusReason: z.string().nullable(),
+  statusChangedAt: TimestampSchema.nullable(),
 });
 export type Membership = z.infer<typeof MembershipSchema>;
+
+export const MembershipStatusRequestSchema = z
+  .object({ reason: z.string().trim().min(1).max(1000) })
+  .strict();
+export const ChangeMembershipRequestSchema = z
+  .object({
+    role: z.enum(['prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee']),
+    reason: z.string().trim().min(1).max(1000),
+  })
+  .strict();
+export type ChangeMembershipRequest = z.infer<typeof ChangeMembershipRequestSchema>;
 
 export const ReportRefSchema = z.object({ id: z.uuid(), reference: z.string(), revision: z.number().int() });
 

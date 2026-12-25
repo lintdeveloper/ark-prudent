@@ -88,27 +88,38 @@ export async function organizationExists(tx: Tx, organizationId: string): Promis
   return org.length > 0;
 }
 
-export async function readMemberships(tx: Tx, organizationId: string): Promise<Membership[]> {
-  const rows = await tx.$queryRaw<
-    {
-      id: string;
-      userId: string;
-      email: string | null;
-      displayName: string;
-      role: string;
-      status: 'active' | 'suspended' | 'ended';
-      effectiveFrom: Date | string;
-      effectiveTo: Date | string | null;
-    }[]
-  >`
+const MEMBERSHIP_COLUMNS = Prisma.sql`
     SELECT m.id::text AS id, u.id::text AS "userId", u.email, u.display_name AS "displayName", m.role,
-           m.status, m.effective_from AS "effectiveFrom", m.effective_to AS "effectiveTo"
-      FROM organization_memberships m JOIN users u ON u.id = m.user_id
+           m.status, m.effective_from AS "effectiveFrom", m.effective_to AS "effectiveTo",
+           m.status_reason AS "statusReason", m.status_changed_at AS "statusChangedAt"
+      FROM organization_memberships m JOIN users u ON u.id = m.user_id`;
+type MembershipRowRead = {
+  id: string;
+  userId: string;
+  email: string | null;
+  displayName: string;
+  role: string;
+  status: 'active' | 'suspended' | 'ended';
+  effectiveFrom: Date | string;
+  effectiveTo: Date | string | null;
+  statusReason: string | null;
+  statusChangedAt: Date | string | null;
+};
+const membershipOf = (r: MembershipRowRead): Membership => ({
+  ...r,
+  effectiveFrom: iso(r.effectiveFrom)!,
+  effectiveTo: iso(r.effectiveTo),
+  statusChangedAt: iso(r.statusChangedAt),
+});
+
+export async function readMemberships(tx: Tx, organizationId: string): Promise<Membership[]> {
+  const rows = await tx.$queryRaw<MembershipRowRead[]>`${MEMBERSHIP_COLUMNS}
      WHERE m.organization_id = ${organizationId}::uuid
      ORDER BY u.display_name`;
-  return rows.map((r) => ({
-    ...r,
-    effectiveFrom: iso(r.effectiveFrom)!,
-    effectiveTo: iso(r.effectiveTo),
-  }));
+  return rows.map(membershipOf);
+}
+
+export async function readMembership(tx: Tx, id: string): Promise<Membership | null> {
+  const [row] = await tx.$queryRaw<MembershipRowRead[]>`${MEMBERSHIP_COLUMNS} WHERE m.id = ${id}::uuid`;
+  return row ? membershipOf(row) : null;
 }

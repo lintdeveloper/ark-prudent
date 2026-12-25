@@ -175,7 +175,8 @@ model User {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   tenant                  Tenant                   @relation(fields: [tenantId], references: [id])
-  membership              OrganizationMembership?
+  membership              OrganizationMembership?  @relation("MembershipUser")
+  changedMemberships      OrganizationMembership[] @relation("MembershipStatusChangedBy")
   createdTransactions     Transaction[]
   createdGrants           TransactionAccessGrant[] @relation("GrantCreatedBy")
   endedGrants             TransactionAccessGrant[] @relation("GrantEndedBy")
@@ -206,20 +207,25 @@ model User {
 
 /// Puts a user in an organization with one role. One membership per user (MVP).
 model OrganizationMembership {
-  id               String    @id @db.Uuid
-  tenantId         String    @map("tenant_id") @db.Uuid
-  userId           String    @unique @map("user_id") @db.Uuid
-  organizationId   String    @map("organization_id") @db.Uuid
-  organizationType String    @map("organization_type") @db.VarChar(10)
-  role             String    @db.VarChar(30)
-  status           String    @default("active") @db.VarChar(20)
-  effectiveFrom    DateTime  @default(now()) @map("effective_from") @db.Timestamptz(6)
-  effectiveTo      DateTime? @map("effective_to") @db.Timestamptz(6)
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                    String    @id @db.Uuid
+  tenantId              String    @map("tenant_id") @db.Uuid
+  userId                String    @unique @map("user_id") @db.Uuid
+  organizationId        String    @map("organization_id") @db.Uuid
+  organizationType      String    @map("organization_type") @db.VarChar(10)
+  role                  String    @db.VarChar(30)
+  status                String    @default("active") @db.VarChar(20)
+  effectiveFrom         DateTime  @default(now()) @map("effective_from") @db.Timestamptz(6)
+  effectiveTo           DateTime? @map("effective_to") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Why, when and by whom the status last changed (ADR-032); all null until it first does.
+  statusReason          String?   @map("status_reason")
+  statusChangedAt       DateTime? @map("status_changed_at") @db.Timestamptz(6)
+  statusChangedByUserId String?   @map("status_changed_by_user_id") @db.Uuid
 
-  tenant       Tenant       @relation(fields: [tenantId], references: [id])
-  user         User         @relation(fields: [userId], references: [id])
-  organization Organization @relation(fields: [organizationId, organizationType], references: [id, type])
+  tenant          Tenant       @relation(fields: [tenantId], references: [id])
+  user            User         @relation("MembershipUser", fields: [userId], references: [id])
+  statusChangedBy User?        @relation("MembershipStatusChangedBy", fields: [statusChangedByUserId], references: [id], onDelete: Restrict)
+  organization    Organization @relation(fields: [organizationId, organizationType], references: [id, type])
 
   @@index([organizationId])
   @@map("organization_memberships")
