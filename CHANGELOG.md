@@ -6,6 +6,31 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-11: risk alerts, recommendations and verified metrics (ADR-027)
+
+- **Risk alerts (A2)**: publishing a report evaluates the procurement-shortfall rule **in the same
+  database transaction**. Exact integer arithmetic; "exceeds" is strict; **medium** above the
+  transaction's threshold, **high** at twice it or 10 points beyond it, whichever is larger. Alpha's 80 t of 100 t (20% against 10%) raises a high
+  alert. Drafts and reports without a verified volume never touch alerts.
+- **One unresolved alert per transaction and rule**, with an **observation per published report**
+  (expected, verified, deviation, threshold, severity), append-only. Back within the threshold, the
+  alert is **cleared, awaiting review**; a breach while cleared reopens it; only a person **resolves**
+  it, with a reason. A resolved alert never changes; a later breach raises a new one.
+- **Acknowledge and resolve** by Prudent staff (`409 alert_not_open`, `alert_already_resolved`).
+  Alerts are visible to Prudent and both parties to the transaction, nobody else.
+- **Recommendations (A10)**: recorded by Prudent operators with a priority, the responsible party and
+  a due date (required for the investee), optionally linked to an alert; the investee responds once;
+  only Prudent closes them (done with a note, or withdrawn with a reason); `overdue` is computed.
+- **Verified metrics**: `GET /v1/transactions/:id` gains `verified` from the latest published report.
+- Database: migration `20261229090000_risk_alerts_and_recommendations` (three tables, CHECKs, guard
+  triggers, append-only, row-level security).
+- Review fixes: a cleared alert stays cleared when the next published report is also compliant (the
+  guard refused cleared → cleared and rolled back the publication; migration
+  `20261229100000_alert_cleared_reobserved`); the alert rule and the verified figure follow the
+  report for the latest PERIOD, so amending an older report moves neither; high needs at least 10
+  points beyond the threshold, so a zero threshold no longer grades every shortfall high. Unit, integration (15) and end-to-end (17) tests;
+  every guard shown to fail its test when removed.
+
 ### S1/session-10: monitoring reports, evidence and four-eyes publication (ADR-026)
 
 - **Monitoring reports**: drafted by Prudent operators with a readable reference (`PMR-YYYY-NNNN`),

@@ -1,6 +1,6 @@
 # ADR-026: Monitoring reports are reviewed by a second person, never changed once published, and backed by hashed evidence
 
-**Status:** Accepted — built in S1/session-10; evidence on the server disk; not merged or deployed yet
+**Status:** Accepted — built in S1/session-10 and merged to develop (PR #5); evidence on the server disk; not deployed yet
 **Date:** 2026-12-28 · **Session:** S1/session-10
 **Supersedes / amends:** — Builds on ADR-023 (record-level access) and ADR-025 (aggregates whose
 events are the audit entries).

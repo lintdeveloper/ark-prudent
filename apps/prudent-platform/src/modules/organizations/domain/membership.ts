@@ -96,3 +96,15 @@ export function requirePrudentReviewer(member: Member): void {
   if (member.organization.type !== 'prudent' || !PRUDENT_REVIEWERS.includes(member.role))
     throw new ApiException('forbidden', { message: 'Only Prudent verifiers can do this.' });
 }
+
+/** Handling alerts needs Prudent staff of any role. */
+export function requirePrudentStaff(member: Member): void {
+  if (member.organization.type !== 'prudent' || !PRUDENT_STAFF.includes(member.role))
+    throw new ApiException('forbidden', { message: 'Only Prudent staff can do this.' });
+}
+
+/** Responding to a recommendation is the investee's, and only the investee's. */
+export function requireInvestee(member: Member): void {
+  if (member.organization.type !== 'investee' || member.role !== 'investee')
+    throw new ApiException('forbidden', { message: 'Only the investee can respond to a recommendation.' });
+}

@@ -63,6 +63,20 @@ export const MembershipSchema = z.object({
   effectiveTo: TimestampSchema.nullable(),
 });
 
+export const ReportRefSchema = z.object({ id: z.uuid(), reference: z.string(), revision: z.number().int() });
+
+/** The latest PUBLISHED verification on a transaction; drafts never move it (A3). */
+export const VerifiedMetricsSchema = z
+  .object({
+    verifiedVolume: z.string(),
+    expectedVolume: z.string(),
+    shortfallBps: z.number().int(),
+    report: ReportRefSchema,
+    publishedAt: TimestampSchema,
+  })
+  .nullable();
+export type VerifiedMetrics = z.infer<typeof VerifiedMetricsSchema>;
+
 export const TransactionSchema = z.object({
   id: z.uuid(),
   reference: z.string(),
@@ -81,6 +95,7 @@ export const TransactionSchema = z.object({
   startDate: IsoDateSchema,
   maturityDate: IsoDateSchema,
   deviationThresholdBps: z.number().int(),
+  verified: VerifiedMetricsSchema,
   createdAt: TimestampSchema,
   updatedAt: TimestampSchema,
 });
@@ -349,3 +364,94 @@ export const MonitoringReportSchema = z.object({
   updatedAt: TimestampSchema,
 });
 export type MonitoringReport = z.infer<typeof MonitoringReportSchema>;
+
+// --- Risk alerts and recommendations (ADR-027) -------------------------------------------------
+
+export const ALERT_RULES = ['procurement_shortfall'] as const;
+export type AlertRule = (typeof ALERT_RULES)[number];
+export const ALERT_STATUSES = ['open', 'acknowledged', 'cleared', 'resolved'] as const;
+export type AlertStatus = (typeof ALERT_STATUSES)[number];
+export const ALERT_SEVERITIES = ['medium', 'high'] as const;
+export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
+
+/** What one published report showed for the alert's rule. `severity` is null when within threshold. */
+export const AlertObservationSchema = z.object({
+  report: ReportRefSchema,
+  expectedVolume: z.string(),
+  verifiedVolume: z.string(),
+  deviationBps: z.number().int(),
+  thresholdBps: z.number().int(),
+  severity: z.enum(ALERT_SEVERITIES).nullable(),
+  observedAt: TimestampSchema,
+});
+export type AlertObservation = z.infer<typeof AlertObservationSchema>;
+
+export const RiskAlertSchema = z.object({
+  id: z.uuid(),
+  transactionId: z.uuid(),
+  transactionReference: z.string(),
+  rule: z.enum(ALERT_RULES),
+  status: z.enum(ALERT_STATUSES),
+  severity: z.enum(ALERT_SEVERITIES),
+  thresholdBps: z.number().int(),
+  unit: z.string(),
+  latest: AlertObservationSchema,
+  observations: AlertObservationSchema.array(),
+  raisedAt: TimestampSchema,
+  acknowledged: z
+    .object({ by: PersonRefSchema, at: TimestampSchema, note: z.string().nullable() })
+    .nullable(),
+  cleared: z.object({ at: TimestampSchema, report: ReportRefSchema }).nullable(),
+  resolved: z.object({ by: PersonRefSchema, at: TimestampSchema, reason: z.string() }).nullable(),
+  updatedAt: TimestampSchema,
+});
+export type RiskAlert = z.infer<typeof RiskAlertSchema>;
+
+export const AlertListQuerySchema = z.object({ status: z.enum(ALERT_STATUSES).optional() }).strict();
+export const AcknowledgeAlertRequestSchema = z.object({ note: text(2000).optional() }).strict();
+export type AcknowledgeAlertRequest = z.infer<typeof AcknowledgeAlertRequestSchema>;
+export const ResolveAlertRequestSchema = z.object({ reason: text(2000) }).strict();
+export type ResolveAlertRequest = z.infer<typeof ResolveAlertRequestSchema>;
+
+export const RECOMMENDATION_PRIORITIES = ['low', 'medium', 'high'] as const;
+export const RESPONSIBLE_PARTIES = ['investee', 'investor', 'prudent'] as const;
+export const RECOMMENDATION_STATUSES = ['open', 'done', 'withdrawn'] as const;
+
+export const CreateRecommendationRequestSchema = z
+  .object({
+    title: text(200),
+    action: text(4000),
+    priority: z.enum(RECOMMENDATION_PRIORITIES),
+    responsibleParty: z.enum(RESPONSIBLE_PARTIES),
+    dueDate: IsoDateSchema.optional(),
+    alertId: z.uuid().optional(),
+  })
+  .strict()
+  .refine((r) => r.responsibleParty !== 'investee' || r.dueDate !== undefined, {
+    message: 'an action for the investee needs a due date',
+    path: ['dueDate'],
+  });
+export type CreateRecommendationRequest = z.infer<typeof CreateRecommendationRequestSchema>;
+
+export const RespondToRecommendationRequestSchema = z.object({ response: text(2000) }).strict();
+export const CompleteRecommendationRequestSchema = z.object({ note: text(2000) }).strict();
+export const WithdrawRecommendationRequestSchema = z.object({ reason: text(2000) }).strict();
+
+export const RecommendationSchema = z.object({
+  id: z.uuid(),
+  transactionId: z.uuid(),
+  alertId: z.uuid().nullable(),
+  title: z.string(),
+  action: z.string(),
+  priority: z.enum(RECOMMENDATION_PRIORITIES),
+  responsibleParty: z.enum(RESPONSIBLE_PARTIES),
+  dueDate: IsoDateSchema.nullable(),
+  status: z.enum(RECOMMENDATION_STATUSES),
+  /** Open and past its due date. Computed when read (GIAS 15.2). */
+  overdue: z.boolean(),
+  createdBy: PersonRefSchema,
+  createdAt: TimestampSchema,
+  investeeResponse: z.object({ by: PersonRefSchema, at: TimestampSchema, text: z.string() }).nullable(),
+  closed: z.object({ by: PersonRefSchema, at: TimestampSchema, note: z.string() }).nullable(),
+});
+export type Recommendation = z.infer<typeof RecommendationSchema>;
