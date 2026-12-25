@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
-import { AuditTrailService } from '../../../../../audit/audit-trail.service';
+import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { CURRENT_VERIFIED_ORDER } from '../../../../../transactions/infrastructure/persistence/transaction-read';
 import { RiskAlert, evaluateShortfall } from '../../../../domain/model';
 import { type IRiskAlertRepository, RISK_ALERT_REPOSITORY } from '../../../../domain/repositories';

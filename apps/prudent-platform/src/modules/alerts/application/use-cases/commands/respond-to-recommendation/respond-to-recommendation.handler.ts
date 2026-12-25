@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Recommendation as RecommendationView } from '@ark-prudent/contracts';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
-import { AuditTrailService } from '../../../../../audit/audit-trail.service';
+import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
 import { requireInvestee } from '../../../../../organizations/domain/membership';
 import { type IRecommendationRepository, RECOMMENDATION_REPOSITORY } from '../../../../domain/repositories';

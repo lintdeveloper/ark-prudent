@@ -3,7 +3,7 @@ import { generateOpaqueToken, hashOpaqueToken } from '@ark-prudent/auth';
 import type { Invitation as InvitationView } from '@ark-prudent/contracts';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
 import { ApiException } from '../../../../../../infrastructure/api-exception';
-import { AuditTrailService } from '../../../../../audit/audit-trail.service';
+import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
 import { Invitation } from '../../../../domain/model';
 import { type IInvitationRepository, INVITATION_REPOSITORY } from '../../../../domain/repositories';

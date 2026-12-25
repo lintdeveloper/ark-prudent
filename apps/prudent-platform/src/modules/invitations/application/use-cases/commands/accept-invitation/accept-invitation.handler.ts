@@ -7,7 +7,7 @@ import type { IUseCase } from '../../../../../../application/ports/use-case.inte
 import { PLATFORM_CONFIG, type PlatformConfig } from '../../../../../../config/config';
 import { ApiException } from '../../../../../../infrastructure/api-exception';
 import { DATABASE } from '../../../../../../infrastructure/database.module';
-import { AuditTrailService } from '../../../../../audit/audit-trail.service';
+import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { SessionIssuer, ipLimit } from '../../../../../identity/application/session-issuer.service';
 import { RateLimiterService } from '../../../../../identity/infrastructure/rate-limiter.service';
 import { acceptInTransaction } from '../../../../infrastructure/persistence/invitation-acceptance';

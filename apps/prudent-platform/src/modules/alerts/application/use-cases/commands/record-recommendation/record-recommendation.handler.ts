@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Recommendation as RecommendationView } from '@ark-prudent/contracts';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
 import { ApiException } from '../../../../../../infrastructure/api-exception';
-import { AuditTrailService } from '../../../../../audit/audit-trail.service';
+import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
 import { requirePrudentOperator } from '../../../../../organizations/domain/membership';
 import { Recommendation } from '../../../../domain/model';

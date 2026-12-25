@@ -3,7 +3,7 @@ import type { MonitoringReport as ReportView } from '@ark-prudent/contracts';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
 import { EvaluatePublishedReportCommand } from '../../../../../alerts/application/use-cases/commands/evaluate-published-report/evaluate-published-report.command';
 import { EvaluatePublishedReportHandler } from '../../../../../alerts/application/use-cases/commands/evaluate-published-report/evaluate-published-report.handler';
-import { AuditTrailService } from '../../../../../audit/audit-trail.service';
+import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
 import { requirePrudentReviewer } from '../../../../../organizations/domain/membership';
 import {

@@ -9,7 +9,7 @@ import {
   readAuditTrail,
   verifyAuditTrail,
 } from '@ark-prudent/database';
-import { TenancyService } from '../tenancy/tenancy.service';
+import { TenancyService } from '../../tenancy/application/tenancy.service';
 
 /** Anything that buffers domain events: every aggregate root. */
 export type EventSource = { pullDomainEvents(): { getEventName(): string; payload: unknown }[] };

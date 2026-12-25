@@ -7,7 +7,7 @@ import {
   tenantScope,
   withTenantTx,
 } from '@ark-prudent/database';
-import { DATABASE } from '../../infrastructure/database.module';
+import { DATABASE } from '../../../infrastructure/database.module';
 
 /**
  * Tenancy: the only way application code obtains a TenantScope (from an authenticated actor) and
