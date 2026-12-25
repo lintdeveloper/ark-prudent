@@ -6,6 +6,7 @@ import {
   IDEMPOTENT_REPLAYED_HEADER,
   PageQuerySchema,
   RecordRepaymentRequestSchema,
+  ReverseRepaymentRequestSchema,
   AmendTransactionRequestSchema,
   CloseTransactionRequestSchema,
 } from '@ark-prudent/contracts';
@@ -19,6 +20,8 @@ import { OpenTransactionCommand } from '../../../application/use-cases/commands/
 import { OpenTransactionHandler } from '../../../application/use-cases/commands/open-transaction/open-transaction.handler';
 import { RecordRepaymentCommand } from '../../../application/use-cases/commands/record-repayment/record-repayment.command';
 import { RecordRepaymentHandler } from '../../../application/use-cases/commands/record-repayment/record-repayment.handler';
+import { ReverseRepaymentCommand } from '../../../application/use-cases/commands/reverse-repayment/reverse-repayment.command';
+import { ReverseRepaymentHandler } from '../../../application/use-cases/commands/reverse-repayment/reverse-repayment.handler';
 import { ListTransactionsQuery } from '../../../application/use-cases/queries/list-transactions/list-transactions.query';
 import { ListTransactionsHandler } from '../../../application/use-cases/queries/list-transactions/list-transactions.handler';
 import { CloseTransactionCommand } from '../../../application/use-cases/commands/close-transaction/close-transaction.command';
@@ -55,6 +58,7 @@ export class TransactionsController {
     private readonly listAccessGrants: ListAccessGrantsHandler,
     private readonly listRepaymentsHandler: ListRepaymentsHandler,
     private readonly recordRepaymentHandler: RecordRepaymentHandler,
+    private readonly reverseRepaymentHandler: ReverseRepaymentHandler,
   ) {}
 
   @Get()
@@ -180,5 +184,31 @@ export class TransactionsController {
       res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
     }
     return result.recorded;
+  }
+
+  /**
+   * Reverse a repayment recorded in error (ADR-034): a compensating entry for the whole amount, with
+   * its own reference and a reason. 201 when recorded; re-sending the same reference for the same
+   * repayment answers 200 with the ORIGINAL reversal and `Idempotent-Replayed: true`.
+   */
+  @Post(':id/repayments/:repaymentId/reversal')
+  @HttpCode(201)
+  @RequireRoles('prudent_admin')
+  @ResponseMessage('Repayment reversed')
+  async reverseRepayment(
+    @CurrentActor() actor: ActorContext,
+    @Param('id', uuid) id: string,
+    @Param('repaymentId', uuid) repaymentId: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.reverseRepaymentHandler.execute(
+      new ReverseRepaymentCommand(actor, id, repaymentId, parseInput(ReverseRepaymentRequestSchema, body)),
+    );
+    if (result.replayed) {
+      res.status(200);
+      res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
+    }
+    return result.reversal;
   }
 }

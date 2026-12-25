@@ -26,6 +26,7 @@ export class AlertSweepService implements OnApplicationBootstrap, BeforeApplicat
   private readonly log = new Logger(AlertSweepService.name);
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<void> | null = null;
+  private stopping = false;
 
   constructor(
     @Inject(PLATFORM_CONFIG) private readonly config: PlatformConfig,
@@ -43,8 +44,14 @@ export class AlertSweepService implements OnApplicationBootstrap, BeforeApplicat
   /**
    * BEFORE shutdown, not on it: the database client disconnects in an onApplicationShutdown hook,
    * and a pass still running must finish on a connected client (review fix).
+   *
+   * A pass stops taking tenants once shutdown begins; the ones in flight finish, the rest wait for
+   * the next instance's pass. Waiting for a whole pass made shutdown scale with the tenant count:
+   * past the grace period the process was force-exited mid-pass (found in S1/session-18, at 2,035
+   * tenants, as an intermittent exit code 1).
    */
   async beforeApplicationShutdown(): Promise<void> {
+    this.stopping = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     await this.running;
@@ -53,6 +60,7 @@ export class AlertSweepService implements OnApplicationBootstrap, BeforeApplicat
   /** One pass over every tenant. A pass still running when the next is due is not doubled. */
   sweep(): Promise<void> {
     if (this.running) return this.running;
+    if (this.stopping) return Promise.resolve();
     this.running = this.pass().finally(() => {
       this.running = null;
     });
@@ -73,7 +81,7 @@ export class AlertSweepService implements OnApplicationBootstrap, BeforeApplicat
     // A few tenants at a time: each is its own transaction, and the pool is shared with requests.
     const queue = [...tenants];
     const lane = async () => {
-      for (let tenantId = queue.shift(); tenantId; tenantId = queue.shift()) {
+      for (let tenantId = queue.shift(); tenantId && !this.stopping; tenantId = queue.shift()) {
         try {
           const r = await this.evaluate.execute(new EvaluateAlertRulesCommand(tenantId, today));
           totals.raised += r.raised;

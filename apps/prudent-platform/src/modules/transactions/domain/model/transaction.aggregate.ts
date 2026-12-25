@@ -5,6 +5,7 @@ import { ApiException } from '../../../../infrastructure/api-exception';
 import {
   AccessGrantEnded,
   RepaymentRecorded,
+  RepaymentReversed,
   TransactionAmended,
   TransactionClosed,
   TransactionOpened,
@@ -272,8 +273,12 @@ export class Transaction extends AggregateRoot<TransactionId> {
     return this._initialAccessGrant;
   }
 
+  /** Repayments less reversals (ADR-034). Never negative: a reversal undoes a repayment once. */
   get principalRepaid(): Money {
-    return this.repayments().reduce((sum, r) => sum.add(r.amount), Money.zero(this._currency));
+    const sum = (entries: Repayment[]) =>
+      entries.reduce((s, r) => s.add(r.amount), Money.zero(this._currency));
+    const all = this.repayments();
+    return sum(all.filter((r) => !r.isReversal)).subtract(sum(all.filter((r) => r.isReversal)));
   }
 
   get outstandingPrincipal(): Money {
@@ -323,6 +328,75 @@ export class Transaction extends AggregateRoot<TransactionId> {
       }),
     );
     return { repayment, replayed: false };
+  }
+
+  /**
+   * Reverse a repayment recorded in error (ADR-034): a compensating ledger entry for the whole
+   * amount, with its own reference and a reason. Nothing is edited or deleted; the outstanding
+   * principal rises by the amount. A correct repayment is then recorded again as a new one.
+   *
+   * Refused on a closed transaction (a reversal never reopens one), for an entry that is itself a
+   * reversal, and for a repayment already reversed. Re-sending the same reference for the same
+   * repayment replays the original; the same reference for anything else is `reference_taken`.
+   * Decided on the ledger loaded under the transaction row's lock, so a reversal and a repayment
+   * or closure on the same transaction are decided one after the other.
+   */
+  reverseRepayment(input: {
+    repaymentId: string;
+    reference: string;
+    reason: string;
+    on: string;
+    byUserId: string;
+  }): { reversal: Repayment; replayed: boolean } {
+    this.requireActive();
+    const reason = input.reason.trim();
+    if (!reason) throw invalidField('reason', 'Say why the repayment is reversed.');
+    const entries = this.repayments();
+    const target = entries.find((r) => r.id.value === input.repaymentId);
+    if (!target) throw new ApiException('not_found', { message: 'Repayment not found on this transaction.' });
+    const existing = entries.find((r) => r.reference === input.reference);
+    if (existing) {
+      if (existing.reverses?.repaymentId === target.id.value) return { reversal: existing, replayed: true };
+      throw new ApiException('reference_taken', {
+        message: `Reference ${input.reference} is already used on this transaction.`,
+        fields: [{ field: 'reference', code: 'invalid_value', message: 'This reference is already used.' }],
+      });
+    }
+    if (target.isReversal)
+      throw new ApiException('repayment_not_reversible', {
+        message: 'This entry is a reversal; it cannot be reversed. Record the repayment again instead.',
+      });
+    const earlier = entries.find((r) => r.reverses?.repaymentId === target.id.value);
+    if (earlier)
+      throw new ApiException('repayment_already_reversed', {
+        message: `This repayment was already reversed by ${earlier.reference}.`,
+        meta: { reversalId: earlier.id.value, reference: earlier.reference },
+      });
+    // Dated when it is recorded, and never before the repayment it undoes.
+    const receivedOn = input.on < target.receivedOn ? target.receivedOn : input.on;
+    const reversal = Repayment.reverse({
+      of: target,
+      reference: input.reference,
+      reason,
+      receivedOn,
+      byUserId: input.byUserId,
+    });
+    this._added.push(reversal);
+    this.touch();
+    this.addDomainEvent(
+      new RepaymentReversed(this.id, {
+        reversalId: reversal.id.value,
+        repaymentId: target.id.value,
+        transactionId: this.id.value,
+        amount: target.amount.toString(),
+        reference: input.reference,
+        repaymentReference: target.reference,
+        reason,
+        outstandingPrincipal: this.outstandingPrincipal.toString(),
+        byUserId: input.byUserId,
+      }),
+    );
+    return { reversal, replayed: false };
   }
 
   /**

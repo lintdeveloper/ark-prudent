@@ -1,4 +1,4 @@
-export { Repayment } from './repayment.entity';
+export { Repayment, type ReversalOf } from './repayment.entity';
 export {
   type AmendmentContext,
   type ClosureContext,

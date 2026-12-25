@@ -38,12 +38,18 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-030](ADR-030-milestones.md)                                        | Milestones are agreed targets, met only by verified facts                                                           | Accepted — built in S1/session-14 and merged to develop (PR #9); not deployed yet; amended by ADR-031                                                                 |
 | [ADR-031](ADR-031-organizations-and-transaction-amendments.md)          | Organizations and transaction terms are records Prudent maintains, and every change is kept                         | Accepted — built in S1/session-15 and merged to develop (PR #10); not deployed yet                                                                                    |
 | [ADR-032](ADR-032-backend-gaps-before-the-portals.md)                   | Before the portals: people leave, history is readable, queues span the book, alerts beyond reports, evidence bucket | Accepted — built in S1/session-16; merged to develop (PR #11); not deployed yet; gap 1 resolved by ADR-033                                                            |
-| [ADR-033](ADR-033-transaction-closure-and-historical-access.md)         | A transaction closes when nothing is owed or open, and its investor keeps reading it                                | Accepted — built in S1/session-17 and merged to develop (PR #13); hardened in S1/session-17.1; not deployed yet                                                       |
+| [ADR-033](ADR-033-transaction-closure-and-historical-access.md)         | A transaction closes when nothing is owed or open, and its investor keeps reading it                                | Accepted — built in S1/session-17 and merged to develop (PR #13); hardened in S1/session-17.1; not deployed yet; amended by ADR-034                                   |
+| [ADR-034](ADR-034-repayment-reversal.md)                                | A repayment recorded in error is reversed by a compensating entry, never edited                                     | Accepted — built in S1/session-18 on a branch; not merged, not deployed                                                                                               |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-25 · S1/session-18 · ADR-034 Accepted and built (branch): `POST
+/v1/transactions/:id/repayments/:repaymentId/reversal` (admin, reference + reason) records a
+  compensating ledger entry for the whole repayment; once only, never a reversal, same transaction,
+  never dated before the repayment, never under a closed transaction. Milestone progress leaves out
+  reversed pairs. ADR-033 amended: only activity milestones count as open work at closure.
 - 2026-12-25 · S1/session-17.1 · ADR-033 merged to develop (PR #13) and hardened: alerts on a closed
   transaction change only by a true acknowledgement or resolution (migration
   `20270104090000_closed_alert_update_allowlist`); report and evidence history proven end to end.

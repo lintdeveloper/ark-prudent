@@ -531,3 +531,20 @@ describe('alerts left on a closed transaction (Session 17.1): only a true acknow
     );
   });
 });
+
+describe('computed milestones are not open work (found in Session 18)', () => {
+  it('closes with a repayment and a procurement milestone still stored open, as they always are', async () => {
+    const tenant = await repaidTenant('closure-computed-milestones');
+    const analyst = sampleUserId(tenant, 'prudent-analyst');
+    await as(tenant, 'prudent', async (tx) => {
+      await tx.$executeRaw`INSERT INTO milestones (id, tenant_id, transaction_id, kind, title, due_date, status, target_amount_kobo, created_by_user_id)
+        VALUES (gen_random_uuid(), ${tenant}::uuid, ${txId(tenant)}::uuid, 'repayment', 'Principal repaid', '2027-03-31', 'open',
+                ${naira(50_000_000)}, ${analyst}::uuid)`;
+      await tx.$executeRaw`INSERT INTO milestones (id, tenant_id, transaction_id, kind, title, due_date, status, target_volume, created_by_user_id)
+        VALUES (gen_random_uuid(), ${tenant}::uuid, ${txId(tenant)}::uuid, 'procurement', 'Stock in', '2027-01-31', 'open',
+                100, ${analyst}::uuid)`;
+    });
+    await close(tenant);
+    expect(await statusOf(tenant)).toBe('closed');
+  });
+});
