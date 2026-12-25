@@ -160,7 +160,7 @@ describe('investor access cannot end while the obligation is open', () => {
       tenant,
       'prudent',
       (tx) =>
-        tx.$executeRaw`UPDATE transaction_access_grants SET status = 'ended', ended_at = now(),
+        tx.$executeRaw`UPDATE transaction_access_grants SET status = 'ended', end_kind = 'access_ended', ended_at = now(),
                        ended_by_user_id = ${sampleUserId(tenant, 'prudent-admin')}::uuid, end_reason = 'obligation discharged'
                      WHERE transaction_id = ${sampleTransactionId(tenant, reference)}::uuid`,
     );
@@ -361,7 +361,7 @@ describe('review hardening (S1/session-5)', () => {
                 ${naira(50_000_000)}, '2026-12-24', 'FULL', ${sampleUserId(tenant, 'prudent-admin')}::uuid)`,
     );
     const endAs = (userId: string) =>
-      ownerDb.$executeRaw`UPDATE transaction_access_grants SET status = 'ended', ended_at = now(), ended_by_user_id = ${userId}::uuid,
+      ownerDb.$executeRaw`UPDATE transaction_access_grants SET status = 'ended', end_kind = 'access_ended', ended_at = now(), ended_by_user_id = ${userId}::uuid,
           end_reason = 'x' WHERE transaction_id = ${sampleTransactionId(tenant, 'TX-HORIZON-SOYBEANS')}::uuid`;
     await expect(endAs(sampleUserId(tenant, 'horizon-user'))).rejects.toThrow(/only active Prudent staff/);
     await expect(endAs(sampleUserId(t1, 'prudent-admin'))).rejects.toThrow(/only active Prudent staff/);

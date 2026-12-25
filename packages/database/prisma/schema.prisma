@@ -177,7 +177,8 @@ model User {
   tenant                  Tenant                   @relation(fields: [tenantId], references: [id])
   membership              OrganizationMembership?  @relation("MembershipUser")
   changedMemberships      OrganizationMembership[] @relation("MembershipStatusChangedBy")
-  createdTransactions     Transaction[]
+  createdTransactions     Transaction[]            @relation("TransactionCreatedBy")
+  closedTransactions      Transaction[]            @relation("TransactionClosedBy")
   createdGrants           TransactionAccessGrant[] @relation("GrantCreatedBy")
   endedGrants             TransactionAccessGrant[] @relation("GrantEndedBy")
   recordedRepayments      PrincipalRepayment[]
@@ -234,32 +235,36 @@ model OrganizationMembership {
 
 /// A financed commercial transaction. Owned by the investee; financed by one investor.
 model Transaction {
-  id                     String   @id @db.Uuid
-  tenantId               String   @map("tenant_id") @db.Uuid
-  reference              String   @db.VarChar(40)
-  investeeOrgId          String   @map("investee_org_id") @db.Uuid
-  investeeOrgType        String   @default("investee") @map("investee_org_type") @db.VarChar(10)
-  investorOrgId          String   @map("investor_org_id") @db.Uuid
-  investorOrgType        String   @default("investor") @map("investor_org_type") @db.VarChar(10)
-  commodity              String   @db.VarChar(60)
-  unit                   String   @default("tonne") @db.VarChar(20)
-  currency               String   @default("NGN") @db.Char(3)
-  capitalDeployedKobo    BigInt   @map("capital_deployed_kobo")
-  expectedVolume         Decimal  @map("expected_volume") @db.Decimal(18, 3)
-  procurementPriceKobo   BigInt   @map("procurement_price_kobo")
-  projectedSalePriceKobo BigInt   @map("projected_sale_price_kobo")
-  startDate              DateTime @map("start_date") @db.Date
-  maturityDate           DateTime @map("maturity_date") @db.Date
-  deviationThresholdBps  Int      @map("deviation_threshold_bps")
-  status                 String   @default("active") @db.VarChar(20)
-  createdByUserId        String   @map("created_by_user_id") @db.Uuid
-  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  id                     String    @id @db.Uuid
+  tenantId               String    @map("tenant_id") @db.Uuid
+  reference              String    @db.VarChar(40)
+  investeeOrgId          String    @map("investee_org_id") @db.Uuid
+  investeeOrgType        String    @default("investee") @map("investee_org_type") @db.VarChar(10)
+  investorOrgId          String    @map("investor_org_id") @db.Uuid
+  investorOrgType        String    @default("investor") @map("investor_org_type") @db.VarChar(10)
+  commodity              String    @db.VarChar(60)
+  unit                   String    @default("tonne") @db.VarChar(20)
+  currency               String    @default("NGN") @db.Char(3)
+  capitalDeployedKobo    BigInt    @map("capital_deployed_kobo")
+  expectedVolume         Decimal   @map("expected_volume") @db.Decimal(18, 3)
+  procurementPriceKobo   BigInt    @map("procurement_price_kobo")
+  projectedSalePriceKobo BigInt    @map("projected_sale_price_kobo")
+  startDate              DateTime  @map("start_date") @db.Date
+  maturityDate           DateTime  @map("maturity_date") @db.Date
+  deviationThresholdBps  Int       @map("deviation_threshold_bps")
+  status                 String    @default("active") @db.VarChar(20)
+  createdByUserId        String    @map("created_by_user_id") @db.Uuid
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  closedAt               DateTime? @map("closed_at") @db.Timestamptz(6)
+  closedByUserId         String?   @map("closed_by_user_id") @db.Uuid
+  closureReason          String?   @map("closure_reason") @db.VarChar(500)
 
   tenant            Tenant                   @relation(fields: [tenantId], references: [id])
+  closedBy          User?                    @relation("TransactionClosedBy", fields: [closedByUserId], references: [id], onDelete: Restrict)
   investee          Organization             @relation("TransactionInvestee", fields: [investeeOrgId, investeeOrgType], references: [id, type])
   investor          Organization             @relation("TransactionInvestor", fields: [investorOrgId, investorOrgType], references: [id, type])
-  createdBy         User                     @relation(fields: [createdByUserId], references: [id])
+  createdBy         User                     @relation("TransactionCreatedBy", fields: [createdByUserId], references: [id])
   accessGrants      TransactionAccessGrant[]
   repayments        PrincipalRepayment[]
   reports           MonitoringReport[]
@@ -292,6 +297,7 @@ model TransactionAccessGrant {
   endedByUserId      String?   @map("ended_by_user_id") @db.Uuid
   endedAt            DateTime? @map("ended_at") @db.Timestamptz(6)
   endReason          String?   @map("end_reason") @db.VarChar(500)
+  endKind            String?   @map("end_kind") @db.VarChar(20)
 
   tenant      Tenant      @relation(fields: [tenantId], references: [id])
   transaction Transaction @relation(fields: [transactionId, investorOrgId, investeeOrgId], references: [id, investorOrgId, investeeOrgId])

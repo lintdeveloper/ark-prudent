@@ -5,7 +5,7 @@ import type { IUseCase } from '../../../../../../application/ports/use-case.inte
 import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
 import { requirePrudentOperator } from '../../../../../organizations/domain/membership';
-import { requireVisibleTransaction } from '../../../../../transactions/infrastructure/persistence/visibility';
+import { requireActiveTransaction } from '../../../../../transactions/infrastructure/persistence/visibility';
 import { Milestone } from '../../../../domain/model';
 import { type IMilestoneRepository, MILESTONE_REPOSITORY } from '../../../../domain/repositories';
 import { milestoneView } from '../../../milestone-views';
@@ -23,7 +23,8 @@ export class SetMilestoneHandler implements IUseCase<SetMilestoneCommand, Milest
   execute({ actor, transactionId, input }: SetMilestoneCommand): Promise<MilestoneView> {
     return this.membership.asMember(actor, async (tx, { member, scope }) => {
       requirePrudentOperator(member);
-      await requireVisibleTransaction(tx, member, transactionId);
+      // Visible and still active, locked FOR SHARE against a closure (ADR-033).
+      await requireActiveTransaction(tx, member, transactionId);
       const terms = (await this.milestones.findTerms(transactionId, tx))!;
       const milestone = Milestone.set({
         tenantId: scope.tenantId,

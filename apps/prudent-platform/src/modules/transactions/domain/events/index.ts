@@ -1,1 +1,7 @@
-export { RepaymentRecorded, TransactionAmended, TransactionOpened } from './transaction.events';
+export {
+  AccessGrantEnded,
+  RepaymentRecorded,
+  TransactionAmended,
+  TransactionClosed,
+  TransactionOpened,
+} from './transaction.events';

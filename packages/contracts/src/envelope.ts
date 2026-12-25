@@ -109,6 +109,15 @@ export const ERROR_CATALOGUE = {
   report_not_amendable: { status: 409, message: 'Only a published report can be amended.' },
   report_already_amended: { status: 409, message: 'This report already has an amendment.' },
   transaction_closed: { status: 409, message: 'This transaction is closed.' },
+  transaction_principal_outstanding: {
+    status: 409,
+    message: 'The transaction cannot close while principal is outstanding.',
+  },
+  transaction_open_work: {
+    status: 409,
+    message:
+      'The transaction cannot close with an open milestone, an unfinished report or an open recommendation.',
+  },
   alert_not_open: { status: 409, message: 'Only an open alert can be acknowledged.' },
   alert_already_resolved: { status: 409, message: 'This alert is already resolved.' },
   recommendation_not_open: { status: 409, message: 'This recommendation is already closed.' },

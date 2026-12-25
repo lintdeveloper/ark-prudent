@@ -5,6 +5,7 @@ import { Money } from '../../../../domain/value-objects/money.vo';
 import type { Member } from '../../../organizations/domain/membership';
 import {
   type AmendmentContext,
+  type ClosureContext,
   type Party,
   Repayment,
   Transaction,
@@ -57,8 +58,8 @@ export class PrismaTransactionRepository implements ITransactionRepository {
              t.expected_volume::text AS "expectedVolume", t.procurement_price_kobo::text AS "procurementPrice",
              t.projected_sale_price_kobo::text AS "projectedSalePrice",
              to_char(t.start_date, 'YYYY-MM-DD') AS "startDate", to_char(t.maturity_date, 'YYYY-MM-DD') AS "maturityDate",
-             t.deviation_threshold_bps AS "deviationThresholdBps", t.created_by_user_id::text AS "createdByUserId",
-             t.created_at AS "createdAt", t.updated_at AS "updatedAt"
+             t.deviation_threshold_bps AS "deviationThresholdBps", t.status,
+             t.created_by_user_id::text AS "createdByUserId", t.created_at AS "createdAt", t.updated_at AS "updatedAt"
         FROM transactions t
        WHERE t.id = ${id.value}::uuid AND ${visibleTransactions(member)}
          FOR UPDATE`;
@@ -113,6 +114,40 @@ export class PrismaTransactionRepository implements ITransactionRepository {
                updated_at = now()
          WHERE id = ${s.id}::uuid`;
     }
+    const closure = transaction.pendingClosure;
+    if (closure) {
+      // The transaction first, then its grant: the grant guard refuses an ending BY the closure
+      // unless the transaction is already closed, and the deferred `transactions_closure_ends_access`
+      // refuses the closure at commit unless the grant ended with it. Both rows are under the
+      // transaction row's lock, taken when the aggregate was loaded.
+      await tx.$executeRaw`
+        UPDATE transactions
+           SET status = 'closed', closed_at = now(), closed_by_user_id = ${closure.byUserId}::uuid,
+               closure_reason = ${closure.reason}, updated_at = now()
+         WHERE id = ${s.id}::uuid`;
+      if (closure.grantId)
+        await tx.$executeRaw`
+          UPDATE transaction_access_grants
+             SET status = 'ended', end_kind = 'transaction_closed', ended_at = now(),
+                 ended_by_user_id = ${closure.byUserId}::uuid, end_reason = ${closure.reason}
+           WHERE id = ${closure.grantId}::uuid AND status = 'active'`;
+    }
+  }
+
+  async findClosureContext(id: TransactionId, tx: Tx): Promise<ClosureContext> {
+    const [row] = await tx.$queryRaw<
+      { openMilestones: number; unfinishedReports: number; openRecommendations: number }[]
+    >`
+      SELECT (SELECT count(*) FROM milestones WHERE transaction_id = ${id.value}::uuid AND status = 'open')::int
+               AS "openMilestones",
+             (SELECT count(*) FROM monitoring_reports
+               WHERE transaction_id = ${id.value}::uuid AND status IN ('draft', 'submitted'))::int AS "unfinishedReports",
+             (SELECT count(*) FROM recommendations WHERE transaction_id = ${id.value}::uuid AND status = 'open')::int
+               AS "openRecommendations"`;
+    const [grant] = await tx.$queryRaw<{ id: string; investorOrgId: string }[]>`
+      SELECT id::text, investor_org_id::text AS "investorOrgId" FROM transaction_access_grants
+       WHERE transaction_id = ${id.value}::uuid AND status = 'active' FOR UPDATE`;
+    return { ...row!, activeGrant: grant ?? null };
   }
 
   async findAmendmentContext(id: TransactionId, tx: Tx): Promise<AmendmentContext> {

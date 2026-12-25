@@ -7,6 +7,7 @@ import {
   PageQuerySchema,
   RecordRepaymentRequestSchema,
   AmendTransactionRequestSchema,
+  CloseTransactionRequestSchema,
 } from '@ark-prudent/contracts';
 import type { Response } from 'express';
 import { ResponseMessage, paginate } from '../../../../../infrastructure/response-envelope';
@@ -20,6 +21,8 @@ import { RecordRepaymentCommand } from '../../../application/use-cases/commands/
 import { RecordRepaymentHandler } from '../../../application/use-cases/commands/record-repayment/record-repayment.handler';
 import { ListTransactionsQuery } from '../../../application/use-cases/queries/list-transactions/list-transactions.query';
 import { ListTransactionsHandler } from '../../../application/use-cases/queries/list-transactions/list-transactions.handler';
+import { CloseTransactionCommand } from '../../../application/use-cases/commands/close-transaction/close-transaction.command';
+import { CloseTransactionHandler } from '../../../application/use-cases/commands/close-transaction/close-transaction.handler';
 import { AmendTransactionCommand } from '../../../application/use-cases/commands/amend-transaction/amend-transaction.command';
 import { AmendTransactionHandler } from '../../../application/use-cases/commands/amend-transaction/amend-transaction.handler';
 import { ListAmendmentsQuery } from '../../../application/use-cases/queries/list-amendments/list-amendments.query';
@@ -44,6 +47,7 @@ const uuid = new ParseUUIDPipe({ version: undefined });
 export class TransactionsController {
   constructor(
     private readonly amendTransaction: AmendTransactionHandler,
+    private readonly closeTransaction: CloseTransactionHandler,
     private readonly listAmendments: ListAmendmentsHandler,
     private readonly listTransactions: ListTransactionsHandler,
     private readonly openTransaction: OpenTransactionHandler,
@@ -114,6 +118,20 @@ export class TransactionsController {
   }
 
   /** Correct a data-entry error (with a reason) or record an agreed amendment (with its reference). */
+  /**
+   * Close a fully repaid transaction with nothing left open on it (ADR-033). Ends the investor's
+   * access grant with it; that investor keeps read-only sight of the closed record.
+   */
+  @Post(':id/close')
+  @HttpCode(200)
+  @RequireRoles('prudent_admin')
+  @ResponseMessage('Transaction closed')
+  close(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Body() body: unknown) {
+    return this.closeTransaction.execute(
+      new CloseTransactionCommand(actor, id, parseInput(CloseTransactionRequestSchema, body)),
+    );
+  }
+
   @Post(':id/amendments')
   @HttpCode(201)
   @RequireRoles('prudent_admin', 'prudent_analyst')

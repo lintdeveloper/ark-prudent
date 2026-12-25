@@ -8,7 +8,7 @@ import { requirePrudentOperator } from '../../../../../organizations/domain/memb
 import { Recommendation } from '../../../../domain/model';
 import { type IRecommendationRepository, RECOMMENDATION_REPOSITORY } from '../../../../domain/repositories';
 import { recommendationView } from '../../../alert-access';
-import { requireVisibleTransaction } from '../../../../../transactions/infrastructure/persistence/visibility';
+import { requireActiveTransaction } from '../../../../../transactions/infrastructure/persistence/visibility';
 import { RecordRecommendationCommand } from './record-recommendation.command';
 
 /** Prudent records a recommendation naming who acts and, for the investee, by when (ADR-027). */
@@ -26,7 +26,8 @@ export class RecordRecommendationHandler implements IUseCase<
   execute({ actor, transactionId, input }: RecordRecommendationCommand): Promise<RecommendationView> {
     return this.membership.asMember(actor, async (tx, { member, scope }) => {
       requirePrudentOperator(member);
-      await requireVisibleTransaction(tx, member, transactionId);
+      // Visible and still active, locked FOR SHARE against a closure (ADR-033).
+      await requireActiveTransaction(tx, member, transactionId);
       if (input.alertId) {
         const [alert] = await tx.$queryRaw<unknown[]>`
           SELECT 1 FROM risk_alerts WHERE id = ${input.alertId}::uuid AND transaction_id = ${transactionId}::uuid`;

@@ -5,7 +5,7 @@ import { ApiException } from '../../../../../../infrastructure/api-exception';
 import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
 import { requirePrudentOperator } from '../../../../../organizations/domain/membership';
-import { requireVisibleTransaction } from '../../../../../transactions/infrastructure/persistence/visibility';
+import { requireActiveTransaction } from '../../../../../transactions/infrastructure/persistence/visibility';
 import { MonitoringReport, type ReportContent } from '../../../../domain/model';
 import {
   type IMonitoringReportRepository,
@@ -27,7 +27,8 @@ export class DraftReportHandler implements IUseCase<DraftReportCommand, ReportVi
   execute({ actor, transactionId, input }: DraftReportCommand): Promise<ReportView> {
     return this.membership.asMember(actor, async (tx, { member, scope }) => {
       requirePrudentOperator(member);
-      await requireVisibleTransaction(tx, member, transactionId);
+      // Visible and still active, locked FOR SHARE against a closure (ADR-033).
+      await requireActiveTransaction(tx, member, transactionId);
       const content = toContent(input);
       const now = new Date();
       let report: MonitoringReport;

@@ -111,10 +111,21 @@ export const TransactionSchema = z.object({
   maturityDate: IsoDateSchema,
   deviationThresholdBps: z.number().int(),
   verified: VerifiedMetricsSchema,
+  /**
+   * Set once the transaction is closed (ADR-033): when, by whom and why. A closed transaction is
+   * final; its financing investor keeps read-only sight of it.
+   */
+  closed: z
+    .object({ at: TimestampSchema, by: z.object({ id: z.uuid(), name: z.string() }), reason: z.string() })
+    .nullable(),
   createdAt: TimestampSchema,
   updatedAt: TimestampSchema,
 });
 export type Transaction = z.infer<typeof TransactionSchema>;
+
+/** POST /v1/transactions/:id/close (ADR-033). */
+export const CloseTransactionRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) }).strict();
+export type CloseTransactionRequest = z.infer<typeof CloseTransactionRequestSchema>;
 
 export const CreateTransactionRequestSchema = z
   .object({
@@ -147,6 +158,11 @@ export const AccessGrantSchema = z.object({
   effectiveTo: z.string().nullable(),
   endedAt: z.string().nullable(),
   endReason: z.string().nullable(),
+  /**
+   * How an ended grant ended: by the transaction's closure (its investor keeps read-only sight of
+   * the closed transaction) or otherwise (sight ends). Null while active (ADR-033).
+   */
+  endKind: z.enum(['transaction_closed', 'access_ended']).nullable(),
   createdAt: TimestampSchema,
 });
 export type AccessGrant = z.infer<typeof AccessGrantSchema>;

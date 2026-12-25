@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { Money } from '../../../../domain/value-objects/money.vo';
 import { ApiException } from '../../../../infrastructure/api-exception';
-import { RepaymentRecorded, TransactionAmended, TransactionOpened } from '../events';
+import {
+  AccessGrantEnded,
+  RepaymentRecorded,
+  TransactionAmended,
+  TransactionClosed,
+  TransactionOpened,
+} from '../events';
 import { Repayment } from './repayment.entity';
-import { type AmendmentContext, type Party, Transaction } from './transaction.aggregate';
+import { type AmendmentContext, type ClosureContext, type Party, Transaction } from './transaction.aggregate';
 
 const investee: Party = { id: 'org-investee', type: 'investee', status: 'active' };
 const investor: Party = { id: 'org-investor', type: 'investor', status: 'active' };
@@ -342,5 +348,98 @@ describe('Transaction.amend (ADR-031)', () => {
     expect(stored().amend(correction({ deviationThresholdBps: 1500 }), archived, 'u').changes).toHaveProperty(
       'deviationThresholdBps',
     );
+  });
+});
+
+describe('Transaction.close (ADR-033)', () => {
+  const nothingOpen: ClosureContext = {
+    openMilestones: 0,
+    unfinishedReports: 0,
+    openRecommendations: 0,
+    activeGrant: { id: 'grant-1', investorOrgId: 'org-investor' },
+  };
+  /** Stored with `paid` repaid against capital of 10000. */
+  const withRepaid = (paid: string) => {
+    const t = stored();
+    if (paid !== '0') t.recordRepayment(pay('R1', paid));
+    return Transaction.fromPersistence(t.toSnapshot(), [...t.newRepayments()]);
+  };
+  const close = (t: Transaction, context: ClosureContext = nothingOpen, reason = 'Repaid in full') =>
+    t.close({ reason, byUserId: 'admin-1' }, context);
+
+  it('closes a fully repaid transaction, ends its grant BY the closure, and records both', () => {
+    const t = withRepaid('10000');
+    const closure = close(t, nothingOpen, '  Repaid in full  ');
+    expect(closure).toEqual({ reason: 'Repaid in full', byUserId: 'admin-1', grantId: 'grant-1' });
+    expect(t.status).toBe('closed');
+    expect(t.toSnapshot().status).toBe('closed');
+    const events = t.pullDomainEvents();
+    expect(events.map((e) => e.getEventName())).toEqual(['transaction.closed', 'access_grant.ended']);
+    expect(events[0]).toBeInstanceOf(TransactionClosed);
+    expect(events[0]!.payload).toEqual({
+      transactionId: t.id.value,
+      reason: 'Repaid in full',
+      principalRepaid: '10000',
+      byUserId: 'admin-1',
+    });
+    expect(events[1]).toBeInstanceOf(AccessGrantEnded);
+    expect(events[1]!.payload).toMatchObject({
+      accessGrantId: 'grant-1',
+      investorOrganizationId: 'org-investor',
+      endKind: 'transaction_closed',
+    });
+  });
+
+  it('refuses while any principal is outstanding, however little, computed from the ledger', () => {
+    for (const paid of ['0', '9999'])
+      expect(failure(() => close(withRepaid(paid)))).toMatchObject({
+        code: 'transaction_principal_outstanding',
+        meta: { outstandingPrincipal: (10_000 - Number(paid)).toString() },
+      });
+  });
+
+  it('refuses with work still open, naming what', () => {
+    for (const open of [
+      { openMilestones: 1 },
+      { unfinishedReports: 2 },
+      { openRecommendations: 1 },
+    ] as Partial<ClosureContext>[]) {
+      const refused = failure(() => close(withRepaid('10000'), { ...nothingOpen, ...open }));
+      expect(refused.code).toBe('transaction_open_work');
+      expect(refused.meta).toMatchObject(open);
+    }
+  });
+
+  it('refuses a blank reason', () => {
+    expect(failure(() => close(withRepaid('10000'), nothingOpen, '   ')).code).toBe('validation_failed');
+  });
+
+  it('is final: closing again, a repayment and an amendment are all refused', () => {
+    const t = withRepaid('10000');
+    close(t);
+    const reloaded = Transaction.fromPersistence(t.toSnapshot(), []);
+    expect(failure(() => close(reloaded)).code).toBe('transaction_closed');
+    expect(failure(() => reloaded.recordRepayment(pay('R2', '1'))).code).toBe('transaction_closed');
+    expect(
+      failure(() =>
+        reloaded.amend(
+          { kind: 'correction', reason: 'typo', changes: { commodity: 'Sesame seed' } },
+          {
+            hasReport: false,
+            latestReportPeriodEnd: null,
+            openMilestones: [],
+            investorAccessEnded: true,
+            archivedParty: null,
+          },
+          'admin-1',
+        ),
+      ).code,
+    ).toBe('transaction_closed');
+  });
+
+  it('closes even with no active grant left, ending nothing', () => {
+    const t = withRepaid('10000');
+    expect(close(t, { ...nothingOpen, activeGrant: null }).grantId).toBeNull();
+    expect(t.pullDomainEvents().map((e) => e.getEventName())).toEqual(['transaction.closed']);
   });
 });

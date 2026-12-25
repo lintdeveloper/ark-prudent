@@ -22,13 +22,14 @@ export async function readAccessGrants(
       effectiveTo: Date | string | null;
       endedAt: Date | string | null;
       endReason: string | null;
+      endKind: 'transaction_closed' | 'access_ended' | null;
       createdAt: Date;
     }[]
   >`
     SELECT g.id::text AS id, g.transaction_id::text AS "transactionId", g.investor_org_id::text AS "investorId",
            o.name AS "investorName", g.agreement_reference AS "agreementReference", g.status,
            g.effective_from AS "effectiveFrom", g.effective_to AS "effectiveTo", g.ended_at AS "endedAt",
-           g.end_reason AS "endReason", g.created_at AS "createdAt"
+           g.end_reason AS "endReason", g.end_kind AS "endKind", g.created_at AS "createdAt"
       FROM transaction_access_grants g
       JOIN organizations o ON o.id = g.investor_org_id
      WHERE g.transaction_id = ${transactionId}::uuid AND ${visibleGrants(member)}
@@ -43,6 +44,7 @@ export async function readAccessGrants(
     effectiveTo: iso(r.effectiveTo),
     endedAt: iso(r.endedAt),
     endReason: r.endReason,
+    endKind: r.endKind,
     createdAt: r.createdAt.toISOString(),
   }));
 }
