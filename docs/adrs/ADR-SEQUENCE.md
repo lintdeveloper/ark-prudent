@@ -38,12 +38,15 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-030](ADR-030-milestones.md)                                        | Milestones are agreed targets, met only by verified facts                                                           | Accepted — built in S1/session-14 and merged to develop (PR #9); not deployed yet; amended by ADR-031                                                                 |
 | [ADR-031](ADR-031-organizations-and-transaction-amendments.md)          | Organizations and transaction terms are records Prudent maintains, and every change is kept                         | Accepted — built in S1/session-15 and merged to develop (PR #10); not deployed yet                                                                                    |
 | [ADR-032](ADR-032-backend-gaps-before-the-portals.md)                   | Before the portals: people leave, history is readable, queues span the book, alerts beyond reports, evidence bucket | Accepted — built in S1/session-16; merged to develop (PR #11); not deployed yet; gap 1 resolved by ADR-033                                                            |
-| [ADR-033](ADR-033-transaction-closure-and-historical-access.md)         | A transaction closes when nothing is owed or open, and its investor keeps reading it                                | Accepted — built in S1/session-17; not merged, not deployed yet                                                                                                       |
+| [ADR-033](ADR-033-transaction-closure-and-historical-access.md)         | A transaction closes when nothing is owed or open, and its investor keeps reading it                                | Accepted — built in S1/session-17 and merged to develop (PR #13); hardened in S1/session-17.1; not deployed yet                                                       |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-25 · S1/session-17.1 · ADR-033 merged to develop (PR #13) and hardened: alerts on a closed
+  transaction change only by a true acknowledgement or resolution (migration
+  `20270104090000_closed_alert_update_allowlist`); report and evidence history proven end to end.
 - 2026-12-25 · S1/session-17 · ADR-033 Accepted and built: `POST /v1/transactions/:id/close` (admin,
   reason, refused while principal or work is outstanding), the grant ended in the same transaction
   with `end_kind`, closed transactions final by trigger, and read-only history for the investor whose
