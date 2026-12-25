@@ -1,6 +1,6 @@
 # ADR-032: Before the portals — people leave, history is readable, queues span the book, alerts come from more than reports, and evidence can live in a bucket
 
-**Status:** Accepted — built in S1/session-16; on its session branch, not merged yet
+**Status:** Accepted — built in S1/session-16; merged to develop (PR #11); not deployed yet
 **Date:** 2026-12-25 · **Session:** S1/session-16
 **Supersedes / amends:**
 
@@ -201,6 +201,37 @@ Deferred to the portal work, by agreement: notifications and the dashboard summa
 - **re-joining after an ended membership** under the same email. It needs a membership history per
   person (today one, by a unique key) and an invitation that attaches to an existing login. Until
   then, suspend rather than end anyone who may return; an ended person needs a new email.
+
+## Remaining backend gaps (recorded 2026-12-25, after PR #11)
+
+Checked against every requirement in [the assessment brief](../product/ark-assessment.md) and the
+routes the API serves. Everything in §3, §4 and §6 has a working, tested route except the items
+below. In order of importance:
+
+1. **A transaction cannot be closed, and investor access cannot be ended when its obligation
+   ends.** `transactions.status` is `active` or `closed`, and the rules around closing are already
+   enforced: an access grant cannot be ended while principal is outstanding (ADR-023), the
+   scheduled rules skip closed transactions, and a manual alert on one is refused
+   (`transaction_closed`). But no route sets `closed`, and none ends a grant: only a direct
+   database write does. The brief says an investee cannot revoke access "while the relevant
+   contractual obligations remain in effect", which implies access ends after them. **To build
+   (about half a session, next):** `POST /v1/transactions/:id/close` for `prudent_admin`, refused
+   while outstanding principal is above zero, with a reason; it ends the transaction's grants in the
+   same database transaction (the grant guard already allows ending once nothing is outstanding),
+   records `transaction.closed` and the grant endings in the audit trail, and leaves every record
+   readable to the parties that held access. E2E as a scenario: repay in full → close → the
+   investor still reads history but the transaction is closed; close with principal outstanding →
+   409; manual alert after close → 409; the alert rules leave it alone.
+2. **Alerts are not pushed to anyone.** Both parties read alerts and recommendations through
+   `GET /v1/alerts` and `GET /v1/recommendations`, which meets "receive risk alerts" if the portals
+   show them. Email needs a mail provider account; an in-app unread count does not. Deferred to the
+   portal work.
+3. **No single dashboard summary endpoint.** The portals can compose one from
+   `GET /v1/portfolio/exposure`, alerts, milestones and `GET /v1/market/exposure`. Deferred to the
+   portal work.
+4. **Re-joining after an ended membership** (above, under "Deliberately not built").
+5. **The alert schedule runs in every API instance** (Consequences). Harmless with one instance,
+   which is what will be deployed.
 
 ## Verification
 

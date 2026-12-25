@@ -37,12 +37,15 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-029](ADR-029-use-case-handlers-and-the-http-layer.md)              | One handler per use case, called by a thin HTTP layer, in four layers per module                                    | Accepted — built in S1/session-13 and merged to develop (PR #8); not deployed yet                                                                               |
 | [ADR-030](ADR-030-milestones.md)                                        | Milestones are agreed targets, met only by verified facts                                                           | Accepted — built in S1/session-14 and merged to develop (PR #9); not deployed yet; amended by ADR-031                                                           |
 | [ADR-031](ADR-031-organizations-and-transaction-amendments.md)          | Organizations and transaction terms are records Prudent maintains, and every change is kept                         | Accepted — built in S1/session-15 and merged to develop (PR #10); not deployed yet                                                                              |
-| [ADR-032](ADR-032-backend-gaps-before-the-portals.md)                   | Before the portals: people leave, history is readable, queues span the book, alerts beyond reports, evidence bucket | Accepted — built in S1/session-16; on its session branch, not merged yet                                                                                        |
+| [ADR-032](ADR-032-backend-gaps-before-the-portals.md)                   | Before the portals: people leave, history is readable, queues span the book, alerts beyond reports, evidence bucket | Accepted — built in S1/session-16; merged to develop (PR #11); not deployed yet                                                                                 |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-25 · S1/session-16 · ADR-032 merged to develop (PR #11). Remaining backend gaps recorded in
+  it: closing a transaction and ending investor access (next), alert delivery and a dashboard summary
+  (with the portals), re-joining an ended member, one scheduler per instance.
 - 2026-12-25 · S1/session-16 · ADR-032 Accepted and built: membership lifecycle (suspend, reactivate, end,
   change role; last administrator protected under a lock), activity history and an audit view with reads
   narrowed by RLS, book-wide report and recommendation queues, alerts from four sources (adverse price and
