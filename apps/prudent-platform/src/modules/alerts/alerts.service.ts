@@ -16,6 +16,7 @@ import {
   requirePrudentStaff,
 } from '../organizations/domain/membership';
 import { MembershipService } from '../organizations/membership.service';
+import { CURRENT_VERIFIED_ORDER } from '../transactions/transaction-read';
 import { visibleTransactions } from '../transactions/visibility';
 import { readAlerts, readRecommendations } from './alert-read';
 import { evaluateShortfall, Recommendation, RiskAlert } from './domain/model';
@@ -66,6 +67,13 @@ export class AlertsService {
     if (row.status !== 'published') throw new Error('alerts are evaluated only for a published report');
     const verifiedVolume = row.verifiedVolume;
     if (verifiedVolume === null) return;
+    // Only the transaction's CURRENT verified position is evaluated. An amendment of an older period
+    // corrects history; it neither clears nor raises an alert against a later period (review fix).
+    const [current] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT m.id::text AS id FROM monitoring_reports m
+       WHERE m.transaction_id = ${row.transactionId}::uuid AND m.status = 'published' AND m.verified_volume IS NOT NULL
+       ORDER BY ${CURRENT_VERIFIED_ORDER} LIMIT 1`;
+    if (current?.id !== reportId) return;
 
     // One evaluation per transaction at a time: two publications can never both raise an alert.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`risk_alert:${row.transactionId}`}))::text AS locked`;

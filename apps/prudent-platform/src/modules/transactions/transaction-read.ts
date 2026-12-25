@@ -34,6 +34,13 @@ type TransactionRow = {
   verifiedAt: Date | null;
 };
 
+/**
+ * Which published report states a transaction's current verified position: the latest PERIOD, then
+ * the latest publication. Shared by the verified metrics and the alert rule (ADR-027), so the two
+ * can never disagree; an amendment of an older period moves neither.
+ */
+export const CURRENT_VERIFIED_ORDER = Prisma.sql`m.period_end DESC, m.published_at DESC, m.id DESC`;
+
 export type TransactionView = Transaction & { capital: bigint; repaid: bigint };
 
 /** Read the transactions `member` may see, optionally one by id. Scoped in SQL, then by RLS. */
@@ -58,13 +65,14 @@ export async function readTransactions(tx: Tx, member: Member, id?: string): Pro
       FROM transactions t
       JOIN organizations ie ON ie.id = t.investee_org_id
       JOIN organizations ir ON ir.id = t.investor_org_id
-      -- The latest PUBLISHED verification (A3: drafts never move a metric; a superseded report has
-      -- been replaced by its amendment).
+      -- The current PUBLISHED verification (A3: drafts never move a metric; a superseded report has
+      -- been replaced by its amendment). Current means the latest PERIOD, so amending an older
+      -- report never displaces a later one.
       LEFT JOIN LATERAL (
         SELECT m.id, m.reference, m.revision, m.verified_volume, m.published_at
           FROM monitoring_reports m
          WHERE m.transaction_id = t.id AND m.status = 'published' AND m.verified_volume IS NOT NULL
-         ORDER BY m.published_at DESC, m.id DESC
+         ORDER BY ${CURRENT_VERIFIED_ORDER}
          LIMIT 1) v ON TRUE
      WHERE ${visibleTransactions(member)} ${byId}
      ORDER BY t.reference, t.id`;
