@@ -62,6 +62,7 @@ beforeAll(async () => {
     LOG_LEVEL: 'warn',
     PORT: String(PORT),
     DATABASE_URL: process.env.DATABASE_URL,
+    AUTH_DATABASE_URL: process.env.AUTH_DATABASE_URL,
     AUTH_SECRET: 'e2e-queues-secret-0123456789abcdefghijklmnopqr',
     AUTH_RATE_LIMIT_PER_IP: '10000',
   });

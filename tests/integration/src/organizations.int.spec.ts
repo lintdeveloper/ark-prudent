@@ -153,25 +153,31 @@ describe('organization profiles', () => {
     expect((await seen('prudent')).length).toBeGreaterThan(5);
   });
 
-  it("are all readable before a membership is resolved, so a new organization's member can sign in", async () => {
-    // The API resolves a caller's membership with only the tenant set, then narrows to the
-    // organization; an investee with no transaction yet must be reachable in that first step.
+  it("are not readable without an organization scope, yet a new organization's member can still sign in", async () => {
+    // S1/session-21: a tenant-only transaction used to see every organization. Now it sees only
+    // Prudent's (public within the tenant). The membership lookup narrows to the caller's own
+    // organization before reading it, and `id = prudent_current_org()` admits that row, so an
+    // investee with no transaction yet is still reachable by its own member.
     const fresh = await create(t1, 'prudent', { name: 'Fresh Investee Ltd' });
-    const visible = await withTenantTx(
+    const tenantOnly = await withTenantTx(
       appDb,
       tenantScope(t1),
-      (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM organizations`,
+      (tx) => tx.$queryRaw<{ id: string; type: string }[]>`SELECT id::text, type FROM organizations`,
     );
-    expect(visible.map((o) => o.id)).toEqual(
-      expect.arrayContaining([fresh, sampleOrgId(t1, 'alpha'), sampleOrgId(t1, 'investor-b')]),
-    );
-    const other = await withTenantTx(
+    expect(tenantOnly.map((o) => o.type)).toEqual(['prudent']);
+    const own = await withOrganizationTx(
       appDb,
-      tenantScope(t2),
+      organizationScope(tenantScope(t1), fresh),
+      (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM organizations WHERE id = ${fresh}::uuid`,
+    );
+    expect(own).toEqual([{ id: fresh }]);
+    const other = await withOrganizationTx(
+      appDb,
+      organizationScope(tenantScope(t2), fresh),
       (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM organizations WHERE id = ${fresh}::uuid`,
     );
     expect(other).toEqual([]);
-    // Once narrowed to an organization, the new investee is invisible to an unrelated investor.
+    // Narrowed to an unrelated investor, the new investee is invisible.
     const narrowed = await as(
       t1,
       'investor-b',

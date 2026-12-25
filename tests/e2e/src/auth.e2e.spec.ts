@@ -31,6 +31,7 @@ const apiEnv = (port: number, over: Record<string, string> = {}) => ({
   LOG_LEVEL: 'warn',
   PORT: String(port),
   DATABASE_URL: process.env.DATABASE_URL,
+  AUTH_DATABASE_URL: process.env.AUTH_DATABASE_URL,
   AUTH_SECRET: 'e2e-auth-secret-0123456789abcdefghijklmnopqrstuv',
   PORTAL_URL_ADMIN: 'https://admin.e2e.test',
   PORTAL_URL_INVESTOR: 'https://investor.e2e.test',

@@ -16,10 +16,13 @@ afterAll(async () => {
 
 /** Tables without row-level security, each for a stated reason. */
 const NO_RLS: Record<string, string> = {
-  auth_user: 'read by email before any tenant is known (sign-in); holds tenant_id for the session',
-  auth_account: 'password hash per user; read at sign-in, before a tenant is known',
-  auth_session: 'opaque session lookup by token hash, before a tenant is known',
-  auth_verification: 'password-reset tokens, looked up by hash before a tenant is known',
+  // Read before any tenant is known (sign-in by email, session by token, reset by token), so RLS by
+  // tenant cannot apply. Isolated by ROLE instead (ADR-036): only prudent_auth, Better Auth's own
+  // connection, has any privilege on them; 'the authentication tables' below proves it.
+  auth_user: 'sign-in looks up by email before a tenant is known; prudent_auth only',
+  auth_account: 'password hash per user, read at sign-in; prudent_auth only',
+  auth_session: 'session lookup by token, before a tenant is known; prudent_auth only',
+  auth_verification: 'reset tokens, looked up by hash before a tenant is known; prudent_auth only',
   rate_limit_buckets: 'keyed by hashed caller and route; no tenant data',
   price_series: 'public market data shared by every tenant',
   price_observations: 'public market data shared by every tenant',
@@ -143,27 +146,51 @@ describe('roles and privileges', () => {
   it('runtime roles are not superusers, cannot bypass RLS, create roles or databases', async () => {
     const roles = await ownerDb.$queryRaw<{ r: string; bad: boolean }[]>`
       SELECT rolname::text AS r, (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb) AS bad
-        FROM pg_roles WHERE rolname IN ('prudent_app', 'prudent_worker')`;
-    expect(roles).toHaveLength(2);
+        FROM pg_roles WHERE rolname IN ('prudent_app', 'prudent_worker', 'prudent_auth')`;
+    expect(roles).toHaveLength(3);
     expect(roles.filter((r) => r.bad)).toEqual([]);
   });
 
   it('runtime roles cannot delete or truncate business data, or create objects in the schema', async () => {
-    const DELETE_ALLOWED = new Set(
-      Object.keys(NO_RLS).filter((t) => t.startsWith('auth_') || t === 'rate_limit_buckets'),
-    );
+    // DELETE exists only where rows are meant to disappear: the API's own rate-limit counters, and
+    // Better Auth's sessions and tokens (sign-out, expiry, a used reset link).
+    const DELETE_ALLOWED: Record<string, Set<string>> = {
+      prudent_app: new Set(['rate_limit_buckets']),
+      prudent_auth: new Set(['auth_user', 'auth_account', 'auth_session', 'auth_verification']),
+    };
     const grants = await ownerDb.$queryRaw<{ who: string; t: string; p: string }[]>`
       SELECT grantee::text AS who, table_name::text AS t, privilege_type::text AS p
         FROM information_schema.role_table_grants
-       WHERE grantee IN ('prudent_app', 'prudent_worker', 'PUBLIC') AND table_schema = 'public'
+       WHERE grantee IN ('prudent_app', 'prudent_worker', 'prudent_auth', 'PUBLIC') AND table_schema = 'public'
          AND privilege_type IN ('DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')`;
-    expect(
-      grants.filter((g) => !(g.p === 'DELETE' && g.who === 'prudent_app' && DELETE_ALLOWED.has(g.t))),
-    ).toEqual([]);
-    const [create] = await ownerDb.$queryRaw<{ app: boolean; worker: boolean }[]>`
+    expect(grants.filter((g) => !(g.p === 'DELETE' && DELETE_ALLOWED[g.who]?.has(g.t)))).toEqual([]);
+    const [create] = await ownerDb.$queryRaw<{ app: boolean; worker: boolean; auth: boolean }[]>`
       SELECT has_schema_privilege('prudent_app', 'public', 'CREATE') AS app,
-             has_schema_privilege('prudent_worker', 'public', 'CREATE') AS worker`;
-    expect(create).toEqual({ app: false, worker: false });
+             has_schema_privilege('prudent_worker', 'public', 'CREATE') AS worker,
+             has_schema_privilege('prudent_auth', 'public', 'CREATE') AS auth`;
+    expect(create).toEqual({ app: false, worker: false, auth: false });
+  });
+
+  it('the authentication tables: prudent_auth alone holds any privilege, and holds nothing else (S1/session-21)', async () => {
+    const grants = await ownerDb.$queryRaw<{ who: string; t: string; p: string }[]>`
+      SELECT grantee::text AS who, table_name::text AS t, privilege_type::text AS p
+        FROM information_schema.role_table_grants
+       WHERE table_schema = 'public'
+         AND grantee IN ('prudent_app', 'prudent_worker', 'prudent_auth', 'PUBLIC')
+         AND (table_name::text LIKE 'auth\_%' OR grantee = 'prudent_auth')
+       ORDER BY 1, 2, 3`;
+    const AUTH = ['auth_account', 'auth_session', 'auth_user', 'auth_verification'];
+    expect(grants).toEqual(
+      AUTH.flatMap((t) =>
+        ['DELETE', 'INSERT', 'SELECT', 'UPDATE'].map((p) => ({ who: 'prudent_auth', t, p })),
+      ),
+    );
+    // Column grants would bypass the table-level check above.
+    const columns = await ownerDb.$queryRaw<{ who: string; t: string }[]>`
+      SELECT grantee::text AS who, table_name::text AS t FROM information_schema.column_privileges
+       WHERE table_schema = 'public' AND table_name::text LIKE 'auth\_%'
+         AND grantee IN ('prudent_app', 'prudent_worker', 'PUBLIC')`;
+    expect(columns).toEqual([]);
   });
 
   it('the worker reads no tenant data beyond the outbox it relays', async () => {
@@ -195,6 +222,30 @@ describe('SECURITY DEFINER functions', () => {
     });
     expect(ids.map((r) => r.id)).not.toContain(forged);
     expect(ids.length).toBeGreaterThan(1);
+  });
+
+  it('each is executable by exactly the runtime roles listed here, and a new one must be listed (S1/session-21)', async () => {
+    // A SECURITY DEFINER function runs with its owner's rights, so WHO may call it IS the privilege.
+    const EXECUTE: Record<string, string[]> = {
+      prudent_accept_invitation: ['prudent_app'],
+      prudent_create_invited_login: ['prudent_app'],
+      prudent_current_org_type: ['prudent_app'],
+      prudent_guard_same_tenant: [], // a trigger function
+      prudent_invitation_preview: ['prudent_app'],
+      prudent_login_eligible: ['prudent_auth'],
+      prudent_login_exists_in_tenant: ['prudent_app'],
+      prudent_revoke_organization_sessions: ['prudent_app'],
+      prudent_revoke_user_sessions: ['prudent_app'],
+      prudent_sweep_rate_limit_buckets: ['prudent_worker'],
+      prudent_tenant_ids: ['prudent_app'],
+    };
+    const rows = await ownerDb.$queryRaw<{ name: string; roles: string[] }[]>`
+      SELECT p.proname::text AS name,
+             ARRAY(SELECT r.rolname::text FROM pg_roles r
+                    WHERE r.rolname IN ('prudent_app', 'prudent_worker', 'prudent_auth')
+                      AND has_function_privilege(r.oid, p.oid, 'EXECUTE') ORDER BY 1) AS roles
+        FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef ORDER BY 1`;
+    expect(Object.fromEntries(rows.map((r) => [r.name, r.roles]))).toEqual(EXECUTE);
   });
 
   it('none is executable by PUBLIC', async () => {
