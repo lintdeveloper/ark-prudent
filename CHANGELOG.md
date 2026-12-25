@@ -23,7 +23,11 @@ is released yet.
   only Prudent closes them (done with a note, or withdrawn with a reason); `overdue` is computed.
 - **Verified metrics**: `GET /v1/transactions/:id` gains `verified` from the latest published report.
 - Database: migration `20261229090000_risk_alerts_and_recommendations` (three tables, CHECKs, guard
-  triggers, append-only, row-level security). Unit, integration (15) and end-to-end (15) tests;
+  triggers, append-only, row-level security).
+- Review fixes: a cleared alert stays cleared when the next published report is also compliant (the
+  guard refused cleared → cleared and rolled back the publication; migration
+  `20261229100000_alert_cleared_reobserved`); the alert rule and the verified figure follow the
+  report for the latest PERIOD, so amending an older report moves neither. Unit, integration (15) and end-to-end (17) tests;
   every guard shown to fail its test when removed.
 
 ### S1/session-10: monitoring reports, evidence and four-eyes publication (ADR-026)

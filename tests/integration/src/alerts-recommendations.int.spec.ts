@@ -187,6 +187,14 @@ describe('risk alerts', () => {
         tx.$executeRaw`UPDATE risk_alerts SET status = 'cleared', cleared_at = now(),
         cleared_by_report_id = ${good}::uuid WHERE id = ${alertId}::uuid`,
     );
+    // The next compliant report observes it again and it stays cleared (review fix).
+    expect(
+      await alertAs(
+        tenant,
+        'prudent',
+        (tx) => tx.$executeRaw`UPDATE risk_alerts SET updated_at = now() WHERE id = ${alertId}::uuid`,
+      ),
+    ).toBe(1);
     await expect(
       alertAs(
         tenant,

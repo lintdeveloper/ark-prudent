@@ -35,9 +35,9 @@ const post = (key: SampleUserKey, path: string, body?: unknown) =>
 const ALPHA = () => sampleTransactionId(T1, 'TX-ALPHA-SESAME');
 const HORIZON = () => sampleTransactionId(T1, 'TX-HORIZON-SOYBEANS');
 
-const content = (verifiedVolume: string | null) => ({
-  periodStart: '2026-12-01',
-  periodEnd: '2026-12-20',
+const content = (verifiedVolume: string | null, period = { start: '2026-12-01', end: '2026-12-20' }) => ({
+  periodStart: period.start,
+  periodEnd: period.end,
   visitDates: ['2026-12-18'],
   siteLocation: 'Dawanau grain market warehouse, Kano',
   summary: `Counted ${verifiedVolume ?? 'nothing'} against 100 t expected.`,
@@ -195,6 +195,17 @@ describe("Alpha's procurement shortfall, report by report", () => {
     expect(alert!.cleared?.report.id).toBe(reportId);
   });
 
+  it('stays cleared, and keeps publishing, when the next count is also within the threshold', async () => {
+    await published('96');
+    const [alert] = await alertsOn('prudent-admin');
+    expect(alert).toMatchObject({
+      id: firstAlertId,
+      status: 'cleared',
+      latest: { verifiedVolume: '96.000' },
+    });
+    expect(alert!.observations).toHaveLength(4);
+  });
+
   it('is resolved by Prudent with a reason, once; the investor cannot resolve it', async () => {
     expect((await post('investor-a', `/v1/alerts/${firstAlertId}/resolve`, { reason: 'fine' })).status).toBe(
       403,
@@ -218,7 +229,7 @@ describe("Alpha's procurement shortfall, report by report", () => {
       ['resolved', 'medium'],
     ]);
     expect(alerts[0]!.id).not.toBe(firstAlertId);
-    expect(alerts[1]!.observations).toHaveLength(3);
+    expect(alerts[1]!.observations).toHaveLength(4);
     expect(await auditCount('alert.raised')).toBe(2);
     expect(await auditCount('alert.resolved')).toBe(1);
   });
@@ -232,6 +243,33 @@ describe("Alpha's procurement shortfall, report by report", () => {
     const alerts = await alertsOn('prudent-admin', HORIZON());
     expect(alerts).toHaveLength(1);
     expect(alerts[0]!.observations).toHaveLength(2);
+  });
+});
+
+describe('an amendment of an OLDER period moves neither the alert nor the verified figure', () => {
+  it('follows the latest period, not the latest publication', async () => {
+    const MERIDIAN = sampleTransactionId(T1, 'TX-MERIDIAN-LITHIUM'); // 20 t expected, 10%
+    const NOV = { start: '2026-11-01', end: '2026-11-20' };
+    const DEC = { start: '2026-12-01', end: '2026-12-20' };
+    const publishAs = async (body: object) => {
+      const res = await post('prudent-analyst', `/v1/transactions/${MERIDIAN}/reports`, body);
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      const id = res.body.id as string;
+      expect((await post('prudent-analyst', `/v1/reports/${id}/submit`)).status).toBe(200);
+      await publish(id);
+      return id;
+    };
+    const nov = await publishAs(content('20', NOV));
+    const dec = await publishAs(content('14', DEC)); // 30% short: high
+    const before = await alertsOn('prudent-admin', MERIDIAN);
+    expect(before.map((a) => [a.status, a.observations.length])).toEqual([['open', 1]]);
+
+    // November is corrected; December, the current position, is still 30% short.
+    await publishAs({ ...content('19', NOV), supersedesReportId: nov, amendmentReason: 'Recount of bay 2.' });
+    const after = await alertsOn('prudent-admin', MERIDIAN);
+    expect(after.map((a) => [a.id, a.status, a.observations.length])).toEqual([[before[0]!.id, 'open', 1]]);
+    const tx = TransactionSchema.parse((await call('prudent-admin', `/v1/transactions/${MERIDIAN}`)).body);
+    expect(tx.verified).toMatchObject({ verifiedVolume: '14.000', shortfallBps: 3000, report: { id: dec } });
   });
 });
 

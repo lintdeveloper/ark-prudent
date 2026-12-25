@@ -56,6 +56,15 @@ person).
    own transactions (EBA ¶273, ECB §3.6.3); nobody else (A4, A5). Only Prudent staff acknowledge and
    resolve.
 
+6a. **Only the current position is evaluated.** A transaction's current verified position is the
+published report for the **latest period** (then the latest publication). An amendment of an
+older period corrects that report's history but neither clears nor raises an alert, and does not
+move the verified figure; the alert rule and the verified metrics share one ordering
+(`CURRENT_VERIFIED_ORDER`) so they cannot disagree. (Review fix.)
+6b. **Threshold 0.** With a zero tolerance, "twice the threshold" is also zero, so any shortfall is
+high. This follows the agreed rule literally; a transaction is unlikely to be set to 0, and a
+floor for the high band is an owner decision, not something we invented.
+
 ### Recommendations
 
 7. Recorded by a Prudent operator on a transaction, optionally linked to an alert on the same
@@ -92,7 +101,8 @@ person).
 - A2 and A10 are met through the API and proven end to end (`tests/e2e/src/alerts.e2e.spec.ts`):
   80 t raises a high alert seen by Investor A and Alpha and not by Investor B or Horizon; 85 t keeps
   the same alert at medium with both readings; a report with no volume changes nothing; 95 t clears
-  it; Prudent resolves it with a reason; 75 t raises a new alert; two simultaneous publications raise
+  it; 96 t keeps it cleared; Prudent resolves it with a reason; 75 t raises a new alert; an amendment of an
+  older period on Meridian moves neither the alert nor the verified figure; two simultaneous publications raise
   one alert.
 - Every alert and recommendation change is an audit entry (`alert.*`, `recommendation.*`).
 - **Concurrency:** publishes in a tenant are already serialised by the audit chain's row lock, so
