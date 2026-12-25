@@ -140,6 +140,22 @@ whether verification was cleared), `.contact_updated`, `.verified`, `.suspended`
   did. `20270101110000_organization_read_before_membership` restores tenant-wide reads when no
   organization is set — only the system's own pre-membership flows run that way — and an
   integration test now covers it (proven by putting the broken policy back).
+- **Hardened after the session's independent review** (7 findings, all fixed and each proven by
+  injection; `20270101120000_review_hardening`):
+  - the deferred check accepted **any** amendment row in the same transaction, so a change could be
+    filed under a record describing another. The record must now name exactly the changed terms,
+    each old and new value in the API's wire form;
+  - a capital increase could reopen an obligation of an **archived** organization. Refused in the
+    aggregate and the update guard;
+  - opening a transaction read the parties' status without a lock, so it could commit alongside a
+    suspension or archive of the same organization. The parties are now read `FOR SHARE`, in the
+    trigger and in the repository; an integration test holds a suspension open and proves the
+    opening waits and is refused;
+  - an organization's **country** could not be corrected, though it is a verified fact;
+  - a unique-key clash from a concurrent edit was a 500; it is now `registration_taken` or a name
+    error;
+  - a pasted registration prefix that named another type was silently dropped; it is refused;
+  - a member's own organization id in uppercase was treated as another organization's.
 - An amendment and a correction carry the same weight in the database; the difference is in what
   they must cite. A capital increase can be entered as a correction (a mistyped figure); the record
   says which it was and why.
@@ -177,8 +193,10 @@ whether verification was cleared), `.contact_updated`, `.verified`, `.suspended`
   opened, corrected and amended with Investor A's exposure moving by exactly the capital change,
   terms locked by a repayment, self-service contact, verification cleared, suspension and
   reactivation, archive refused and allowed, and the audit trail.
-- **Proven by injection**: see the session's review report; each database guard and aggregate rule
-  was broken and its own test watched fail.
+- **Proven by injection**: 39 in all, each watched fail on its own test and restored: 18 database
+  rules (14 guard rules and the read-before-membership policy before the review, 3 from it), 16 domain and contract rules, and 5 handler or repository
+  rules through A11 and unit tests. The unique-clash mapping is proven against the error shape
+  captured from a real violation; the race itself is not reproduced for it.
 
 ## Sources
 

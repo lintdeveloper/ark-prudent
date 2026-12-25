@@ -38,6 +38,11 @@ earlier session had built (acceptance check A11).
 - **Fixed in-session, found by A11**: the first version of the organization read policy refused
   every investor and investee at sign-in, because a membership is resolved before an organization
   is set. A follow-up migration restores reads at that step only, with a regression test.
+- **Hardened after the independent review**: a change of terms must be recorded field by field, old
+  and new (any amendment row used to satisfy the database); an archived organization can never owe
+  again through an amendment; opening a transaction locks its parties, so it cannot race a
+  suspension or archive; an organization's country is correctable; concurrent key clashes are a
+  409, not a 500; a contradicting registration prefix is refused.
 - ADR-030 amended: a transaction's term can no longer move under an open milestone.
 - **Deferred by design**: transfer to another investor, four-eyes approval, effective-dated terms,
   merging duplicates, amendment emails, CAC registry status, and the portal screens.
