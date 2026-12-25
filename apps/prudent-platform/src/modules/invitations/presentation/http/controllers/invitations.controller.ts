@@ -27,7 +27,7 @@ import { PLATFORM_CONFIG, type PlatformConfig } from '../../../../../config/conf
 import { type Page, ResponseMessage, paginate } from '../../../../../infrastructure/response-envelope';
 import { parseInput } from '../../../../../infrastructure/validation';
 import { RequireRoles } from '../../../../authorization/presentation/http/decorators/require-roles.decorator';
-import type { CallerInfo } from '../../../../identity/auth.service';
+import type { CallerInfo } from '../../../../identity/application/session-issuer.service';
 import { clientIp } from '../../../../identity/presentation/http/client-ip';
 import { CurrentActor } from '../../../../identity/presentation/http/decorators/current-actor.decorator';
 import { Public } from '../../../../identity/presentation/http/decorators/public.decorator';

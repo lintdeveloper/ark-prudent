@@ -24,7 +24,7 @@ import { PLATFORM_CONFIG, type PlatformConfig } from '../../config/config';
 import { ApiException } from '../../infrastructure/api-exception';
 import { DATABASE } from '../../infrastructure/database.module';
 import { AuditTrailService } from '../audit/audit-trail.service';
-import { AuthService, type CallerInfo } from '../identity/auth.service';
+import { type CallerInfo, SessionIssuer } from '../identity/application/session-issuer.service';
 import { portalUrlFor } from '../identity/infrastructure/portal-urls';
 import { RATE_LIMITS, RateLimiterService } from '../identity/infrastructure/rate-limiter.service';
 import type { Member } from '../organizations/domain/membership';
@@ -52,7 +52,7 @@ export class InvitationsService {
     @Inject(INVITATION_REPOSITORY) private readonly repository: IInvitationRepository,
     private readonly audit: AuditTrailService,
     private readonly limiter: RateLimiterService,
-    private readonly auth: AuthService,
+    private readonly sessions: SessionIssuer,
   ) {}
 
   create(actor: ActorContext, input: CreateInvitationRequest): Promise<InvitationView> {
@@ -182,7 +182,7 @@ export class InvitationsService {
         membershipId: accepted.membership_id,
       });
     });
-    return this.auth.openSession(found.email, password, caller);
+    return this.sessions.openSession(found.email, password, caller);
   }
 
   private ipLimit() {
