@@ -222,7 +222,8 @@ Deferred to the portal work, by agreement: notifications and the dashboard summa
     transaction; clearing without a report, a manual alert never cleared, origin immutable;
     raised only by Prudent).
 - **E2E:**
-  - `evidence-bucket.e2e.spec.ts` (bucket round trip, tamper refused, repair);
+  - `evidence-bucket.e2e.spec.ts` (bucket round trip, tamper refused, repair) — against s3mock in
+    every run, and once against Cloudflare R2 (2026-12-25) by setting `S3_TEST_*`;
   - `memberships.e2e.spec.ts` (5: suspend and reactivate with sessions revoked, role change,
     end — and a re-invitation refused, pinning what is not built — admin-only and audited, and
     two administrators demoting each other at once, five rounds, never a 500 and exactly one
@@ -269,9 +270,10 @@ Deferred to the portal work, by agreement: notifications and the dashboard summa
 - Cloudflare R2 documentation, read: pricing (free tier 10 GB-month, 1M Class A and 10M Class B
   operations a month, no egress fees; storage at $0.0185/GB from 2027-01-01 for new
   subscriptions), the S3-compatible endpoint and `auto` region, jurisdictions (EU, US, FedRAMP),
-  and tokens scoped to "Object Read & Write" on one bucket. Not verified against R2 itself: the
-  conditional write (`If-None-Match: *`) and Content-MD5 are exercised against s3mock only, so the
-  first deployment must run the bucket round trip once against R2.
+  and tokens scoped to "Object Read & Write" on one bucket. Verified against R2 itself on 2026-12-25: `evidence-bucket.e2e.spec.ts` run with the
+  `S3_TEST_*` settings against a real R2 bucket (virtual-hosted style, `auto` region) passed —
+  the conditional write (`If-None-Match: *`), Content-MD5, the stored key, the read-back and the
+  refusal of a copy changed inside the bucket. The test deletes what it wrote.
 - The price rule reuses ADR-027's threshold semantics rather than a market convention; no separate
   source was researched for it.
 - PostgreSQL documentation: CHECK constraints are satisfied by NULL — the reason

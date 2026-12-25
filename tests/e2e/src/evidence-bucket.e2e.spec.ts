@@ -1,5 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MonitoringReportSchema } from '@ark-prudent/contracts';
 import {
@@ -15,11 +21,21 @@ import { apiClient, runPasswordHash } from './session';
  * Evidence in an S3-compatible bucket (ADR-032): the built API with EVIDENCE_STORAGE=s3, against the
  * local S3 server that stands in for Cloudflare R2. The bytes go to the bucket under the tenant and
  * their hash, come back to an investor intact, and a file changed inside the bucket is refused.
+ *
+ * The same test runs against a real bucket when S3_TEST_ENDPOINT, S3_TEST_BUCKET,
+ * S3_TEST_ACCESS_KEY_ID and S3_TEST_SECRET_ACCESS_KEY are set (S3_TEST_FORCE_PATH_STYLE=false for
+ * R2's virtual-hosted style). It deletes what it wrote under its own tenant afterwards.
  */
 const PORT = 3204;
 const API = `http://127.0.0.1:${PORT}`;
 const ENDPOINT = process.env.S3_TEST_ENDPOINT ?? 'http://127.0.0.1:9090';
-const BUCKET = 'prudent-evidence';
+const LOCAL = !process.env.S3_TEST_ENDPOINT;
+const BUCKET = process.env.S3_TEST_BUCKET ?? 'prudent-evidence';
+const KEYS = {
+  accessKeyId: process.env.S3_TEST_ACCESS_KEY_ID ?? 'test',
+  secretAccessKey: process.env.S3_TEST_SECRET_ACCESS_KEY ?? 'test',
+};
+const PATH_STYLE = (process.env.S3_TEST_FORCE_PATH_STYLE ?? 'true') === 'true';
 const owner = createDatabaseClient({
   connectionString: process.env.MIGRATION_DATABASE_URL!,
   applicationName: 'e2e-owner',
@@ -27,8 +43,8 @@ const owner = createDatabaseClient({
 const bucket = new S3Client({
   endpoint: ENDPOINT,
   region: 'auto',
-  forcePathStyle: true,
-  credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
+  forcePathStyle: PATH_STYLE,
+  credentials: KEYS,
   requestChecksumCalculation: 'WHEN_REQUIRED',
   responseChecksumValidation: 'WHEN_REQUIRED',
 });
@@ -59,7 +75,7 @@ function upload(reportId: string, bytes: Buffer) {
 }
 
 beforeAll(async () => {
-  await waitFor(httpOk(`${ENDPOINT}/${BUCKET}`), 'the local S3 server (docker compose s3)');
+  if (LOCAL) await waitFor(httpOk(`${ENDPOINT}/${BUCKET}`), 'the local S3 server (docker compose s3)');
   const passwordHash = await runPasswordHash();
   await seedSampleData(owner, T1, `e2e-bucket-${T1.slice(0, 8)}`, { passwordHash });
   api = startProcess('apps/prudent-platform/dist/main.js', {
@@ -73,14 +89,18 @@ beforeAll(async () => {
     EVIDENCE_STORAGE: 's3',
     S3_ENDPOINT: ENDPOINT,
     S3_BUCKET: BUCKET,
-    S3_ACCESS_KEY_ID: 'test',
-    S3_SECRET_ACCESS_KEY: 'test',
-    S3_FORCE_PATH_STYLE: 'true',
+    S3_ACCESS_KEY_ID: KEYS.accessKeyId,
+    S3_SECRET_ACCESS_KEY: KEYS.secretAccessKey,
+    S3_FORCE_PATH_STYLE: String(PATH_STYLE),
   });
   await waitFor(httpOk(`${API}/health/live`), 'API');
 });
 afterAll(async () => {
   expect(await api.stop()).toBe(0);
+  // Leave nothing behind: this tenant's objects only.
+  const left = await bucket.send(new ListObjectsV2Command({ Bucket: BUCKET, Prefix: `${T1}/` }));
+  const keys = (left.Contents ?? []).map((o) => ({ Key: o.Key! }));
+  if (keys.length) await bucket.send(new DeleteObjectsCommand({ Bucket: BUCKET, Delete: { Objects: keys } }));
   await owner.$disconnect();
   bucket.destroy();
 });

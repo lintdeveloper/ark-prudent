@@ -51,6 +51,8 @@ is released yet.
     was overdue against.
   - An audit cursor beyond the bigint range answered 500. It is now a 400.
   - The sweep now waits for a pass in progress before the database disconnects.
+- The evidence-bucket e2e runs against a real bucket when `S3_TEST_*` is set, and deletes what it
+  wrote. Run once against Cloudflare R2 (2026-12-25): passed.
 - **Not built:** re-joining after an ended membership under the same email. Suspend anyone who may
   return.
 - ADR-031's date corrected to 2026-12-25, and its status to merged (PR #10).
