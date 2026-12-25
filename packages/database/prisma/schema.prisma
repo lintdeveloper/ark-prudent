@@ -41,6 +41,7 @@ model Tenant {
   riskAlerts         RiskAlert[]
   alertObservations  RiskAlertObservation[]
   recommendations    Recommendation[]
+  milestones         Milestone[]
 
   @@map("tenants")
 }
@@ -175,6 +176,9 @@ model User {
   recommendationsCreated  Recommendation[]         @relation("RecommendationCreatedBy")
   recommendationsAnswered Recommendation[]         @relation("RecommendationRespondedBy")
   recommendationsClosed   Recommendation[]         @relation("RecommendationClosedBy")
+  milestonesCreated       Milestone[]              @relation("MilestoneCreatedBy")
+  milestonesAchieved      Milestone[]              @relation("MilestoneAchievedBy")
+  milestonesCancelled     Milestone[]              @relation("MilestoneCancelledBy")
 
   @@unique([tenantId, externalId])
   @@map("users")
@@ -235,6 +239,7 @@ model Transaction {
   riskAlerts        RiskAlert[]
   alertObservations RiskAlertObservation[]
   recommendations   Recommendation[]
+  milestones        Milestone[]
 
   @@unique([tenantId, reference])
   @@unique([id, investorOrgId, investeeOrgId])
@@ -440,9 +445,10 @@ model MonitoringReport {
   evidence     MonitoringEvidence[]
   returns      MonitoringReportReturn[]
 
-  alertsRaised  RiskAlert[]            @relation("AlertRaisedBy")
-  alertsCleared RiskAlert[]            @relation("AlertClearedBy")
-  observations  RiskAlertObservation[]
+  alertsRaised       RiskAlert[]            @relation("AlertRaisedBy")
+  milestonesAchieved Milestone[]            @relation("MilestoneAchievedByReport")
+  alertsCleared      RiskAlert[]            @relation("AlertClearedBy")
+  observations       RiskAlertObservation[]
 
   @@unique([tenantId, reference, revision])
   @@unique([id, transactionId, reference])
@@ -635,4 +641,41 @@ model PriceObservation {
   @@unique([seriesCode, period, revision])
   @@index([seriesCode, period(sort: Desc)])
   @@map("price_observations")
+}
+
+/// An agreed milestone on a transaction (ADR-030): a procurement volume or a cumulative principal
+/// repayment due by a date, or a commercial activity Prudent confirms from a published report.
+/// Progress on the first two is derived from verified data when read; only activities store it.
+model Milestone {
+  id                 String    @id @db.Uuid
+  tenantId           String    @map("tenant_id") @db.Uuid
+  transactionId      String    @map("transaction_id") @db.Uuid
+  kind               String    @db.VarChar(12)
+  title              String    @db.VarChar(160)
+  description        String?
+  dueDate            DateTime  @map("due_date") @db.Date
+  targetVolume       Decimal?  @map("target_volume") @db.Decimal(18, 3)
+  targetAmountKobo   BigInt?   @map("target_amount_kobo")
+  status             String    @default("open") @db.VarChar(10)
+  achievedByReportId String?   @map("achieved_by_report_id") @db.Uuid
+  achievedByUserId   String?   @map("achieved_by_user_id") @db.Uuid
+  achievedAt         DateTime? @map("achieved_at") @db.Timestamptz(6)
+  achievementNote    String?   @map("achievement_note")
+  cancelledByUserId  String?   @map("cancelled_by_user_id") @db.Uuid
+  cancelledAt        DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason       String?   @map("cancel_reason")
+  createdByUserId    String    @map("created_by_user_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  tenant           Tenant            @relation(fields: [tenantId], references: [id])
+  transaction      Transaction       @relation(fields: [transactionId], references: [id])
+  achievedByReport MonitoringReport? @relation("MilestoneAchievedByReport", fields: [achievedByReportId, transactionId], references: [id, transactionId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy        User              @relation("MilestoneCreatedBy", fields: [createdByUserId], references: [id])
+  achievedBy       User?             @relation("MilestoneAchievedBy", fields: [achievedByUserId], references: [id])
+  cancelledBy      User?             @relation("MilestoneCancelledBy", fields: [cancelledByUserId], references: [id])
+
+  @@index([transactionId, dueDate])
+  @@index([tenantId, dueDate])
+  @@map("milestones")
 }
