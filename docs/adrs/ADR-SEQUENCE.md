@@ -31,12 +31,15 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-023](ADR-023-organizations-memberships-and-record-level-access.md) | Organizations, memberships and record-level access inside a tenant                                              | Accepted — built in S1/session-5, amended in S1/session-7, accepted by the owner in S1/session-9; merged to develop, not deployed yet                |
 | [ADR-024](ADR-024-api-response-envelope-and-money-on-the-wire.md)       | API response envelope, errors and money on the wire                                                             | Accepted — built in S1/session-6; not deployed yet                                                                                                   |
 | [ADR-025](ADR-025-tactical-domain-model.md)                             | Value objects, aggregates and repositories where the business rules live                                        | Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; merged to develop, not deployed yet                       |
-| [ADR-026](ADR-026-monitoring-reports-evidence-and-four-eyes.md)         | Monitoring reports are reviewed by a second person, never changed once published, and backed by hashed evidence | Accepted — built in S1/session-10; evidence on the server disk; not merged or deployed yet                                                           |
+| [ADR-026](ADR-026-monitoring-reports-evidence-and-four-eyes.md)         | Monitoring reports are reviewed by a second person, never changed once published, and backed by hashed evidence | Accepted — built in S1/session-10 and merged to develop (PR #5); evidence on the server disk; not deployed yet                                       |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-25 · S1/session-11 · ADR-026 merged to `develop` in PR #5, with the review fixes
+  (UTF-8 file names, database four-eyes for submitters and uploaders, supersession guard, evidence
+  repair). Not deployed.
 - 2026-12-28 · S1/session-10 · ADR-026 Accepted and built: monitoring reports as an aggregate
   (draft, submitted, returned with remarks, published with an `issuesFound` attestation, superseded by
   an amendment that names it and says why); four eyes by person in the aggregate and a database
