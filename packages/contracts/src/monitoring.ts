@@ -62,6 +62,7 @@ export const MembershipSchema = z.object({
   effectiveFrom: TimestampSchema,
   effectiveTo: TimestampSchema.nullable(),
 });
+export type Membership = z.infer<typeof MembershipSchema>;
 
 export const ReportRefSchema = z.object({ id: z.uuid(), reference: z.string(), revision: z.number().int() });
 
