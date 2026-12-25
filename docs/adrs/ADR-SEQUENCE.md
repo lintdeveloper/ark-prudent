@@ -40,13 +40,14 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-032](ADR-032-backend-gaps-before-the-portals.md)                   | Before the portals: people leave, history is readable, queues span the book, alerts beyond reports, evidence bucket | Accepted — built in S1/session-16; merged to develop (PR #11); not deployed yet; gap 1 resolved by ADR-033; gaps 3 and 5 decided by ADR-035                           |
 | [ADR-033](ADR-033-transaction-closure-and-historical-access.md)         | A transaction closes when nothing is owed or open, and its investor keeps reading it                                | Accepted — built in S1/session-17 and merged to develop (PR #13); hardened in S1/session-17.1; not deployed yet; amended by ADR-034                                   |
 | [ADR-034](ADR-034-repayment-reversal.md)                                | A repayment recorded in error is reversed by a compensating entry, never edited                                     | Accepted — built in S1/session-18 and merged to develop (PR #15); not deployed yet                                                                                    |
-| [ADR-035](ADR-035-backend-readiness-for-the-portals.md)                 | Portals build on a typed client, keyset paging and tenant-safe references                                           | Accepted — built in S1/session-19 on a branch; not merged, not deployed                                                                                               |
+| [ADR-035](ADR-035-backend-readiness-for-the-portals.md)                 | Portals build on a typed client, keyset paging and tenant-safe references                                           | Accepted — built in S1/session-19 and merged to develop (PR #16); not deployed yet                                                                                    |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
-- 2026-12-25 · S1/session-19 · ADR-035 Accepted and built (branch, not merged): a feature-level
+- 2026-12-25 · S1/session-20 · ADR-035 status corrected: merged to develop in PR #16, not deployed.
+- 2026-12-25 · S1/session-19 · ADR-035 Accepted and built (merged in PR #16): a feature-level
   typed client (`createPrudentApi`) proven end to end; `monitoring.ts` contracts split by area with no
   export renamed; keyset paging in SQL for transactions, alerts, recommendations, reports and activity
   (opaque cursors; milestones stay in memory because their status is derived when read); dashboards

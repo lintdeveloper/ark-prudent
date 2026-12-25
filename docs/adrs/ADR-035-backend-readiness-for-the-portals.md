@@ -1,6 +1,6 @@
 # ADR-035: Backend readiness for the portals: typed client, contract layout, keyset paging, dashboard composition, scheduler scaling, tenant-safe references
 
-**Status:** Accepted — built in S1/session-19 on a branch; not merged, not deployed
+**Status:** Accepted — built in S1/session-19 and merged to develop (PR #16); not deployed yet
 **Date:** 2026-12-25 · **Session:** S1/session-19
 **Supersedes / amends:** resolves gaps 3 and 5 of ADR-032's "Remaining backend gaps" (by decision);
 amends ADR-024 (cursors are opaque, and the book-wide lists page in SQL); strengthens ADR-007 (no
