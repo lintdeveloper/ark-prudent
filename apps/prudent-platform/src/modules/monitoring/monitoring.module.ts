@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PLATFORM_CONFIG, type PlatformConfig } from '../../config/config';
+import { AlertsModule } from '../alerts/alerts.module';
 import { AuditTrailModule } from '../audit/audit-trail.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { MONITORING_REPORT_REPOSITORY } from './domain/repositories';
@@ -10,7 +11,7 @@ import { MonitoringController } from './monitoring.controller';
 import { MonitoringService } from './monitoring.service';
 
 @Module({
-  imports: [OrganizationsModule, AuditTrailModule],
+  imports: [OrganizationsModule, AuditTrailModule, AlertsModule],
   controllers: [MonitoringController],
   providers: [
     MonitoringService,
