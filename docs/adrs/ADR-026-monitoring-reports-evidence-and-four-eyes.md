@@ -1,6 +1,7 @@
 # ADR-026: Monitoring reports are reviewed by a second person, never changed once published, and backed by hashed evidence
 
-**Status:** Accepted — built in S1/session-10 and merged to develop (PR #5); evidence on the server disk; not deployed yet
+**Status:** Accepted — built in S1/session-10 and merged to develop (PR #5); not deployed yet; amended by ADR-032
+**Amended by ADR-032:** evidence may live in a private S3-compatible bucket, Cloudflare R2 deployed — the §Deployment constraint holds only for `EVIDENCE_STORAGE=disk`, still the default.
 **Date:** 2026-12-28 · **Session:** S1/session-10
 **Supersedes / amends:** — Builds on ADR-023 (record-level access) and ADR-025 (aggregates whose
 events are the audit entries).
