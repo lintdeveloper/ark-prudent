@@ -177,10 +177,22 @@ flowchart TB
 | Invitations   | Implemented                                                         | `Invitation` aggregate, `IInvitationRepository` (ADR-025); `/v1/invitations/*`                                                                                          |
 | Transactions  | Implemented                                                         | `Transaction` aggregate, `Money`, `ITransactionRepository` (ADR-025); `/v1/transactions…`, `/v1/portfolio/exposure`, `/v1/book/exposure`; `visibleTransactions(member)` |
 
+Inside each module (ADR-025, ADR-029): `domain/` (aggregates, value objects, repository
+interfaces), `application/` (one handler per use case under `use-cases/{commands,queries}/<name>/`,
+plus ports and shared helpers), `infrastructure/` (repositories and SQL read models under
+`persistence/`, adapters) and `presentation/http/` (controllers, guards, decorators). A controller
+parses input with the zod contract, calls one handler and shapes the response.
+
 Module rules that are **enforced** (`pnpm boundaries`):
 
 - Apps never import other apps.
 - Backend code never imports frontend packages.
+- Domain code imports no framework, ORM, infrastructure, application or presentation code
+  (`domain-is-pure`).
+- Controllers never reach storage: no repository, read model, `@ark-prudent/database` or Prisma
+  (`controllers-call-use-cases`).
+- Use cases never import the HTTP layer or Express (`use-cases-not-http`).
+- No `*.service.ts` at a module root (`no-module-root-services`).
 
 ## Data model (implemented tables)
 
