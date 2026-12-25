@@ -38,6 +38,7 @@ describe('prudent-worker (built artefact, real database)', () => {
       LOG_LEVEL: 'info',
       DATABASE_URL: process.env.WORKER_DATABASE_URL,
       OUTBOX_POLL_INTERVAL_MS: '200',
+      MARKET_DATA_MODE: 'snapshot', // never the network in a test
       WORKER_ID: 'e2e-worker',
       WORKER_HEARTBEAT_FILE: heartbeat,
     });

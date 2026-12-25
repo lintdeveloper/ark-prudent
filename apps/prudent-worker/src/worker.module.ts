@@ -6,6 +6,7 @@ import { DATABASE } from './database';
 import { emailConsumers } from './email/email-consumers';
 import { smtpMailer } from './email/smtp-mailer';
 import { EVENT_CONSUMERS } from './outbox/event-handlers';
+import { MarketDataService } from './market/market-data.service';
 import { OutboxRelayService } from './outbox/outbox-relay.service';
 
 @Module({})
@@ -31,6 +32,7 @@ export class WorkerModule {
         },
         { provide: EVENT_CONSUMERS, useValue: emailConsumers(smtpMailer(config.SMTP_URL, config.MAIL_FROM)) },
         OutboxRelayService,
+        MarketDataService,
       ],
     };
   }
