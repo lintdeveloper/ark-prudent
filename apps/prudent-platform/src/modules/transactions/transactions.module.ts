@@ -3,9 +3,9 @@ import { AuditTrailModule } from '../audit/audit-trail.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { ExposureService } from './exposure.service';
 import { RepaymentsService } from './repayments.service';
-import { ExposureController, TransactionsController } from './transactions.controller';
+import { ExposureController, TransactionsController } from './presentation/http/controllers/transactions.controller';
 import { TRANSACTION_REPOSITORY } from './domain/repositories';
-import { PrismaTransactionRepository } from './infrastructure/prisma-transaction.repository';
+import { PrismaTransactionRepository } from './infrastructure/persistence/prisma-transaction.repository';
 import { TransactionsService } from './transactions.service';
 
 @Module({

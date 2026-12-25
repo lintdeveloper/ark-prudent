@@ -3,8 +3,8 @@ import { AuditTrailModule } from '../audit/audit-trail.module';
 import { IdentityModule } from '../identity/identity.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { INVITATION_REPOSITORY } from './domain/repositories';
-import { PrismaInvitationRepository } from './infrastructure/prisma-invitation.repository';
-import { InvitationsController } from './invitations.controller';
+import { PrismaInvitationRepository } from './infrastructure/persistence/prisma-invitation.repository';
+import { InvitationsController } from './presentation/http/controllers/invitations.controller';
 import { InvitationsService } from './invitations.service';
 
 @Module({

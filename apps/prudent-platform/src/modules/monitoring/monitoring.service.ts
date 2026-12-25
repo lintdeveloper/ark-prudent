@@ -17,14 +17,14 @@ import {
   requirePrudentOperator,
   requirePrudentReviewer,
 } from '../organizations/domain/membership';
-import { MembershipService } from '../organizations/membership.service';
-import { visibleTransactions } from '../transactions/visibility';
+import { MembershipService } from '../organizations/application/membership.service';
+import { visibleTransactions } from '../transactions/infrastructure/persistence/visibility';
 import { cleanFileName, sniffContentType } from './domain/model/content-type';
 import { MonitoringReport, type ReportContent } from './domain/model';
 import { type IMonitoringReportRepository, MONITORING_REPORT_REPOSITORY } from './domain/repositories';
 import { MonitoringReportId } from './domain/value-objects';
-import { EVIDENCE_STORAGE, type EvidenceStorage } from './evidence-storage';
-import { readReports, visibleReports } from './report-read';
+import { EVIDENCE_STORAGE, type EvidenceStorage } from './application/ports/evidence-storage.port';
+import { readReports, visibleReports } from './infrastructure/persistence/report-read';
 
 export type UploadedFile = { buffer: Buffer; originalname: string; size: number };
 

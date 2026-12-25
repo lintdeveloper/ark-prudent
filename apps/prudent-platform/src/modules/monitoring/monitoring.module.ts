@@ -4,10 +4,10 @@ import { AlertsModule } from '../alerts/alerts.module';
 import { AuditTrailModule } from '../audit/audit-trail.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { MONITORING_REPORT_REPOSITORY } from './domain/repositories';
-import { EVIDENCE_STORAGE } from './evidence-storage';
-import { LocalDiskEvidenceStorage } from './infrastructure/local-disk-evidence-storage';
-import { PrismaMonitoringReportRepository } from './infrastructure/prisma-monitoring-report.repository';
-import { MonitoringController } from './monitoring.controller';
+import { EVIDENCE_STORAGE } from './application/ports/evidence-storage.port';
+import { LocalDiskEvidenceStorage } from './infrastructure/storage/local-disk-evidence-storage';
+import { PrismaMonitoringReportRepository } from './infrastructure/persistence/prisma-monitoring-report.repository';
+import { MonitoringController } from './presentation/http/controllers/monitoring.controller';
 import { MonitoringService } from './monitoring.service';
 
 @Module({

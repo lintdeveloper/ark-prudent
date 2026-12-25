@@ -9,8 +9,11 @@ import type {
 import type { Tx } from '@ark-prudent/database';
 import { ApiException } from '../../infrastructure/api-exception';
 import type { Member } from '../organizations/domain/membership';
-import { MembershipService } from '../organizations/membership.service';
-import { type TransactionView, readTransactions } from '../transactions/transaction-read';
+import { MembershipService } from '../organizations/application/membership.service';
+import {
+  type TransactionView,
+  readTransactions,
+} from '../transactions/infrastructure/persistence/transaction-read';
 import {
   type SeriesRow,
   readFxBook,
@@ -19,8 +22,8 @@ import {
   toMarketSeries,
   toObservation,
   toPricePoint,
-} from './market-read';
-import { type PricePoint, SENSITIVITY_FALLS_BPS, indexStart, valueTransaction } from './valuation';
+} from './infrastructure/persistence/market-read';
+import { type PricePoint, aggregate, indexStart, valueTransaction } from './domain/valuation';
 
 const HISTORY_POINTS = { monthly: 12, daily: 90 } as const;
 
@@ -163,70 +166,3 @@ const unavailable = (reason: keyof typeof MESSAGES, detail: string) => ({
   reason,
   message: MESSAGES[reason](detail),
 });
-
-/** Sum per commodity and in total, over the transactions that could be valued. */
-export function aggregate(valued: TransactionMarket[]): MarketExposure {
-  const notValued: MarketExposure['notValued'] = [];
-  const groups = new Map<string, TransactionMarket[]>();
-  for (const v of valued) {
-    if (v.markToMarket === null) {
-      notValued.push({
-        transactionId: v.transactionId,
-        reference: v.reference,
-        reason: v.unavailable?.message ?? 'No published verified volume yet.',
-      });
-      continue;
-    }
-    // The same normalisation pricing uses, so one series never splits into two exposure rows.
-    const key = `${v.commodity.trim().toLowerCase()}|${v.unit.trim().toLowerCase()}`;
-    groups.set(key, [...(groups.get(key) ?? []), v]);
-  }
-  const sum = (xs: (string | null)[]) => xs.reduce((a, x) => a + BigInt(x ?? '0'), 0n);
-  const thousandths = (v: string) => {
-    const [w, f = ''] = v.split('.');
-    return BigInt(w!) * 1000n + BigInt(f.padEnd(3, '0').slice(0, 3));
-  };
-  const cover = (mtm: bigint, out: bigint) =>
-    out === 0n ? null : Number((mtm * 10_000n * 2n + out) / (2n * out));
-  const lossAt = (xs: TransactionMarket[], fallBps: number) =>
-    sum(xs.map((x) => x.sensitivity.find((r) => r.fallBps === fallBps)?.loss ?? null));
-
-  const commodities = [...groups.values()].map((xs) => {
-    const mtm = sum(xs.map((x) => x.markToMarket));
-    const out = sum(xs.map((x) => x.outstandingPrincipal));
-    const volume = xs.reduce((a, x) => a + thousandths(x.verifiedVolume!), 0n);
-    return {
-      commodity: xs[0]!.commodity,
-      unit: xs[0]!.unit,
-      transactions: xs.length,
-      verifiedVolume: `${volume / 1000n}.${String(volume % 1000n).padStart(3, '0')}`,
-      markToMarket: mtm.toString(),
-      outstandingPrincipal: out.toString(),
-      coverRatioBps: cover(mtm, out),
-      origins: [...new Set(xs.map((x) => x.price!.origin))],
-      anyStale: xs.some((x) => x.price!.freshness.status === 'stale'),
-      sensitivity: SENSITIVITY_FALLS_BPS.map((fallBps) => ({
-        fallBps,
-        loss: lossAt(xs, fallBps).toString(),
-      })),
-    };
-  });
-  const all = [...groups.values()].flat();
-  const mtm = sum(all.map((x) => x.markToMarket));
-  const out = sum(all.map((x) => x.outstandingPrincipal));
-  return {
-    currency: 'NGN',
-    commodities,
-    totals: {
-      markToMarket: mtm.toString(),
-      outstandingPrincipal: out.toString(),
-      coverRatioBps: cover(mtm, out),
-      includesSimulated: all.some((x) => x.price!.origin === 'simulated'),
-      sensitivity: SENSITIVITY_FALLS_BPS.map((fallBps) => ({
-        fallBps,
-        loss: lossAt(all, fallBps).toString(),
-      })),
-    },
-    notValued,
-  };
-}

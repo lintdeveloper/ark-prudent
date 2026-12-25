@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { ActorContext } from '@ark-prudent/auth';
 import { ApiException } from '../../infrastructure/api-exception';
-import { MembershipService } from '../organizations/membership.service';
-import { exposureByInvestor, outstandingPrincipal, toWire, totalExposure } from './exposure';
-import { readTransactions } from './transaction-read';
+import { MembershipService } from '../organizations/application/membership.service';
+import { exposureByInvestor, outstandingPrincipal, toWire, totalExposure } from './domain/exposure';
+import { readTransactions } from './infrastructure/persistence/transaction-read';
 
 const CURRENCY = 'NGN';
 

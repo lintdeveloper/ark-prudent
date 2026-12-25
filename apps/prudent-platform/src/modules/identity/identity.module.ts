@@ -2,12 +2,12 @@ import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Pool } from 'pg';
 import { PLATFORM_CONFIG, type PlatformConfig } from '../../config/config';
-import { AuthController } from './auth.controller';
+import { AuthController } from './presentation/http/controllers/auth.controller';
 import { AuthService } from './auth.service';
-import { AuthenticationGuard } from './authentication.guard';
-import { BETTER_AUTH, createAuth } from './better-auth';
-import { PasswordResetMailer } from './password-reset-mailer';
-import { RateLimiterService } from './rate-limiter.service';
+import { AuthenticationGuard } from './presentation/http/guards/authentication.guard';
+import { BETTER_AUTH, createAuth } from './infrastructure/better-auth';
+import { PasswordResetMailer } from './infrastructure/password-reset-mailer';
+import { RateLimiterService } from './infrastructure/rate-limiter.service';
 
 const AUTH_POOL = Symbol('AUTH_POOL');
 

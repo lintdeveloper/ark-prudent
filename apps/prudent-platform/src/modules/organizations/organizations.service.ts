@@ -3,10 +3,10 @@ import type { ActorContext } from '@ark-prudent/auth';
 import type { Me, Organization } from '@ark-prudent/contracts';
 import { Prisma } from '@ark-prudent/database';
 import { ApiException } from '../../infrastructure/api-exception';
-import { iso } from '../transactions/transaction-read';
-import { visibleTransactions } from '../transactions/visibility';
+import { iso } from '../transactions/infrastructure/persistence/transaction-read';
+import { visibleTransactions } from '../transactions/infrastructure/persistence/visibility';
 import type { Member } from './domain/membership';
-import { MembershipService } from './membership.service';
+import { MembershipService } from './application/membership.service';
 
 const orgNotFound = () => new ApiException('not_found', { message: 'Organization not found.' });
 

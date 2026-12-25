@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { MembershipService } from './membership.service';
-import { OrganizationsController } from './organizations.controller';
+import { MembershipService } from './application/membership.service';
+import { OrganizationsController } from './presentation/http/controllers/organizations.controller';
 import { OrganizationsService } from './organizations.service';
 
 @Module({

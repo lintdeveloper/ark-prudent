@@ -4,10 +4,10 @@ import type { RecordRepaymentRequest, RecordedRepayment, Repayment } from '@ark-
 import type { Tx } from '@ark-prudent/database';
 import { AuditTrailService } from '../audit/audit-trail.service';
 import { requirePrudentOperator } from '../organizations/domain/membership';
-import { MembershipService } from '../organizations/membership.service';
+import { MembershipService } from '../organizations/application/membership.service';
 import { type ITransactionRepository, TRANSACTION_REPOSITORY } from './domain/repositories';
 import { TransactionId } from './domain/value-objects';
-import { iso, readTransactions } from './transaction-read';
+import { iso, readTransactions } from './infrastructure/persistence/transaction-read';
 import { notFound } from './transactions.service';
 
 type RepaymentRow = {

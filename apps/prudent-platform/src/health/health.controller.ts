@@ -5,7 +5,7 @@ import type { DatabaseClient } from '@ark-prudent/database';
 import type { Response } from 'express';
 import { DATABASE } from '../infrastructure/database.module';
 import { RawResponse } from '../infrastructure/response-envelope';
-import { Public } from '../modules/identity/public.decorator';
+import { Public } from '../modules/identity/presentation/http/decorators/public.decorator';
 
 const SERVICE = 'prudent-platform';
 const VERSION = process.env.npm_package_version ?? '0.1.0';

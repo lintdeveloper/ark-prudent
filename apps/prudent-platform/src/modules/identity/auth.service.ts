@@ -3,8 +3,8 @@ import type { Session } from '@ark-prudent/contracts';
 import { isAPIError } from 'better-auth/api';
 import { PLATFORM_CONFIG, type PlatformConfig } from '../../config/config';
 import { ApiException } from '../../infrastructure/api-exception';
-import { type Auth, BETTER_AUTH, CLIENT_IP_HEADER } from './better-auth';
-import { RATE_LIMITS, RateLimiterService, emailKey } from './rate-limiter.service';
+import { type Auth, BETTER_AUTH, CLIENT_IP_HEADER } from './infrastructure/better-auth';
+import { RATE_LIMITS, RateLimiterService, emailKey } from './infrastructure/rate-limiter.service';
 
 export type CallerInfo = { ip: string; userAgent?: string };
 

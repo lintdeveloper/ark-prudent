@@ -15,10 +15,10 @@ import {
   requirePrudentOperator,
   requirePrudentStaff,
 } from '../organizations/domain/membership';
-import { MembershipService } from '../organizations/membership.service';
-import { CURRENT_VERIFIED_ORDER } from '../transactions/transaction-read';
-import { visibleTransactions } from '../transactions/visibility';
-import { readAlerts, readRecommendations } from './alert-read';
+import { MembershipService } from '../organizations/application/membership.service';
+import { CURRENT_VERIFIED_ORDER } from '../transactions/infrastructure/persistence/transaction-read';
+import { visibleTransactions } from '../transactions/infrastructure/persistence/visibility';
+import { readAlerts, readRecommendations } from './infrastructure/persistence/alert-read';
 import { evaluateShortfall, Recommendation, RiskAlert } from './domain/model';
 import {
   type IRecommendationRepository,

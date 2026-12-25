@@ -4,11 +4,11 @@ import { type AccessGrant, type CreateTransactionRequest, type Transaction } fro
 import { ApiException } from '../../infrastructure/api-exception';
 import { AuditTrailService } from '../audit/audit-trail.service';
 import { requirePrudentOperator } from '../organizations/domain/membership';
-import { MembershipService } from '../organizations/membership.service';
-import { iso, readTransactions, toTransactionWire } from './transaction-read';
+import { MembershipService } from '../organizations/application/membership.service';
+import { iso, readTransactions, toTransactionWire } from './infrastructure/persistence/transaction-read';
 import { Transaction as TransactionAggregate } from './domain/model';
 import { type ITransactionRepository, TRANSACTION_REPOSITORY } from './domain/repositories';
-import { visibleGrants } from './visibility';
+import { visibleGrants } from './infrastructure/persistence/visibility';
 
 export const notFound = () => new ApiException('not_found', { message: 'Transaction not found.' });
 
