@@ -38,6 +38,9 @@ model Tenant {
   monitoringReports  MonitoringReport[]
   monitoringEvidence MonitoringEvidence[]
   reportReturns      MonitoringReportReturn[]
+  riskAlerts         RiskAlert[]
+  alertObservations  RiskAlertObservation[]
+  recommendations    Recommendation[]
 
   @@map("tenants")
 }
@@ -153,20 +156,25 @@ model User {
   status      String   @default("active") @db.VarChar(20)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  tenant              Tenant                   @relation(fields: [tenantId], references: [id])
-  membership          OrganizationMembership?
-  createdTransactions Transaction[]
-  createdGrants       TransactionAccessGrant[] @relation("GrantCreatedBy")
-  endedGrants         TransactionAccessGrant[] @relation("GrantEndedBy")
-  recordedRepayments  PrincipalRepayment[]
-  invitationsSent     Invitation[]             @relation("InvitationInvitedBy")
-  invitationsAccepted Invitation[]             @relation("InvitationAcceptedUser")
-  invitationsRevoked  Invitation[]             @relation("InvitationRevokedBy")
-  reportsCreated      MonitoringReport[]       @relation("ReportCreatedBy")
-  reportsSubmitted    MonitoringReport[]       @relation("ReportSubmittedBy")
-  reportsPublished    MonitoringReport[]       @relation("ReportPublishedBy")
-  evidenceUploaded    MonitoringEvidence[]
-  reportsReturned     MonitoringReportReturn[]
+  tenant                  Tenant                   @relation(fields: [tenantId], references: [id])
+  membership              OrganizationMembership?
+  createdTransactions     Transaction[]
+  createdGrants           TransactionAccessGrant[] @relation("GrantCreatedBy")
+  endedGrants             TransactionAccessGrant[] @relation("GrantEndedBy")
+  recordedRepayments      PrincipalRepayment[]
+  invitationsSent         Invitation[]             @relation("InvitationInvitedBy")
+  invitationsAccepted     Invitation[]             @relation("InvitationAcceptedUser")
+  invitationsRevoked      Invitation[]             @relation("InvitationRevokedBy")
+  reportsCreated          MonitoringReport[]       @relation("ReportCreatedBy")
+  reportsSubmitted        MonitoringReport[]       @relation("ReportSubmittedBy")
+  reportsPublished        MonitoringReport[]       @relation("ReportPublishedBy")
+  evidenceUploaded        MonitoringEvidence[]
+  reportsReturned         MonitoringReportReturn[]
+  alertsAcknowledged      RiskAlert[]              @relation("AlertAcknowledgedBy")
+  alertsResolved          RiskAlert[]              @relation("AlertResolvedBy")
+  recommendationsCreated  Recommendation[]         @relation("RecommendationCreatedBy")
+  recommendationsAnswered Recommendation[]         @relation("RecommendationRespondedBy")
+  recommendationsClosed   Recommendation[]         @relation("RecommendationClosedBy")
 
   @@unique([tenantId, externalId])
   @@map("users")
@@ -217,13 +225,16 @@ model Transaction {
   createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
-  tenant       Tenant                   @relation(fields: [tenantId], references: [id])
-  investee     Organization             @relation("TransactionInvestee", fields: [investeeOrgId, investeeOrgType], references: [id, type])
-  investor     Organization             @relation("TransactionInvestor", fields: [investorOrgId, investorOrgType], references: [id, type])
-  createdBy    User                     @relation(fields: [createdByUserId], references: [id])
-  accessGrants TransactionAccessGrant[]
-  repayments   PrincipalRepayment[]
-  reports      MonitoringReport[]
+  tenant            Tenant                   @relation(fields: [tenantId], references: [id])
+  investee          Organization             @relation("TransactionInvestee", fields: [investeeOrgId, investeeOrgType], references: [id, type])
+  investor          Organization             @relation("TransactionInvestor", fields: [investorOrgId, investorOrgType], references: [id, type])
+  createdBy         User                     @relation(fields: [createdByUserId], references: [id])
+  accessGrants      TransactionAccessGrant[]
+  repayments        PrincipalRepayment[]
+  reports           MonitoringReport[]
+  riskAlerts        RiskAlert[]
+  alertObservations RiskAlertObservation[]
+  recommendations   Recommendation[]
 
   @@unique([tenantId, reference])
   @@unique([id, investorOrgId, investeeOrgId])
@@ -429,9 +440,14 @@ model MonitoringReport {
   evidence     MonitoringEvidence[]
   returns      MonitoringReportReturn[]
 
+  alertsRaised  RiskAlert[]            @relation("AlertRaisedBy")
+  alertsCleared RiskAlert[]            @relation("AlertClearedBy")
+  observations  RiskAlertObservation[]
+
   @@unique([tenantId, reference, revision])
   @@unique([id, transactionId, reference])
   @@unique([supersedesReportId])
+  @@unique([id, transactionId])
   @@index([transactionId])
   @@map("monitoring_reports")
 }
@@ -478,4 +494,96 @@ model MonitoringReportReturn {
 
   @@index([reportId])
   @@map("monitoring_report_returns")
+}
+
+/// A risk alert raised automatically from published monitoring reports (ADR-027). At most one
+/// unresolved alert per transaction and rule; a resolved alert never reopens.
+model RiskAlert {
+  id                   String    @id @db.Uuid
+  tenantId             String    @map("tenant_id") @db.Uuid
+  transactionId        String    @map("transaction_id") @db.Uuid
+  rule                 String    @db.VarChar(40)
+  status               String    @default("open") @db.VarChar(12)
+  severity             String    @db.VarChar(8)
+  thresholdBps         Int       @map("threshold_bps")
+  raisedAt             DateTime  @default(now()) @map("raised_at") @db.Timestamptz(6)
+  raisedByReportId     String    @map("raised_by_report_id") @db.Uuid
+  acknowledgedByUserId String?   @map("acknowledged_by_user_id") @db.Uuid
+  acknowledgedAt       DateTime? @map("acknowledged_at") @db.Timestamptz(6)
+  acknowledgedNote     String?   @map("acknowledged_note")
+  clearedAt            DateTime? @map("cleared_at") @db.Timestamptz(6)
+  clearedByReportId    String?   @map("cleared_by_report_id") @db.Uuid
+  resolvedByUserId     String?   @map("resolved_by_user_id") @db.Uuid
+  resolvedAt           DateTime? @map("resolved_at") @db.Timestamptz(6)
+  resolutionReason     String?   @map("resolution_reason")
+  updatedAt            DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  tenant          Tenant                 @relation(fields: [tenantId], references: [id])
+  transaction     Transaction            @relation(fields: [transactionId], references: [id])
+  raisedByReport  MonitoringReport       @relation("AlertRaisedBy", fields: [raisedByReportId, transactionId], references: [id, transactionId], onDelete: Restrict, onUpdate: Restrict)
+  clearedByReport MonitoringReport?      @relation("AlertClearedBy", fields: [clearedByReportId, transactionId], references: [id, transactionId], onDelete: Restrict, onUpdate: Restrict)
+  acknowledgedBy  User?                  @relation("AlertAcknowledgedBy", fields: [acknowledgedByUserId], references: [id])
+  resolvedBy      User?                  @relation("AlertResolvedBy", fields: [resolvedByUserId], references: [id])
+  observations    RiskAlertObservation[]
+  recommendations Recommendation[]
+
+  @@unique([id, transactionId])
+  @@index([transactionId])
+  @@map("risk_alerts")
+}
+
+/// What one published report showed for an alert's rule. Append-only: the alert's history.
+model RiskAlertObservation {
+  id             String   @id @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  alertId        String   @map("alert_id") @db.Uuid
+  transactionId  String   @map("transaction_id") @db.Uuid
+  reportId       String   @map("report_id") @db.Uuid
+  expectedVolume Decimal  @map("expected_volume") @db.Decimal(18, 3)
+  verifiedVolume Decimal  @map("verified_volume") @db.Decimal(18, 3)
+  deviationBps   Int      @map("deviation_bps")
+  thresholdBps   Int      @map("threshold_bps")
+  severity       String?  @db.VarChar(8)
+  observedAt     DateTime @default(now()) @map("observed_at") @db.Timestamptz(6)
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id])
+  transaction Transaction      @relation(fields: [transactionId], references: [id])
+  alert       RiskAlert        @relation(fields: [alertId, transactionId], references: [id, transactionId], onDelete: Restrict, onUpdate: Restrict)
+  report      MonitoringReport @relation(fields: [reportId, transactionId], references: [id, transactionId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([alertId, reportId])
+  @@map("risk_alert_observations")
+}
+
+/// A mitigation action Prudent records for a transaction, visible to its investor and investee.
+model Recommendation {
+  id                String    @id @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  transactionId     String    @map("transaction_id") @db.Uuid
+  alertId           String?   @map("alert_id") @db.Uuid
+  title             String    @db.VarChar(200)
+  action            String
+  priority          String    @db.VarChar(8)
+  responsibleParty  String    @map("responsible_party") @db.VarChar(10)
+  dueDate           DateTime? @map("due_date") @db.Date
+  status            String    @default("open") @db.VarChar(10)
+  createdByUserId   String    @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  investeeResponse  String?   @map("investee_response")
+  respondedByUserId String?   @map("responded_by_user_id") @db.Uuid
+  respondedAt       DateTime? @map("responded_at") @db.Timestamptz(6)
+  closedByUserId    String?   @map("closed_by_user_id") @db.Uuid
+  closedAt          DateTime? @map("closed_at") @db.Timestamptz(6)
+  closureNote       String?   @map("closure_note")
+  updatedAt         DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+  alert       RiskAlert?  @relation(fields: [alertId, transactionId], references: [id, transactionId], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   User        @relation("RecommendationCreatedBy", fields: [createdByUserId], references: [id])
+  respondedBy User?       @relation("RecommendationRespondedBy", fields: [respondedByUserId], references: [id])
+  closedBy    User?       @relation("RecommendationClosedBy", fields: [closedByUserId], references: [id])
+
+  @@index([transactionId])
+  @@map("recommendations")
 }
