@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation.js';
 import type { ActionResult, FormErrorCode } from '../data/types.js';
 import {
   field,
+  readAlert,
   readAmendment,
   readContact,
   readEvidence,
@@ -70,7 +71,10 @@ export function formActions(portal: PortalId) {
       const input = readReportContent(form);
       if (refused(input)) return back(form, input);
       const id = field(form, 'id');
-      const result = await (await data()).updateReport(id, input.value);
+      // The version the page was read at: without it, two people editing the same draft lose one save.
+      const expected = field(form, 'expectedUpdatedAt');
+      if (!expected) return back(form, { ok: false, error: 'stale_form' });
+      const result = await (await data()).updateReport(id, input.value, expected);
       back(form, result, result.ok ? `/reports/${id}` : undefined);
     },
     async amendReport(form: FormData) {
@@ -117,6 +121,26 @@ export function formActions(portal: PortalId) {
       if (refused(input)) return back(form, input);
       const { transactionId, ...recommendation } = input.value;
       back(form, await (await data()).addRecommendation(transactionId, recommendation));
+    },
+    async raiseAlert(form: FormData) {
+      const input = readAlert(form);
+      if (refused(input)) return back(form, input);
+      const { transactionId, ...alert } = input.value;
+      const result = await (await data()).raiseAlert(transactionId, alert);
+      back(form, result, result.ok && result.id ? `/alerts/${result.id}` : undefined);
+    },
+    async runAlertRules(form: FormData) {
+      back(form, await (await data()).runAlertRules());
+    },
+    async withdrawRecommendation(form: FormData) {
+      const reason = readRequiredText(form, 'reason', 'reason_required');
+      if (refused(reason)) return back(form, reason);
+      back(form, await (await data()).withdrawRecommendation(field(form, 'id'), reason.value));
+    },
+    async respondToRecommendation(form: FormData) {
+      const response = readRequiredText(form, 'response', 'response_required');
+      if (refused(response)) return back(form, response);
+      back(form, await (await data()).respondToRecommendation(field(form, 'id'), response.value));
     },
     async completeRecommendation(form: FormData) {
       const note = readRequiredText(form, 'note', 'note_required');

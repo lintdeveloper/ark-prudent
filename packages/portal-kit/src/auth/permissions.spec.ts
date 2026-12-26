@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { can, workedOn, type Permission } from './permissions.js';
+import { can, workedOn, type Permission, canRespond } from './permissions.js';
 
 const prudent = (role: string) => ({ type: 'prudent' as const, role });
 const ROLES = ['prudent_admin', 'prudent_analyst', 'prudent_verifier'] as const;
@@ -13,6 +13,9 @@ const EXPECTED: Record<Permission, readonly (typeof ROLES)[number][]> = {
   editReport: ['prudent_admin', 'prudent_analyst'],
   attachEvidence: ['prudent_admin', 'prudent_analyst'],
   amendReport: ['prudent_admin', 'prudent_analyst'],
+  withdrawRecommendation: ['prudent_admin', 'prudent_analyst'],
+  raiseAlert: ['prudent_admin', 'prudent_analyst'],
+  runAlertRules: ['prudent_admin'],
   submitReport: ['prudent_admin', 'prudent_analyst'],
   publishReport: ['prudent_admin', 'prudent_verifier'],
   returnReport: ['prudent_admin', 'prudent_verifier'],
@@ -22,6 +25,18 @@ const EXPECTED: Record<Permission, readonly (typeof ROLES)[number][]> = {
   addRecommendation: ['prudent_admin', 'prudent_analyst'],
   completeRecommendation: ['prudent_admin', 'prudent_analyst'],
 };
+
+describe('canRespond', () => {
+  const open = { status: 'open', response: null };
+  it('lets the investee answer an open recommendation it has not answered', () =>
+    expect(canRespond({ type: 'investee' }, open)).toBe(true));
+  it.each([
+    ['a second time', { type: 'investee' as const }, { status: 'open', response: { text: 'x' } }],
+    ['once it is closed', { type: 'investee' as const }, { status: 'done', response: null }],
+    ['as the investor', { type: 'investor' as const }, open],
+    ['as Prudent', { type: 'prudent' as const }, open],
+  ])('refuses %s', (_, viewer, r) => expect(canRespond(viewer, r)).toBe(false));
+});
 
 describe('can', () => {
   for (const [permission, allowed] of Object.entries(EXPECTED) as [Permission, readonly string[]][]) {

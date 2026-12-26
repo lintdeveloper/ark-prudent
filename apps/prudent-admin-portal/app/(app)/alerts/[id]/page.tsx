@@ -1,4 +1,5 @@
 import { AlertScreen } from '@ark-prudent/portal-kit/screens';
+import { PORTAL } from '../../../../lib/portal';
 import * as actions from '../../../actions';
 
 export const metadata = { title: 'Alert' };
@@ -9,5 +10,5 @@ type Props = {
 };
 
 export default function Page({ params, searchParams }: Props) {
-  return <AlertScreen params={params} searchParams={searchParams} actions={actions} />;
+  return <AlertScreen portal={PORTAL} params={params} searchParams={searchParams} actions={actions} />;
 }

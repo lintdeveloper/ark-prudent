@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isIsoDate,
   parseNaira,
+  readAlert,
   readAmendment,
   readDecimal,
   readEvidence,
@@ -326,5 +327,44 @@ describe('readShownFinding: the finding as the page showed it, verbatim', () => 
   });
   it('is stale when the page sent no finding at all', () => {
     expect(readShownFinding(form({}), 'e.')).toEqual({ ok: false, error: 'stale_form' });
+  });
+});
+
+describe('readAlert', () => {
+  const alert = (over: Record<string, string> = {}) =>
+    form({
+      transactionId: 'tx-1',
+      title: 'Permit lapsed',
+      detail: 'Seen at the yard.',
+      severity: 'high',
+      ...over,
+    });
+  it('reads a manual alert', () => {
+    expect(readAlert(alert())).toEqual({
+      ok: true,
+      value: { transactionId: 'tx-1', title: 'Permit lapsed', detail: 'Seen at the yard.', severity: 'high' },
+    });
+  });
+  it.each([
+    ['no title', { title: ' ' }, 'missing_fields'],
+    ['no account of what was seen', { detail: '' }, 'missing_fields'],
+    ['a severity the API does not have', { severity: 'low' }, 'missing_fields'],
+    ['a title over 200 characters', { title: 'x'.repeat(201) }, 'too_long'],
+  ])('refuses %s', (_, over, error) => expect(readAlert(alert(over))).toEqual({ ok: false, error }));
+});
+
+describe('readRecommendation: answering an alert', () => {
+  it('carries the alert it answers, and nothing when there is none', () => {
+    const base = {
+      transactionId: 'tx-1',
+      title: 'Reconcile',
+      detail: 'Match receipts.',
+      priority: 'high',
+      responsible: 'prudent',
+    };
+    const linked = readRecommendation(form({ ...base, alertId: 'alert-1' }));
+    expect(linked.ok && linked.value.alertId).toBe('alert-1');
+    const plain = readRecommendation(form(base));
+    expect(plain.ok && 'alertId' in plain.value).toBe(false);
   });
 });

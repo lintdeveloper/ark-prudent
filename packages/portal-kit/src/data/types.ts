@@ -122,6 +122,8 @@ export type ReportView = {
   id: string;
   reference: string;
   revision: number;
+  /** The API's `updatedAt`, as read: an edit names it, so one made from a stale page is refused. */
+  version: string;
   transaction: { id: string; reference: string; commodity: string; investee: string };
   status: ReportStatus;
   period: { from: string; to: string };
@@ -167,7 +169,12 @@ export type AlertView = {
   severity: 'high' | 'medium';
   status: AlertStatus;
   raisedOn: string;
+  /** Who raised a manual alert, and what they saw; null for one the rules raised. */
+  raisedBy: string | null;
+  detail: string | null;
   observations: { on: string; detail: string; report: string | null }[];
+  /** Back within its condition: by a published report, or when the rules ran again. */
+  cleared: { on: string; report: string | null } | null;
   acknowledged: { by: string; on: string; note: string | null } | null;
   resolved: { by: string; on: string; note: string } | null;
 };
@@ -182,10 +189,16 @@ export type RecommendationView = {
   /** Required when the investee is responsible: the API refuses an investee action without one. */
   dueDate: string | null;
   status: 'open' | 'done' | 'withdrawn';
+  /** Open and past its due date, as the API computes it. */
+  overdue: boolean;
+  /** The alert it answers, if any. */
+  alertId: string | null;
   recordedBy: string;
   recordedOn: string;
-  /** How it was confirmed, once done. */
-  closureNote: string | null;
+  /** The investee's one response (it agrees or not; it changes no status). */
+  response: { by: string; on: string; text: string } | null;
+  /** How it closed: done with a note confirming it, or withdrawn with a reason. */
+  closed: { by: string; on: string; note: string } | null;
 };
 
 export type MilestoneView = {
@@ -254,6 +267,8 @@ export const FORM_ERROR_CODES = [
   'file_too_large',
   'file_type_not_allowed',
   'stale_form',
+  'response_required',
+  'too_long',
 ] as const;
 export type FormErrorCode = (typeof FORM_ERROR_CODES)[number];
 export type ActionError = ErrorCode | FormErrorCode;
@@ -277,7 +292,7 @@ export interface PortalData {
   report(id: string): Promise<ReportView | undefined>;
   alerts(filter?: { status?: AlertStatus; transactionId?: string }): Promise<AlertView[]>;
   alert(id: string): Promise<AlertView | undefined>;
-  recommendations(filter?: { transactionId?: string }): Promise<RecommendationView[]>;
+  recommendations(filter?: { transactionId?: string; alertId?: string }): Promise<RecommendationView[]>;
   milestones(filter?: { transactionId?: string }): Promise<MilestoneView[]>;
   market(transactionId: string): Promise<MarketView | undefined>;
   activity(filter?: { transactionId?: string; limit?: number }): Promise<ActivityView[]>;
@@ -296,7 +311,8 @@ export interface PortalData {
     summary: string;
   }): Promise<ActionResult & { id?: string }>;
   /** Replaces a draft's content; its findings and evidence are left as they are. */
-  updateReport(id: string, input: ReportContentInput): Promise<ActionResult>;
+  /** `expected` is the version the form was read at; the API refuses `report_changed` if it moved. */
+  updateReport(id: string, input: ReportContentInput, expected: string): Promise<ActionResult>;
   /** A new draft revision of a published report, carrying its findings forward. */
   amendReport(
     previousId: string,
@@ -330,8 +346,21 @@ export interface PortalData {
       responsible: 'investee' | 'prudent' | 'investor';
       /** Required for an investee action (the form checks it first). */
       dueDate?: string;
+      /** The alert it answers. */
+      alertId?: string;
     },
   ): Promise<ActionResult>;
+  /** Prudent raises an alert from what it saw (a manual alert). */
+  raiseAlert(
+    transactionId: string,
+    input: { title: string; detail: string; severity: 'medium' | 'high' },
+  ): Promise<ActionResult & { id?: string }>;
+  /** Runs the scheduled alert rules now (an administrator's action). */
+  runAlertRules(): Promise<ActionResult>;
+  /** `reason` says why it no longer stands; the API refuses an empty one. */
+  withdrawRecommendation(id: string, reason: string): Promise<ActionResult>;
+  /** The investee's one response, agreeing or not. */
+  respondToRecommendation(id: string, response: string): Promise<ActionResult>;
   /** `note` says how the action was confirmed; the API refuses an empty one. */
   completeRecommendation(id: string, note: string): Promise<ActionResult>;
   /** The organisation's own contact details. The address is Prudent's to change, with a reason. */

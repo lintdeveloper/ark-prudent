@@ -1,22 +1,29 @@
 import {
   Button,
+  ButtonLink,
   Card,
+  EmptyState,
+  IconPlus,
   IdChip,
   ListPanel,
   PageHeading,
   RecordHeader,
+  SelectField,
   SummaryList,
   TextAreaField,
+  TextField,
 } from '@ark-prudent/ui';
 import { notFound } from 'next/navigation.js';
+import { can } from '../auth/permissions.js';
 import { PageCrumb } from '../client/index.js';
 import type { AlertStatus as AlertStatusValue } from '../data/types.js';
 import type { PortalId } from '../lib/portals.js';
 import { requireMember } from '../server/member.js';
 import { formatDate, one, type SearchParams } from '../views/format.js';
-import { AlertList } from '../views/lists.js';
+import { AlertList, RecommendationList } from '../views/lists.js';
 import { ActionMessages, Ref, TextLink } from '../views/primitives.js';
 import { AlertStatusPill, Severity } from '../views/status.js';
+import { AddRecommendation, RecommendationActions } from './recommendations.js';
 import type { IdParams, PortalActions } from './shared.js';
 import { Filters } from './shared.js';
 
@@ -30,51 +37,79 @@ export const ALERT_FILTERS: { value?: AlertStatusValue; label: string }[] = [
 export async function AlertsScreen({
   portal,
   searchParams,
+  actions = {},
 }: {
   portal: PortalId;
   searchParams: SearchParams;
+  actions?: PortalActions;
 }) {
   const q = await searchParams;
-  const { data } = await requireMember(portal);
+  const { data, viewer } = await requireMember(portal);
   const all = await data.alerts();
   const status = ALERT_FILTERS.find((t) => t.value === one(q.status))?.value;
   const items = status ? all.filter((a) => a.status === status) : all;
   return (
     <>
       <PageHeading title="Risk alerts" />
+      <ActionMessages searchParams={searchParams} />
       <ListPanel
         label="Risk alerts"
         toolbar={
-          <Filters
-            base="/alerts"
-            current={status}
-            items={ALERT_FILTERS.map((t) => ({
-              ...t,
-              count: t.value ? all.filter((a) => a.status === t.value).length : all.length,
-            }))}
-          />
+          <>
+            <Filters
+              base="/alerts"
+              current={status}
+              items={ALERT_FILTERS.map((t) => ({
+                ...t,
+                count: t.value ? all.filter((a) => a.status === t.value).length : all.length,
+              }))}
+            />
+            {portal === 'admin' ? (
+              <span className="ml-auto flex items-center gap-2">
+                {can(viewer, 'runAlertRules') && actions.runAlertRules ? (
+                  <form action={actions.runAlertRules}>
+                    <input type="hidden" name="back" value="/alerts" />
+                    <Button type="submit" variant="secondary" size="sm">
+                      Run the rules now
+                    </Button>
+                  </form>
+                ) : null}
+                {can(viewer, 'raiseAlert') ? (
+                  <ButtonLink href="/alerts/new" size="sm">
+                    <IconPlus size={16} />
+                    Raise an alert
+                  </ButtonLink>
+                ) : null}
+              </span>
+            ) : null}
+          </>
         }
       >
-        <AlertList items={items} linked={portal === 'admin'} />
+        <AlertList items={items} />
       </ListPanel>
     </>
   );
 }
 
 export async function AlertScreen({
+  portal,
   params,
   searchParams,
-  actions,
+  actions = {},
 }: {
+  portal: PortalId;
   params: IdParams;
   searchParams: SearchParams;
-  actions: PortalActions;
+  actions?: PortalActions;
 }) {
   const { id } = await params;
-  const { data } = await requireMember('admin');
+  const { data, viewer } = await requireMember(portal);
   const a = await data.alert(id);
   if (!a) notFound();
+  const admin = portal === 'admin';
   const back = `/alerts/${id}`;
+  const recs = await data.recommendations({ transactionId: a.transaction.id, alertId: a.id });
+  const tx = admin ? await data.transaction(a.transaction.id) : undefined;
   return (
     <>
       <PageCrumb label={a.title} />
@@ -92,25 +127,60 @@ export async function AlertScreen({
           </>
         }
         title={a.title}
-        meta={`${a.transaction.investee} · raised ${formatDate(a.raisedOn)}`}
+        meta={`${a.transaction.investee} · raised ${formatDate(a.raisedOn)}${a.raisedBy ? ` by ${a.raisedBy}` : ''}`}
       />
       <ActionMessages searchParams={searchParams} />
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex flex-col gap-6">
-          <Card title="Seen" count={a.observations.length} padded={false}>
-            <ol className="flex flex-col divide-y divide-surface-faint">
-              {a.observations.map((o, i) => (
-                <li key={i} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 px-5 py-3.5">
-                  <span className="text-label-sm-normal text-surface-subtle">{formatDate(o.on)}</span>
-                  <span className="flex flex-col gap-0.5">
-                    <span className="text-body-sm-medium text-surface-bold">{o.detail}</span>
-                    <span className="text-label-xs-normal text-surface-subtle">
-                      {o.report ? <Ref className="text-surface-subtle">{o.report}</Ref> : 'Market data check'}
+          {a.detail ? (
+            <Card title="What Prudent saw">
+              <p className="max-w-prose whitespace-pre-line text-body-base-normal text-surface-bold">
+                {a.detail}
+              </p>
+            </Card>
+          ) : null}
+          {a.observations.length > 0 ? (
+            <Card title="Seen" count={a.observations.length} padded={false}>
+              <ol className="flex flex-col divide-y divide-surface-faint">
+                {a.observations.map((o, i) => (
+                  <li key={i} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 px-5 py-3.5">
+                    <span className="text-label-sm-normal text-surface-subtle">{formatDate(o.on)}</span>
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-body-sm-medium text-surface-bold">{o.detail}</span>
+                      <span className="text-label-xs-normal text-surface-subtle">
+                        {o.report ? (
+                          <Ref className="text-surface-subtle">{o.report}</Ref>
+                        ) : a.rule === 'milestone_overdue' ? (
+                          'Milestone check'
+                        ) : (
+                          'Market data check'
+                        )}
+                      </span>
                     </span>
-                  </span>
-                </li>
-              ))}
-            </ol>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          ) : null}
+          <Card title="Recommendations" count={recs.length} padded={false}>
+            <RecommendationList
+              items={recs}
+              empty="Nothing has been recommended in answer to this alert yet."
+              action={(r) => (
+                <RecommendationActions r={r} portal={portal} viewer={viewer} actions={actions} back={back} />
+              )}
+            />
+            {admin &&
+            can(viewer, 'addRecommendation') &&
+            tx?.status === 'active' &&
+            actions.addRecommendation ? (
+              <AddRecommendation
+                txId={a.transaction.id}
+                alertId={a.id}
+                back={back}
+                action={actions.addRecommendation}
+              />
+            ) : null}
           </Card>
           <Card title="History">
             <SummaryList
@@ -122,6 +192,14 @@ export async function AlertScreen({
                     ? `${a.acknowledged.by}, ${formatDate(a.acknowledged.on)}${a.acknowledged.note ? `: ${a.acknowledged.note}` : ''}`
                     : 'Not yet',
                 },
+                ...(a.cleared
+                  ? [
+                      {
+                        label: 'Back within its condition',
+                        value: `${formatDate(a.cleared.on)}${a.cleared.report ? `, by ${a.cleared.report}` : ''}`,
+                      },
+                    ]
+                  : []),
                 {
                   label: 'Resolved',
                   value: a.resolved
@@ -132,7 +210,7 @@ export async function AlertScreen({
             />
           </Card>
         </div>
-        {a.status !== 'resolved' ? (
+        {admin && a.status !== 'resolved' && actions.resolveAlert && actions.acknowledgeAlert ? (
           <aside className="flex flex-col gap-6 lg:sticky lg:top-6">
             <Card title="Resolve">
               <form action={actions.resolveAlert} className="flex flex-col gap-3">
@@ -174,6 +252,75 @@ export async function AlertScreen({
           </aside>
         ) : null}
       </div>
+    </>
+  );
+}
+
+/** Prudent raises an alert from what it saw: one the rules would not raise on their own. */
+export async function NewAlertScreen({
+  searchParams,
+  actions,
+}: {
+  searchParams: SearchParams;
+  actions: PortalActions;
+}) {
+  const q = await searchParams;
+  const { data, viewer } = await requireMember('admin');
+  const txs = (await data.transactions()).filter((t) => t.status === 'active');
+  const chosen = one(q.transactionId);
+  return (
+    <>
+      <PageCrumb label="Raise an alert" />
+      <PageHeading
+        title="Raise an alert"
+        description="For something a visit or a conversation showed that the rules would not catch. The investor and investee see it on their transaction."
+      />
+      <ActionMessages searchParams={searchParams} />
+      {!can(viewer, 'raiseAlert') || !actions.raiseAlert ? (
+        <Card>
+          <EmptyState
+            title="Your role cannot raise alerts"
+            description="An analyst or administrator raises them; anyone at Prudent can acknowledge and resolve them."
+          />
+        </Card>
+      ) : (
+        <Card>
+          <form action={actions.raiseAlert} className="flex flex-col gap-5">
+            <input
+              type="hidden"
+              name="back"
+              value={`/alerts/new${chosen ? `?transactionId=${chosen}` : ''}`}
+            />
+            <SelectField
+              label="Transaction"
+              name="transactionId"
+              defaultValue={chosen}
+              required
+              placeholder="Choose a transaction"
+              options={txs.map((t) => ({
+                value: t.id,
+                label: `${t.reference} · ${t.investee.name}, ${t.commodity.toLowerCase()}`,
+              }))}
+            />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
+              <TextField label="What it is about" name="title" required maxLength={200} />
+              <SelectField
+                label="Severity"
+                name="severity"
+                defaultValue="medium"
+                options={[
+                  { value: 'medium', label: 'Medium' },
+                  { value: 'high', label: 'High' },
+                ]}
+              />
+            </div>
+            <TextAreaField label="What you saw" name="detail" rows={5} required maxLength={4000} />
+            <div>
+              <Button type="submit">Raise the alert</Button>
+            </div>
+          </form>
+        </Card>
+      )}
     </>
   );
 }

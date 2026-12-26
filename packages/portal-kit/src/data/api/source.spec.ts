@@ -205,6 +205,27 @@ describe('apiData actions', () => {
       ...f,
     }) as Parameters<ReturnType<typeof apiData>['addFinding']>[1];
 
+  it('saves edited content naming the version the page was read at', async () => {
+    const update = vi.fn(() => Promise.resolve(report({ status: 'draft' })));
+    const data = apiData(fakeApi({ reports: { update } }), prudent);
+    const input = {
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-31',
+      visitDates: ['2026-12-10'],
+      siteLocation: 'Kano',
+      summary: 'Counted.',
+      verifiedVolume: null,
+    };
+    expect(await data.updateReport('r-1', input, '2026-12-26T10:00:00.000Z')).toEqual({
+      ok: true,
+      notice: 'report_updated',
+    });
+    expect(update).toHaveBeenCalledWith(
+      'r-1',
+      expect.objectContaining({ expectedUpdatedAt: '2026-12-26T10:00:00.000Z', summary: 'Counted.' }),
+    );
+  });
+
   it('removes the finding the page showed, and refuses when the list changed under it', async () => {
     const update = vi.fn(() => Promise.resolve(report({ status: 'draft' })));
     const data = apiData(
