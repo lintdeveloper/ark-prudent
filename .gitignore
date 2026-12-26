@@ -20,3 +20,6 @@ var/
 
 # Demo credentials written by `pnpm demo:credentials` (ARK-32): never committed
 demo-credentials*.txt
+
+# CycloneDX SBOMs written by `pnpm sbom:build` (ARK-42): build output, archived by CI
+sbom/

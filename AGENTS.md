@@ -51,6 +51,8 @@ pnpm build | typecheck | lint | test | boundaries | docs:check | format:check
 pnpm test:integration               # needs the database
 pnpm test:e2e                       # needs the database AND a fresh `pnpm build` (it runs dist/)
 pnpm --filter @ark-prudent/database db:drift   # schema.prisma vs the migrated database
+pnpm deps:audit                     # fails on a high or critical advisory (ADR-040)
+pnpm sbom:build                     # CycloneDX SBOM per app into sbom/ (not `pnpm sbom`, pnpm's own command)
 ```
 
 `pnpm --filter <app> dev` does **not** build the packages it imports. Use `pnpm dev:<app>`, or
@@ -67,6 +69,8 @@ pnpm --filter @ark-prudent/database db:drift   # schema.prisma vs the migrated d
 3. **A new guard has been seen to fail.** Break it deliberately, confirm the break actually applied,
    watch the specific test go red, then restore.
 4. **After a schema change:** a new migration, `pnpm db:migrate`, then `db:drift` exits 0.
+   **After a dependency change:** `pnpm deps:audit` exits 0, or the exception is in
+   `security/audit-allowlist.json` with a reason and an expiry.
 5. **Docs describe the change** in the same commit: the API overview, security foundation, and the
    decision register if a decision moved. Docs describe what is implemented, never what is planned.
 6. **Re-run steps 2–3 after your last edit.**
