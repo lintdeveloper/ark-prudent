@@ -1,0 +1,44 @@
+'use server';
+
+import { formActions } from '@ark-prudent/portal-kit';
+import { PORTAL } from '../lib/portal';
+
+// Every change Prudent staff make from this portal. Next checks each call's Origin; the data layer
+// refuses anything the person's role may not do, with the API's own error codes.
+const kit = formActions(PORTAL);
+
+export async function submitReport(form: FormData) {
+  return kit.submitReport(form);
+}
+
+export async function returnReport(form: FormData) {
+  return kit.returnReport(form);
+}
+
+export async function publishReport(form: FormData) {
+  return kit.publishReport(form);
+}
+
+export async function createReport(form: FormData) {
+  return kit.createReport(form);
+}
+
+export async function acknowledgeAlert(form: FormData) {
+  return kit.acknowledgeAlert(form);
+}
+
+export async function resolveAlert(form: FormData) {
+  return kit.resolveAlert(form);
+}
+
+export async function recordRepayment(form: FormData) {
+  return kit.recordRepayment(form);
+}
+
+export async function addRecommendation(form: FormData) {
+  return kit.addRecommendation(form);
+}
+
+export async function completeRecommendation(form: FormData) {
+  return kit.completeRecommendation(form);
+}

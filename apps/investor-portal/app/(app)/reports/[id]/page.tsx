@@ -1,0 +1,10 @@
+import { ReportScreen } from '@ark-prudent/portal-kit';
+import { PORTAL } from '../../../../lib/portal';
+
+export const metadata = { title: 'Report' };
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default function Page({ params, searchParams }: Props) {
+  return <ReportScreen portal={PORTAL} params={params} searchParams={searchParams} />;
+}

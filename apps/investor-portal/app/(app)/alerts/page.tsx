@@ -1,0 +1,10 @@
+import { AlertsScreen } from '@ark-prudent/portal-kit';
+import { PORTAL } from '../../../lib/portal';
+
+export const metadata = { title: 'Alerts' };
+
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default function Page({ searchParams }: Props) {
+  return <AlertsScreen portal={PORTAL} searchParams={searchParams} />;
+}

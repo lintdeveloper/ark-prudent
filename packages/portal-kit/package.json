@@ -1,0 +1,58 @@
+{
+  "name": "@ark-prudent/portal-kit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Server side shared by the three portals: the sealed session cookie, admission per portal, and the sign-in, invitation and password-reset form handlers (ADR-018).",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./proxy": {
+      "types": "./dist/proxy.d.ts",
+      "default": "./dist/proxy.js"
+    },
+    "./handlers": {
+      "types": "./dist/handlers.d.ts",
+      "default": "./dist/handlers.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ark-prudent/api-client": "workspace:*",
+    "@ark-prudent/contracts": "workspace:*",
+    "@ark-prudent/validation": "workspace:*",
+    "zod": "4.6.7",
+    "@ark-prudent/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@ark-prudent/eslint-config": "workspace:*",
+    "@ark-prudent/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "eslint": "10.17.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "next": "^16.0.0",
+    "react": "^19.0.0"
+  },
+  "type": "module"
+}

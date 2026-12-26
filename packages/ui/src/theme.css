@@ -1,0 +1,63 @@
+/*
+ * The portals' design system: the published token package (colour, type, spacing, radius) plus
+ * Tailwind v4. Every colour is a semantic utility (bg-surface-faint, text-brand-bold, …) resolved
+ * through CSS variables; nothing in a component hard-codes a hex or uses Tailwind's default palette.
+ *
+ * Theme selection lives on <html> (see PORTAL_THEME_ATTRIBUTES): Light, Neutral, Teal accent,
+ * default radius, Inter. The accent is Prudent's; status colours never depend on it.
+ */
+@import "tailwindcss";
+@import "@tushe-abdulqahar/tokens/tokens.css";
+@import "@tushe-abdulqahar/tokens/theme-map.css";
+@import "@tushe-abdulqahar/tokens/utilities.css";
+@import "@tushe-abdulqahar/tokens/text-styles.css";
+
+/* The shared components live beside this file; each portal adds its own app/ directory. */
+@source "./";
+
+:root {
+  /* Inter is loaded by next/font in each portal's root layout and exposed as --font-inter. */
+  --font-preset-5: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+@theme inline {
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+html {
+  @apply font-sans;
+}
+
+body {
+  @apply bg-surface-faint text-surface-bold antialiased;
+}
+
+/*
+ * The token package ships border colours as custom utilities (border-surface-faint, …) and no
+ * divide-* variants, so `divide-surface-faint` generated nothing and list dividers fell back to
+ * currentColor — black. These colour the same children divide-y draws a border on.
+ */
+@utility divide-surface-faint {
+  & > :not(:last-child) {
+    border-color: var(--semantics-surface-border-surface-faint);
+  }
+}
+
+@utility divide-surface-subtle {
+  & > :not(:last-child) {
+    border-color: var(--semantics-surface-border-surface-subtle);
+  }
+}
+
+/*
+ * `rail:` — the sidebar is collapsed to its icon rail. Only from md up: below that the same links
+ * sit in the phone menu, which must always show their words, whatever the saved sidebar state.
+ * The state is the `data-sidebar` attribute on the shell's root (see AppShell).
+ */
+@custom-variant rail {
+  @media (width >= 48rem) {
+    &:where([data-sidebar="collapsed"] *) {
+      @slot;
+    }
+  }
+}
