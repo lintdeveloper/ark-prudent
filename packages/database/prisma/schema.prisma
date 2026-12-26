@@ -23,27 +23,28 @@ model Tenant {
   status    String   @default("active") @db.VarChar(20)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  idempotencyRecords    IdempotencyRecord[]
-  outboxEvents          OutboxEvent[]
-  auditHead             AuditChainHead?
-  auditEvents           AuditEvent[]
-  auditSeals            AuditSeal[]
-  organizations         Organization[]
-  users                 User[]
-  memberships           OrganizationMembership[]
-  transactions          Transaction[]
-  accessGrants          TransactionAccessGrant[]
-  repayments            PrincipalRepayment[]
-  authUsers             AuthUser[]
-  invitations           Invitation[]
-  monitoringReports     MonitoringReport[]
-  monitoringEvidence    MonitoringEvidence[]
-  reportReturns         MonitoringReportReturn[]
-  riskAlerts            RiskAlert[]
-  alertObservations     RiskAlertObservation[]
-  recommendations       Recommendation[]
-  milestones            Milestone[]
-  transactionAmendments TransactionAmendment[]
+  idempotencyRecords      IdempotencyRecord[]
+  outboxEvents            OutboxEvent[]
+  auditHead               AuditChainHead?
+  auditEvents             AuditEvent[]
+  auditSeals              AuditSeal[]
+  organizations           Organization[]
+  users                   User[]
+  memberships             OrganizationMembership[]
+  transactions            Transaction[]
+  accessGrants            TransactionAccessGrant[]
+  repayments              PrincipalRepayment[]
+  authUsers               AuthUser[]
+  invitations             Invitation[]
+  monitoringReports       MonitoringReport[]
+  monitoringEvidence      MonitoringEvidence[]
+  reportReturns           MonitoringReportReturn[]
+  riskAlerts              RiskAlert[]
+  alertObservations       RiskAlertObservation[]
+  recommendations         Recommendation[]
+  milestones              Milestone[]
+  transactionAmendments   TransactionAmendment[]
+  notificationPreferences NotificationPreference[]
 
   @@map("tenants")
 }
@@ -138,6 +139,20 @@ model AuditSeal {
   @@map("audit_seals")
 }
 
+/// One person's choice of what reaches them by email (ADR-041). No row means the defaults: nothing
+/// is emailed. Row-level security lets a person read and write only their own row.
+model NotificationPreference {
+  userId      String   @id @map("user_id") @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  alertEmails Boolean  @default(false) @map("alert_emails")
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@map("notification_preferences")
+}
+
 // ---------------------------------------------------------------------------------------------
 // Prudent Monitoring domain (ADR-023). Money is integer kobo (BigInt), never floating point.
 // Record-level RLS, CHECKs and the repayment/grant guards live in the migration SQL.
@@ -213,6 +228,7 @@ model User {
   recommendationsCreated  Recommendation[]         @relation("RecommendationCreatedBy")
   recommendationsAnswered Recommendation[]         @relation("RecommendationRespondedBy")
   recommendationsClosed   Recommendation[]         @relation("RecommendationClosedBy")
+  notificationPreference  NotificationPreference?
   milestonesCreated       Milestone[]              @relation("MilestoneCreatedBy")
   milestonesAchieved      Milestone[]              @relation("MilestoneAchievedBy")
   milestonesCancelled     Milestone[]              @relation("MilestoneCancelledBy")
