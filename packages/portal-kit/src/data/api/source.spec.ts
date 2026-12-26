@@ -1,7 +1,7 @@
 import { PrudentApiError } from '@ark-prudent/api-client';
 import { describe, expect, it, vi } from 'vitest';
 import type { Viewer } from '../types.js';
-import { apiData, refusal } from './source.js';
+import { apiData, milestoneRefusal, refusal } from './source.js';
 import { alert, entry, report, transaction, TX, TX2 } from './fixtures.spec-data.js';
 
 const page = <T>(items: T[]) => Promise.resolve({ items, perPage: 100, nextCursor: null });
@@ -437,5 +437,54 @@ describe('apiData actions', () => {
       notice: 'contact_saved',
     });
     expect(updateContact).toHaveBeenCalledWith('org-i', { email: 'a@b.co', phone: '+234 800' });
+  });
+});
+
+describe('milestones', () => {
+  const fieldError = (field: string, code = 'invalid_value') =>
+    new PrudentApiError(
+      400,
+      { code: 'validation_failed', message: 'x', fields: [{ field, code, message: 'x' }] } as never,
+      'corr-1',
+    );
+
+  it('names the rule a field error stands for, so the form can say what to fix', () => {
+    expect(milestoneRefusal(fieldError('dueDate'))).toEqual({ ok: false, error: 'due_outside_term' });
+    expect(milestoneRefusal(fieldError('targetAmount'))).toEqual({
+      ok: false,
+      error: 'target_above_capital',
+    });
+    expect(milestoneRefusal(fieldError('reportId'))).toEqual({ ok: false, error: 'report_not_citable' });
+    expect(milestoneRefusal(fieldError('title'))).toEqual({ ok: false, error: 'nothing_changed' });
+    // A length or format problem is not one of those rules: it stays the general refusal.
+    expect(milestoneRefusal(fieldError('title', 'too_long'))).toEqual({
+      ok: false,
+      error: 'validation_failed',
+    });
+    expect(milestoneRefusal(apiError(409, 'milestone_not_open'))).toEqual({
+      ok: false,
+      error: 'milestone_not_open',
+    });
+  });
+
+  it('sends each kind only its own target', async () => {
+    const set = vi.fn(() => Promise.resolve({ id: 'm-1' }));
+    const data = apiData(fakeApi({ milestones: { set } }), prudent);
+    const base = { title: 'T', dueDate: '2027-01-10' };
+    await data.setMilestone('tx-1', { kind: 'procurement', ...base, targetVolume: '100', targetAmount: '5' });
+    await data.setMilestone('tx-1', { kind: 'repayment', ...base, targetAmount: '300', targetVolume: '9' });
+    await data.setMilestone('tx-1', { kind: 'activity', ...base, description: 'Lease signed' });
+    expect(set.mock.calls).toEqual([
+      ['tx-1', { kind: 'procurement', ...base, targetVolume: '100' }],
+      ['tx-1', { kind: 'repayment', ...base, targetAmount: '300' }],
+      ['tx-1', { kind: 'activity', ...base, description: 'Lease signed' }],
+    ]);
+  });
+
+  it('confirms with the cited report, and leaves an empty note out', async () => {
+    const achieve = vi.fn(() => Promise.resolve({}));
+    const data = apiData(fakeApi({ milestones: { achieve } }), prudent);
+    expect(await data.confirmMilestone('m-1', 'r-1')).toEqual({ ok: true, notice: 'milestone_confirmed' });
+    expect(achieve).toHaveBeenCalledWith('m-1', { reportId: 'r-1' });
   });
 });

@@ -212,6 +212,50 @@ export type MilestoneView = {
   progressPct: number;
   status: 'upcoming' | 'overdue' | 'achieved' | 'cancelled';
   daysToDue: number;
+  description: string | null;
+  /** The raw target, for a revision form: a volume in `unit`, or kobo. */
+  targetVolume: string | null;
+  targetAmount: Kobo | null;
+  unit: string | null;
+  /** When the verified record shows it met, and whether that was after the due date. */
+  achievedOn: string | null;
+  late: boolean | null;
+  /** What the progress figure rests on: the current verified report, or the crossing repayment. */
+  basis:
+    | { kind: 'report'; report: { id: string; reference: string }; periodEnd: string }
+    | { kind: 'repayment'; receivedOn: string }
+    | null;
+  /** An activity confirmed by Prudent, citing a published report. */
+  confirmed: {
+    by: string;
+    on: string;
+    report: { id: string; reference: string };
+    note: string | null;
+  } | null;
+  cancelled: { by: string; on: string; reason: string } | null;
+  setBy: string;
+  setOn: string;
+};
+
+export type MilestoneInput = {
+  kind: MilestoneView['kind'];
+  title: string;
+  description?: string;
+  dueDate: string;
+  /** Procurement only: a decimal volume in the transaction's unit. */
+  targetVolume?: string;
+  /** Repayment only. */
+  targetAmount?: Kobo;
+};
+
+/** A change to an open milestone: only what differs is sent, and the reason is always required. */
+export type MilestoneRevision = {
+  title?: string;
+  description?: string | null;
+  dueDate?: string;
+  targetVolume?: string;
+  targetAmount?: Kobo;
+  reason: string;
 };
 
 export type MarketView = {
@@ -269,6 +313,12 @@ export const FORM_ERROR_CODES = [
   'stale_form',
   'response_required',
   'too_long',
+  'invalid_target',
+  'target_not_applicable',
+  'due_outside_term',
+  'target_above_capital',
+  'report_not_citable',
+  'nothing_changed',
 ] as const;
 export type FormErrorCode = (typeof FORM_ERROR_CODES)[number];
 export type ActionError = ErrorCode | FormErrorCode;
@@ -294,6 +344,7 @@ export interface PortalData {
   alert(id: string): Promise<AlertView | undefined>;
   recommendations(filter?: { transactionId?: string; alertId?: string }): Promise<RecommendationView[]>;
   milestones(filter?: { transactionId?: string }): Promise<MilestoneView[]>;
+  milestone(id: string): Promise<MilestoneView | undefined>;
   market(transactionId: string): Promise<MarketView | undefined>;
   activity(filter?: { transactionId?: string; limit?: number }): Promise<ActivityView[]>;
   organizations(filter?: { type?: OrganizationType }): Promise<OrganizationView[]>;
@@ -337,6 +388,11 @@ export interface PortalData {
     transactionId: string,
     input: { reference: string; amount: Kobo; receivedOn: string },
   ): Promise<ActionResult>;
+  setMilestone(transactionId: string, input: MilestoneInput): Promise<ActionResult & { id?: string }>;
+  reviseMilestone(id: string, input: MilestoneRevision): Promise<ActionResult>;
+  /** An activity, confirmed by citing a published report on its transaction. */
+  confirmMilestone(id: string, reportId: string, note?: string): Promise<ActionResult>;
+  cancelMilestone(id: string, reason: string): Promise<ActionResult>;
   addRecommendation(
     transactionId: string,
     input: {

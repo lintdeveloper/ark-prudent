@@ -24,6 +24,10 @@ export const ACTION_NOTICES: Record<string, string> = {
   recommendation_added: 'Recommendation recorded.',
   recommendation_done: 'Recommendation marked done.',
   recommendation_withdrawn: 'Recommendation withdrawn.',
+  milestone_set: 'Milestone set. The investor and investee see it with its progress.',
+  milestone_revised: 'Milestone revised. The change and its reason are in the audit trail.',
+  milestone_confirmed: 'Milestone confirmed as achieved.',
+  milestone_cancelled: 'Milestone cancelled.',
   recommendation_answered: 'Your response is recorded. Prudent sees it with the recommendation.',
   alert_raised: 'Alert raised. The investor and investee see it on their transaction.',
   alert_rules_run: 'The alert rules ran across the book. Anything they found is listed below.',
@@ -66,6 +70,19 @@ export const ACTION_ERRORS: Partial<Record<ActionError, string>> = {
   file_type_not_allowed: 'Attach a PDF, JPEG, PNG or WEBP file.',
   stale_form: 'The report changed since this page loaded. Look again and retry.',
   response_required: 'Write your response first.',
+  invalid_target:
+    'Enter the target as a positive number: tonnes (or the transaction’s unit) for procurement, naira for repayment.',
+  target_not_applicable:
+    'Only a procurement milestone has a volume and only a repayment milestone an amount. Clear the other target.',
+  due_outside_term: 'The due date must fall within the transaction’s term.',
+  target_above_capital: 'A repayment target cannot exceed the capital deployed.',
+  report_not_citable: 'Cite a published report on this transaction.',
+  nothing_changed: 'Nothing would change. Edit a field before saving.',
+  milestone_not_open: 'This milestone is final: it was confirmed or cancelled.',
+  milestone_met:
+    'The verified figures meet this milestone, so it cannot be cancelled. Revise it if its target or date was set wrong.',
+  milestone_met_by_data:
+    'A procurement or repayment milestone is met by verified data, not confirmed by hand.',
   too_long: 'That is longer than this field allows.',
   recommendation_already_answered: 'This recommendation already has your response; it can be given once.',
   report_changed: 'Someone changed this report at the same moment. Look again and retry.',

@@ -241,7 +241,15 @@ export async function TransactionScreen({
         ) : null}
 
         {tab === 'milestones' ? (
-          <ListPanel>
+          <ListPanel
+            toolbar={
+              admin && active && can(viewer, 'setMilestone') ? (
+                <span className="ml-auto">
+                  <TextLink href={`/milestones/new?transactionId=${id}`}>Set a milestone</TextLink>
+                </span>
+              ) : undefined
+            }
+          >
             <MilestoneList items={milestones} showTransaction={false} />
           </ListPanel>
         ) : null}

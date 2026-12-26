@@ -1107,3 +1107,216 @@ describe('alerts and recommendations: raised, answered and closed across the thr
     expect((await page(admin, prudentAdmin, '/alerts')).html).toContain('Fumigation certificate filed');
   });
 });
+
+describe('milestones: set, revised, met by a published report, confirmed and final, across the portals', () => {
+  const ADMIN = 3221;
+  const INVESTOR = 3222;
+  const INVESTEE = 3223;
+  const admin = `http://127.0.0.1:${ADMIN}`;
+  const investor = `http://127.0.0.1:${INVESTOR}`;
+  const investee = `http://127.0.0.1:${INVESTEE}`;
+  let portals: Started[] = [];
+  // No other scenario in this file touches Horizon's transaction (term 15 Oct 2026 – 15 Apr 2027, ₦50m).
+  const horizon = () => sampleTransactionId(T, 'TX-HORIZON-SOYBEANS');
+
+  beforeAll(async () => {
+    portals = [
+      startPortal('prudent-admin-portal', ADMIN),
+      startPortal('investor-portal', INVESTOR),
+      startPortal('investee-portal', INVESTEE),
+    ];
+    await Promise.all([
+      waitFor(httpOk(`${admin}/api/health`), 'prudent-admin-portal'),
+      waitFor(httpOk(`${investor}/api/health`), 'investor-portal'),
+      waitFor(httpOk(`${investee}/api/health`), 'investee-portal'),
+    ]);
+  });
+  afterAll(async () => {
+    await Promise.all(portals.map((p) => p.stop()));
+  });
+
+  const as = async (origin: string, user: Person) => sessionCookie(await signIn(origin, user))!;
+  const page = async (origin: string, cookie: string, path: string) => {
+    const res = await fetch(`${origin}${path}`, { headers: { cookie }, redirect: 'manual' });
+    return { status: res.status, html: await res.text() };
+  };
+  const post = async (cookie: string, path: string, form: PageForm, values: Record<string, string> = {}) => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(form.fields))
+      if (!(k in values)) for (const one of Array.isArray(v) ? v : [v]) body.append(k, one);
+    for (const [k, v] of Object.entries(values)) body.append(k, v);
+    const res = await fetch(`${admin}${path}`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { cookie, origin: admin },
+      body,
+    });
+    expect(res.status, `POST ${path}`).toBe(303);
+    return new URL(res.headers.get('location')!, admin);
+  };
+  const form = async (cookie: string, path: string, field: string) => {
+    const found = formsWith((await page(admin, cookie, path)).html, field)[0];
+    expect(found, `a form with ${field} on ${path}`).toBeDefined();
+    return found!;
+  };
+  const milestones = () => owner.milestone.findMany({ where: { tenantId: T, transactionId: horizon() } });
+  const milestone = (id: string) => owner.milestone.findUniqueOrThrow({ where: { id } });
+
+  it('sets, revises, is met by a published report, confirms an activity, and refuses to change either after', async () => {
+    const analyst = await as(admin, 'prudent-analyst');
+    const verifier = await as(admin, 'prudent-verifier');
+    const investorA = await as(investor, 'investor-a');
+    const investorB = await as(investor, 'investor-b');
+    const horizonUser = await as(investee, 'horizon-user');
+    const alphaUser = await as(investee, 'alpha-user');
+
+    // 1. The form refuses what the API refuses, in words, and writes nothing.
+    const newPath = `/milestones/new?transactionId=${horizon()}`;
+    const setForm = await form(analyst, newPath, 'kind');
+    const base = { transactionId: horizon(), title: 'Procure 120 t of soybeans', dueDate: '2027-01-31' };
+    for (const [values, error] of [
+      [{ kind: 'repayment', targetAmount: '60,000,000' }, 'target_above_capital'],
+      [{ kind: 'activity', dueDate: '2027-05-01' }, 'due_outside_term'],
+      [{ kind: 'procurement', targetVolume: '120', targetAmount: '5' }, 'target_not_applicable'],
+    ] as const)
+      expect((await post(analyst, newPath, setForm, { ...base, ...values })).searchParams.get('error')).toBe(
+        error,
+      );
+    expect(await milestones()).toHaveLength(0);
+
+    // 2. A procurement milestone and an activity.
+    const setP = await post(analyst, newPath, setForm, { ...base, kind: 'procurement', targetVolume: '120' });
+    expect(setP.searchParams.get('notice')).toBe('milestone_set');
+    const pid = setP.pathname.split('/')[2]!;
+    expect(await milestone(pid)).toMatchObject({
+      kind: 'procurement',
+      status: 'open',
+      dueDate: new Date('2027-01-31'),
+    });
+    expect((await milestone(pid)).targetVolume?.toString()).toBe('120');
+    const setA = await post(analyst, newPath, setForm, {
+      ...base,
+      kind: 'activity',
+      title: 'Warehouse fumigated',
+      dueDate: '2027-01-15',
+      description: 'Fumigation certificate seen on site.',
+    });
+    const aid = setA.pathname.split('/')[2]!;
+    expect(await milestone(aid)).toMatchObject({ kind: 'activity', status: 'open', targetVolume: null });
+
+    // 3. Both parties read them; the other investor and the other investee get a 404.
+    for (const [origin, cookie] of [
+      [investor, investorA],
+      [investee, horizonUser],
+    ] as const) {
+      const detail = await page(origin, cookie, `/milestones/${pid}`);
+      expect(detail.status).toBe(200);
+      expect(detail.html).toContain('Nothing verified yet');
+      expect(formsWith(detail.html, 'reason')).toHaveLength(0);
+      expect((await page(origin, cookie, '/milestones')).html).toContain('Warehouse fumigated');
+    }
+    expect((await page(investor, investorB, `/milestones/${pid}`)).status).toBe(404);
+    expect((await page(investee, alphaUser, `/milestones/${pid}`)).status).toBe(404);
+    // A verifier reviews reports and does not set commitments: no form, and the API agrees.
+    expect((await page(admin, verifier, newPath)).html).toContain('Your role cannot set milestones');
+    expect(formsWith((await page(admin, verifier, `/milestones/${pid}`)).html, 'reason')).toHaveLength(0);
+    expect(
+      (
+        await post(verifier, newPath, setForm, { ...base, kind: 'activity', title: 'Not mine' })
+      ).searchParams.get('error'),
+    ).toBe('forbidden');
+    expect(await milestones()).toHaveLength(2);
+
+    // 4. A revision sends only what changed; an unchanged form is refused.
+    const editPath = `/milestones/${pid}/edit`;
+    const edit = await form(analyst, editPath, 'reason');
+    expect((await post(analyst, editPath, edit, { reason: 'No change' })).searchParams.get('error')).toBe(
+      'nothing_changed',
+    );
+    const revised = await post(analyst, editPath, edit, {
+      targetVolume: '100',
+      reason: 'Revised plan: 100 t',
+    });
+    expect(revised.searchParams.get('notice')).toBe('milestone_revised');
+    expect((await milestone(pid)).targetVolume?.toString()).toBe('100');
+
+    // 5. A report verifying 130 t, drafted and submitted by the analyst, published by the verifier.
+    const drafted = await post(
+      analyst,
+      '/reports/new',
+      await form(analyst, `/reports/new?transactionId=${horizon()}`, 'verifiedVolume'),
+      {
+        transactionId: horizon(),
+        visitDate: '2026-12-24',
+        siteLocation: 'Horizon silo, Kaduna',
+        verifiedVolume: '130',
+        summary: 'Silo dipped and bags counted.',
+      },
+    );
+    const reportId = drafted.pathname.split('/').pop()!;
+    // A draft moves nothing (ADR-030 §1).
+    expect((await page(investee, horizonUser, `/milestones/${pid}`)).html).toContain('Nothing verified yet');
+    await post(
+      analyst,
+      `/reports/${reportId}`,
+      submitFormOf((await page(admin, analyst, `/reports/${reportId}`)).html)!,
+    );
+    const publishForm = formsWith(
+      (await page(admin, verifier, `/reports/${reportId}`)).html,
+      'issuesFound',
+    )[0]!;
+    expect(
+      (await post(verifier, `/reports/${reportId}`, publishForm, { issuesFound: 'no' })).searchParams.get(
+        'notice',
+      ),
+    ).toBe('report_published');
+
+    // 6. Met by data: the investee sees it achieved, though the stored row stays open (ADR-030 §2).
+    const met = await page(investee, horizonUser, `/milestones/${pid}`);
+    expect(met.html).toContain('100%');
+    expect(met.html).toMatch(/on time/);
+    expect((await milestone(pid)).status).toBe('open');
+
+    // 7. Met, so it cannot be cancelled: the page offers only Revise, and a crafted cancel is refused.
+    const metPage = (await page(admin, analyst, `/milestones/${pid}`)).html;
+    expect(formsWith(metPage, 'reason')).toHaveLength(0);
+    expect(metPage).toContain(`/milestones/${pid}/edit`);
+    const cancelForm = await form(analyst, `/milestones/${aid}`, 'reason');
+    const crafted = await post(analyst, `/milestones/${pid}`, cancelForm, { id: pid, reason: 'Not needed' });
+    expect(crafted.searchParams.get('error')).toBe('milestone_met');
+    expect(await milestone(pid)).toMatchObject({ status: 'open', cancelledAt: null });
+    // A target set wrong stays correctable after it was met: raised to 150 t, 130 t no longer meets it.
+    const raised = await post(analyst, editPath, await form(analyst, editPath, 'reason'), {
+      targetVolume: '150',
+      reason: 'The agreed volume was 150 t',
+    });
+    expect(raised.searchParams.get('notice')).toBe('milestone_revised');
+    expect((await milestone(pid)).targetVolume?.toString()).toBe('150');
+    expect((await page(investee, horizonUser, `/milestones/${pid}`)).html).toContain('87%');
+
+    // 8. The activity is confirmed from the published report...
+    const confirmForm = await form(analyst, `/milestones/${aid}`, 'reportId');
+    const confirmed = await post(analyst, `/milestones/${aid}`, confirmForm, {
+      reportId,
+      note: 'Certificate dated 20 Dec.',
+    });
+    expect(confirmed.searchParams.get('notice')).toBe('milestone_confirmed');
+    expect(await milestone(aid)).toMatchObject({
+      status: 'achieved',
+      achievedByReportId: reportId,
+      achievedByUserId: sampleUserId(T, 'prudent-analyst'),
+      achievementNote: 'Certificate dated 20 Dec.',
+    });
+    expect((await page(investee, horizonUser, `/milestones/${aid}`)).html).toContain(
+      'Certificate dated 20 Dec.',
+    );
+
+    // 9. ...and cannot then be cancelled: the form posted anyway is refused, the row unchanged.
+    expect(
+      (
+        await post(analyst, `/milestones/${aid}`, cancelForm, { reason: 'Changed our minds' })
+      ).searchParams.get('error'),
+    ).toBe('milestone_not_open');
+    expect(await milestone(aid)).toMatchObject({ status: 'achieved', cancelledAt: null });
+  });
+});

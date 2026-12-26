@@ -4,6 +4,9 @@ import type { ActionResult, FormErrorCode } from '../data/types.js';
 import {
   field,
   readAlert,
+  readConfirmation,
+  readMilestone,
+  readMilestoneRevision,
   readAmendment,
   readContact,
   readEvidence,
@@ -121,6 +124,33 @@ export function formActions(portal: PortalId) {
       if (refused(input)) return back(form, input);
       const { transactionId, ...recommendation } = input.value;
       back(form, await (await data()).addRecommendation(transactionId, recommendation));
+    },
+    async setMilestone(form: FormData) {
+      const input = readMilestone(form);
+      if (refused(input)) return back(form, input);
+      const { transactionId, ...milestone } = input.value;
+      const result = await (await data()).setMilestone(transactionId, milestone);
+      back(form, result, result.ok && result.id ? `/milestones/${result.id}` : undefined);
+    },
+    async reviseMilestone(form: FormData) {
+      const input = readMilestoneRevision(form);
+      if (refused(input)) return back(form, input);
+      const id = field(form, 'id');
+      const result = await (await data()).reviseMilestone(id, input.value);
+      back(form, result, result.ok ? `/milestones/${id}` : undefined);
+    },
+    async confirmMilestone(form: FormData) {
+      const input = readConfirmation(form);
+      if (refused(input)) return back(form, input);
+      back(
+        form,
+        await (await data()).confirmMilestone(field(form, 'id'), input.value.reportId, input.value.note),
+      );
+    },
+    async cancelMilestone(form: FormData) {
+      const reason = readRequiredText(form, 'reason', 'reason_required');
+      if (refused(reason)) return back(form, reason);
+      back(form, await (await data()).cancelMilestone(field(form, 'id'), reason.value));
     },
     async raiseAlert(form: FormData) {
       const input = readAlert(form);

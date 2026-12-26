@@ -74,3 +74,19 @@ export async function runAlertRules(form: FormData) {
 export async function withdrawRecommendation(form: FormData) {
   return kit.withdrawRecommendation(form);
 }
+
+export async function setMilestone(form: FormData) {
+  return kit.setMilestone(form);
+}
+
+export async function reviseMilestone(form: FormData) {
+  return kit.reviseMilestone(form);
+}
+
+export async function confirmMilestone(form: FormData) {
+  return kit.confirmMilestone(form);
+}
+
+export async function cancelMilestone(form: FormData) {
+  return kit.cancelMilestone(form);
+}

@@ -1,6 +1,6 @@
 # ADR-030: Milestones are agreed targets, met only by verified facts
 
-**Status:** Accepted — built in S1/session-14 and merged to develop (PR #9); not deployed yet; amended by ADR-031
+**Status:** Accepted — built in S1/session-14 and merged to develop (PR #9); met-by-data not cancellable and portal screens S1/session-28; not deployed yet; amended by ADR-031
 **Amended by:** [ADR-031](ADR-031-organizations-and-transaction-amendments.md): a transaction's term can no longer move
 under an open milestone, so the "left out of term by a later change" case in §Consequences no longer arises.
 **Date:** 2026-12-25 · **Session:** S1/session-14
@@ -47,6 +47,17 @@ under an open milestone, so the "left out of term by a later change" case in §C
 3. **Lifecycle.** A milestone is set open. While open it can be revised (title, description, due
    date, target), and each revision requires a reason. The audit entry records every changed field
    with its old and new values. Achieved and cancelled are final. Nothing is deleted.
+   **A milestone met by its data cannot be cancelled (S1/session-28).** A procurement or
+   repayment milestone is never stored as achieved, so the aggregate's own check saw a met one as
+   open and let it be cancelled, turning a target the investee met into "cancelled". Cancel now reads
+   the computed status after the row lock and refuses an achieved one `milestone_met` (meta
+   `status: achieved`). It is deliberately **not** final: progress is read from the current verified
+   report, so a later correction can un-meet it, and it stays **revisable** with a reason, each
+   revision audited old and new. That is how a mistyped target is corrected after a report met it,
+   and how its due date is moved so a term amendment can pass (it is still open in storage, so
+   ADR-031's term checks count it). A first cut of this session also refused revision; review found
+   both consequences and it was narrowed before merge. The database trigger does not repeat the rule,
+   since it would have to recompute progress.
 4. **Its term is the transaction's term.** The due date must fall between the transaction's start
    and maturity. A repayment target cannot exceed the capital deployed.
 5. **Access.** Prudent, the transaction's investor and its investee all read its milestones. A
@@ -71,7 +82,7 @@ under an open milestone, so the "left out of term by a later change" case in §C
 | `GET /v1/milestones/:id`               | all five roles                     | 200 `Milestone` · 404                                                                                                       |
 | `PATCH /v1/milestones/:id`             | `prudent_admin`, `prudent_analyst` | 200 · 400 · 403 · 404 · 409 `milestone_not_open` · 422 `milestone_target_not_applicable`                                    |
 | `POST /v1/milestones/:id/achieve`      | `prudent_admin`, `prudent_analyst` | 200 · 400 (report not published or not on this transaction) · 403 · 404 · 409 `milestone_not_open`, `milestone_met_by_data` |
-| `POST /v1/milestones/:id/cancel`       | `prudent_admin`, `prudent_analyst` | 200 · 400 · 403 · 404 · 409 `milestone_not_open`                                                                            |
+| `POST /v1/milestones/:id/cancel`       | `prudent_admin`, `prudent_analyst` | 200 · 400 · 403 · 404 · 409 `milestone_not_open`, `milestone_met`                                                           |
 
 Audit events: `milestone.set`, `milestone.revised`, `milestone.achieved`, `milestone.cancelled`.
 

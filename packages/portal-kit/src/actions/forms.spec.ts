@@ -3,6 +3,9 @@ import {
   isIsoDate,
   parseNaira,
   readAlert,
+  readConfirmation,
+  readMilestone,
+  readMilestoneRevision,
   readAmendment,
   readDecimal,
   readEvidence,
@@ -366,5 +369,100 @@ describe('readRecommendation: answering an alert', () => {
     expect(linked.ok && linked.value.alertId).toBe('alert-1');
     const plain = readRecommendation(form(base));
     expect(plain.ok && 'alertId' in plain.value).toBe(false);
+  });
+});
+
+describe('readMilestone', () => {
+  const base = { transactionId: 'tx-1', title: 'Procure 100 t', dueDate: '2027-01-31' };
+  it('reads a procurement target as a canonical volume', () => {
+    expect(readMilestone(form({ ...base, kind: 'procurement', targetVolume: '1,000.50' }))).toEqual({
+      ok: true,
+      value: { ...base, kind: 'procurement', targetVolume: '1000.5' },
+    });
+  });
+  it('reads a repayment target in naira as kobo', () => {
+    const r = readMilestone(form({ ...base, kind: 'repayment', targetAmount: '30,000,000' }));
+    expect(r.ok && r.value.targetAmount).toBe('3000000000');
+  });
+  it('takes an activity with no target, and keeps a description', () => {
+    expect(readMilestone(form({ ...base, kind: 'activity', description: ' Lease signed ' }))).toEqual({
+      ok: true,
+      value: { ...base, kind: 'activity', description: 'Lease signed' },
+    });
+  });
+  it.each([
+    ['a zero volume', { kind: 'procurement', targetVolume: '0.000' }, 'invalid_target'],
+    ['no amount for a repayment', { kind: 'repayment' }, 'invalid_target'],
+    [
+      'an amount on a procurement milestone',
+      { kind: 'procurement', targetVolume: '5', targetAmount: '1' },
+      'target_not_applicable',
+    ],
+    ['a volume on an activity', { kind: 'activity', targetVolume: '5' }, 'target_not_applicable'],
+    ['a kind the API does not have', { kind: 'visit' }, 'missing_fields'],
+    ['no due date', { kind: 'activity', dueDate: '' }, 'missing_fields'],
+  ])('refuses %s', (_, over, error) =>
+    expect(readMilestone(form({ ...base, ...over }))).toEqual({ ok: false, error }),
+  );
+});
+
+describe('readMilestoneRevision', () => {
+  const shown = {
+    title: 'Procure 100 t',
+    dueDate: '2027-01-31',
+    description: '',
+    targetVolume: '100',
+    'was.title': 'Procure 100 t',
+    'was.dueDate': '2027-01-31',
+    'was.description': '',
+    'was.targetVolume': '100',
+    'was.targetAmount': '',
+    reason: 'Harvest late',
+  };
+  it('sends only what changed, with the reason', () => {
+    expect(readMilestoneRevision(form({ ...shown, dueDate: '2027-02-28' }))).toEqual({
+      ok: true,
+      value: { dueDate: '2027-02-28', reason: 'Harvest late' },
+    });
+  });
+  it('treats the same volume written differently as no change', () => {
+    expect(readMilestoneRevision(form({ ...shown, targetVolume: '100.000' }))).toEqual({
+      ok: false,
+      error: 'nothing_changed',
+    });
+  });
+  it('clears a description to null, and compares a repayment target in kobo', () => {
+    const r = readMilestoneRevision(
+      form({
+        ...shown,
+        'was.targetVolume': '',
+        targetVolume: '',
+        'was.targetAmount': '3000000000',
+        targetAmount: '30,000,000',
+        'was.description': 'Old',
+        description: ' ',
+      }),
+    );
+    expect(r).toEqual({ ok: true, value: { description: null, reason: 'Harvest late' } });
+  });
+  it('needs a reason, and a valid target when the kind has one', () => {
+    expect(readMilestoneRevision(form({ ...shown, reason: ' ' }))).toEqual({
+      ok: false,
+      error: 'reason_required',
+    });
+    expect(readMilestoneRevision(form({ ...shown, targetVolume: '-3' }))).toEqual({
+      ok: false,
+      error: 'invalid_target',
+    });
+  });
+});
+
+describe('readConfirmation', () => {
+  it('needs the cited report; the note is optional', () => {
+    expect(readConfirmation(form({ reportId: 'r-1', note: '' }))).toEqual({
+      ok: true,
+      value: { reportId: 'r-1' },
+    });
+    expect(readConfirmation(form({ reportId: '' }))).toEqual({ ok: false, error: 'missing_fields' });
   });
 });

@@ -282,7 +282,41 @@ export function milestoneView(m: Milestone): MilestoneView {
     progressPct: Math.min(100, Math.max(0, Math.round((m.progress.progressBps ?? 0) / 100))),
     status: m.status,
     daysToDue: m.daysToDue,
+    description: m.description,
+    targetVolume: m.target.volume,
+    targetAmount: m.target.amount,
+    unit: m.target.unit,
+    achievedOn: m.progress.achievedOn,
+    late: m.progress.late,
+    basis: basisOf(m.progress.basis),
+    confirmed: m.confirmed
+      ? {
+          by: m.confirmed.by.name,
+          on: day(m.confirmed.at),
+          report: { id: m.confirmed.report.id, reference: reportLabel(m.confirmed.report) },
+          note: m.confirmed.note,
+        }
+      : null,
+    cancelled: m.cancelled
+      ? { by: m.cancelled.by.name, on: day(m.cancelled.at), reason: m.cancelled.reason }
+      : null,
+    setBy: m.createdBy.name,
+    setOn: day(m.createdAt),
   };
+}
+
+const reportLabel = (r: { reference: string; revision: number }) =>
+  r.revision > 1 ? `${r.reference} r${r.revision}` : r.reference;
+
+function basisOf(b: Milestone['progress']['basis']): MilestoneView['basis'] {
+  if (!b) return null;
+  if (b.kind === 'report')
+    return {
+      kind: 'report',
+      report: { id: b.report.id, reference: reportLabel(b.report) },
+      periodEnd: b.periodEnd,
+    };
+  return { kind: 'repayment', receivedOn: b.receivedOn };
 }
 
 /** The month a monthly observation is for, as the pages name it ("December 2026"). */
