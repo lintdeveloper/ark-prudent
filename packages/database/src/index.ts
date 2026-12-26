@@ -5,6 +5,7 @@ export * from './inbox';
 export * from './market-prices';
 export * from './organization-scope';
 export * from './outbox';
+export * from './demo-credentials';
 export * from './sample-data';
 export * from './tenant-scope';
 export { Prisma } from './generated/prisma/client';

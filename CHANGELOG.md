@@ -6,6 +6,18 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-32: demo credentials (ARK-32)
+
+- **Added: `pnpm demo:credentials`.** Each sample account in a deployed tenant gets its own
+  27-character password instead of the development seed's shared one, and its sessions end. The
+  change is one transaction, scoped as the tenant's Prudent organisation as the API is. The
+  passwords are written once, inside that transaction, to a git-ignored 0600 file, and never
+  printed. It refuses a tenant without the sample accounts, and refuses to replace an existing
+  file without `--force`.
+- **Added: `pnpm demo:check`.** It signs every account in through the portals' own forms against
+  any URLs, local or deployed. Each must reach its dashboard on its own portal and be refused on
+  the other two; Investor A and Investor B must see transactions, none in common.
+
 ### S1/session-21: security residual closure (ADR-036, ADR-037)
 
 - **Fixed: the API role could read every tenant's password hashes and session tokens.** A new

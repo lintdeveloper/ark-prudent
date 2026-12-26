@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28 (#80); transactions complete S1/session-29 (#81); organisations and team S1/session-30 (#82); market exposure and the audit trail S1/session-31; not deployed
+**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28 (#80); transactions complete S1/session-29 (#81); organisations and team S1/session-30 (#82); market exposure and the audit trail S1/session-31 (#83); demo credentials S1/session-32; not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -344,7 +344,10 @@ A Prudent admin suspends Investor A's membership.
 
 - `pnpm db:seed` gives every account the one password in `SEED_PASSWORD`, which is never committed;
   `pnpm db:story` then writes their monitoring history through the API (§4).
-- The sandbox passwords go to the reviewers on the submission form.
+- A deployed tenant's accounts each get their own password from `pnpm demo:credentials`
+  (S1/session-32, ARK-32): 27 characters, written once to a git-ignored 0600 file, sessions ended.
+  `pnpm demo:check` proves each signs in only on its own portal and that the investors' books
+  are disjoint. The file goes to the reviewers on the submission form and nowhere else.
 - `demo.arkprudent.app` is a placeholder until the domain is chosen (ADR-019).
 
 ## Email

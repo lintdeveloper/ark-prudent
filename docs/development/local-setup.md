@@ -160,6 +160,28 @@ curl -s localhost:3100/v1/portfolio/exposure -H "authorization: Bearer $TOKEN"
 A session ends after 30 idle minutes or 8 hours, or at `POST /v1/auth/sign-out`. In Swagger (`/docs`),
 call `POST /v1/auth/sign-in`, then paste `data.token` into **Authorize**.
 
+### Demo credentials for a deployed tenant (ARK-32)
+
+`SEED_PASSWORD` is one password for every account: fine on your machine, wrong for the accounts a
+reviewer is given. Against a deployed database, give each its own:
+
+```bash
+# root .env (or the host): MIGRATION_DATABASE_URL, SEED_TENANT_ID; optionally the portal URLs
+pnpm demo:credentials                     # writes ./demo-credentials.txt, mode 0600, git-ignored
+pnpm demo:credentials -- --force          # replace it; the passwords in the old file stop working
+
+ADMIN_PORTAL_URL=… INVESTOR_PORTAL_URL=… INVESTEE_PORTAL_URL=… pnpm demo:check
+```
+
+- Every sample account gets its own 27-character password and its sessions end. One transaction
+  covers every account, so they all change or none does. The file is written inside it, so a
+  failed write changes nothing. Passwords are never printed.
+- It refuses a tenant without the sample accounts; it creates no accounts on a deployed database.
+- `demo:check` signs every account in through the portals' own forms. It passes only if each
+  account reaches its dashboard on its own portal and is refused on the other two, and if Investor
+  A and Investor B both see transactions, none in common.
+- The file goes into the submission form and nowhere else.
+
 ### Email (invitations and password reset)
 
 `pnpm infra:up` also starts **Mailpit**. Run the worker (`pnpm dev:worker`) and

@@ -17,3 +17,6 @@ packages/database/src/generated/
 
 # Evidence files written by a local API (EVIDENCE_DIR, ADR-026)
 var/
+
+# Demo credentials written by `pnpm demo:credentials` (ARK-32): never committed
+demo-credentials*.txt
