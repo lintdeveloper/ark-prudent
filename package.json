@@ -25,12 +25,14 @@
     "db:migrate:status": "pnpm --filter @ark-prudent/database db:migrate:status",
     "db:check-privileges": "node scripts/check-migrations-least-privilege.mjs",
     "docs:check": "node scripts/check-docs.mjs",
-    "test:scripts": "node --test scripts/check-hsts.test.mjs",
+    "test:scripts": "node --test scripts/check-hsts.test.mjs scripts/demo-check.test.mjs",
     "boundaries": "depcruise apps packages tests tools --config .dependency-cruiser.cjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "infra:up": "docker compose up -d --wait",
-    "infra:down": "docker compose down"
+    "infra:down": "docker compose down",
+    "demo:credentials": "pnpm --filter @ark-prudent/database demo:credentials",
+    "demo:check": "node scripts/demo-check.mjs"
   },
   "devDependencies": {
     "dependency-cruiser": "18.9.1",
