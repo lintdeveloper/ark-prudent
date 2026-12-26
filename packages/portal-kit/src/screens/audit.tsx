@@ -12,6 +12,14 @@ export const atText = (at: string) => `${at.slice(0, 10)} ${at.slice(11, 19)} UT
 export const chainText = (length: number) =>
   `${length.toLocaleString('en-NG')} ${length === 1 ? 'entry' : 'entries'} re-hashed, each linked to the one before.`;
 
+/**
+ * Whether this view re-walks the chain. Verification reads and re-hashes the tenant's WHOLE trail
+ * (GET /v1/audit/verify), so it runs on the landing view and when asked for, never on every page or
+ * filter: paging through N pages would otherwise re-hash the trail N times.
+ */
+export const verifies = (q: { type?: string; after?: string; verify?: string }) =>
+  q.verify === '1' || (!q.type && !q.after);
+
 const SEQ = /^[0-9]{1,18}$/;
 const TYPE = /^[a-z0-9_.-]{1,120}$/i;
 
@@ -56,7 +64,7 @@ export async function AuditScreen({ searchParams }: { searchParams: SearchParams
   const cursor = askedCursor && SEQ.test(askedCursor) ? askedCursor : undefined;
   const [page, verification] = await Promise.all([
     data.audit({ ...(type ? { type } : {}), ...(cursor ? { cursor } : {}) }),
-    data.verifyAudit(),
+    verifies({ type: askedType, after: askedCursor, verify: one(q.verify) }) ? data.verifyAudit() : undefined,
   ]);
   const link = (after: string | undefined) => {
     const p = new URLSearchParams();
@@ -73,7 +81,16 @@ export async function AuditScreen({ searchParams }: { searchParams: SearchParams
       />
       <div className="flex flex-col gap-6">
         <Card title="Verification">
-          <Verification v={verification} />
+          {verification ? (
+            <Verification v={verification} />
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-body-sm-normal text-surface-subtle">
+                Verification re-hashes the whole trail, so it runs on the first page or when asked.
+              </span>
+              <TextLink href="/audit?verify=1">Verify the chain</TextLink>
+            </div>
+          )}
         </Card>
         <Card
           title="Entries"

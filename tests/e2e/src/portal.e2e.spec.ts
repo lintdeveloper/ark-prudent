@@ -2005,6 +2005,9 @@ describe('market exposure and the audit trail: an action seen in both, and the c
     expect(trail).toContain(id);
     expect(trail).toContain(entry.hash);
     expect(trail).not.toContain('transaction.closed</code>');
+    // A filtered (or later) page does not re-hash the whole trail; it offers to.
+    expect(trail).not.toContain('Chain intact');
+    expect(trail).toContain('href="/audit?verify=1"');
 
     // 7. Verification re-walks the chain: intact, over every entry the tenant has.
     const verified = (await page(admin, prudentAdmin, '/audit')).html;

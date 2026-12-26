@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atText, chainText } from './audit.js';
+import { atText, chainText, verifies } from './audit.js';
 import { periodText, quoted } from './market.js';
 
 describe('market and audit text', () => {
@@ -16,6 +16,14 @@ describe('market and audit text', () => {
 
   it('shows an entry to the second, so two in one minute read apart', () => {
     expect(atText('2027-04-02T08:00:01.123Z')).toBe('2027-04-02 08:00:01 UTC');
+  });
+
+  it('re-walks the whole chain on the landing view or when asked, never on a page or a filter', () => {
+    expect(verifies({})).toBe(true);
+    expect(verifies({ verify: '1' })).toBe(true);
+    expect(verifies({ type: 'transaction.created', verify: '1' })).toBe(true);
+    expect(verifies({ after: '100' })).toBe(false);
+    expect(verifies({ type: 'transaction.created' })).toBe(false);
   });
 
   it('counts the checked chain in a sentence that reads right for one entry', () => {
