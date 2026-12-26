@@ -10,6 +10,7 @@ import {
   postgresUrlField,
 } from '@ark-prudent/validation';
 import { z } from 'zod';
+import { developmentAuditSealKey, parseAuditSealPublicKeys } from '@ark-prudent/database';
 
 export const PlatformConfigSchema = z
   .object({
@@ -83,9 +84,21 @@ export const PlatformConfigSchema = z
     /** Session lifetimes (ADR-013 §4, OWASP ranges). */
     SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(120).default(30),
     SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(24).default(8),
+    /**
+     * Public keys that audit seals are checked with (ADR-039): base64 SPKI DER, comma-separated,
+     * from `audit:keygen`. Keep a retired key listed while seals it made exist. Required in staging
+     * and production, which refuse the published development key; development and test default to it.
+     */
+    AUDIT_SEAL_PUBLIC_KEYS: z.string().optional(),
     /** Sign-in attempts per client IP per minute. Tests raise it; the per-email limit stays fixed. */
     AUTH_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(10_000).default(30),
   })
+  .transform((c) => ({
+    ...c,
+    AUDIT_SEAL_PUBLIC_KEYS:
+      c.AUDIT_SEAL_PUBLIC_KEYS ??
+      (c.APP_ENV === 'staging' || c.APP_ENV === 'production' ? '' : developmentAuditSealKey().publicKey),
+  }))
   .superRefine((c, ctx) => {
     if (c.EVIDENCE_STORAGE === 's3')
       for (const key of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const)
@@ -97,8 +110,34 @@ export const PlatformConfigSchema = z
         path: ['AUTH_DATABASE_URL'],
         message: 'must sign in as a different role from DATABASE_URL (prudent_auth, ADR-036)',
       });
+    let sealKeys = 0;
+    try {
+      const keys = parseAuditSealPublicKeys(c.AUDIT_SEAL_PUBLIC_KEYS);
+      sealKeys = keys.size;
+      if (
+        (c.APP_ENV === 'staging' || c.APP_ENV === 'production') &&
+        keys.has(developmentAuditSealKey().keyId)
+      )
+        ctx.addIssue({
+          code: 'custom',
+          path: ['AUDIT_SEAL_PUBLIC_KEYS'],
+          message: 'includes the published development key, which anyone can sign with',
+        });
+    } catch {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUDIT_SEAL_PUBLIC_KEYS'],
+        message: 'holds a key that is not base64 Ed25519 SPKI',
+      });
+    }
     // Refuse at boot what would otherwise be a documented-but-unenforced rule.
     const deployed = c.APP_ENV === 'staging' || c.APP_ENV === 'production';
+    if (deployed && sealKeys === 0)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUDIT_SEAL_PUBLIC_KEYS'],
+        message: 'required in staging and production (ADR-039)',
+      });
     if (deployed) {
       for (const key of ['DATABASE_URL', 'AUTH_DATABASE_URL'] as const) {
         const issue = deployedPostgresUrlIssue(c[key]);

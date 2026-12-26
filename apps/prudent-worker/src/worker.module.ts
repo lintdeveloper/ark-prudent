@@ -9,6 +9,7 @@ import { EVENT_CONSUMERS } from './outbox/event-handlers';
 import { MarketDataService } from './market/market-data.service';
 import { OutboxRelayService } from './outbox/outbox-relay.service';
 import { RateLimitSweeper } from './maintenance/rate-limit-sweeper';
+import { AuditSealer } from './maintenance/audit-sealer';
 
 @Module({})
 export class WorkerModule {
@@ -50,6 +51,7 @@ export class WorkerModule {
         OutboxRelayService,
         MarketDataService,
         RateLimitSweeper,
+        AuditSealer,
       ],
     };
   }
