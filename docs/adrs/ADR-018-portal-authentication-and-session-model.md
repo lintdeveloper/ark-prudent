@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API side in S1/session-6; portals in S1/session-22 (PR #64); pages on the API in S1/session-24 (§5, not merged); not deployed
+**Status:** Accepted — API side in S1/session-6; portals in S1/session-22 (PR #64); pages on the API in S1/session-24 (§5, PR #68); not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -98,7 +98,7 @@ own tests.
 
 ### 5. API mode (`PORTAL_DATA=api`): the pages read and act through the API
 
-Built in S1/session-24. `portal-kit/src/data/api/` implements `PortalData` with the shared
+Built in S1/session-24 and merged to develop (PR #68); not deployed. `portal-kit/src/data/api/` implements `PortalData` with the shared
 api-client, as the signed-in person (their session token, the portal key, their address).
 
 - **The API is the authority; the view models follow the contracts.** Where the sample book had a
