@@ -7,7 +7,9 @@ DOMAIN="${1:?usage: generate-secrets.sh <base domain>}"
 cd "$(dirname "$0")"
 [ -e secrets ] && { echo "secrets/ exists: refusing to overwrite" >&2; exit 1; }
 umask 077
-mkdir -p secrets/tls
+mkdir -p secrets/tls secrets/out
+# The one-off jobs run as the image's `node` user (uid 1000) and write credentials here.
+chown 1000:1000 secrets/out
 rand() { openssl rand -base64 48 | tr -d '\n/+=' | cut -c1-48; }
 
 # PostgreSQL TLS: a private CA for this deployment and a server certificate for the host name
