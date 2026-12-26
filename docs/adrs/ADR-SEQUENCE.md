@@ -52,7 +52,7 @@ Newest first; one line per change of status.
   Market page in the admin and investor portals (exposure at today's prices, not-valued
   transactions with the reason, every price series and its observations) and an administrator's
   Audit trail page (entries by sequence number, filterable by type, and the chain verified on
-  every view).
+  the first page or when asked, since each verification re-hashes the whole trail).
 - 2026-12-26 · S1/session-30 · ADR-018 §3 corrected and §5 extended; ADR-031 and ADR-032 on screen
   (not merged): organisations recorded, edited with a reason, checked against the register,
   suspended, reactivated and archived; people invited to any organisation, their role changed and

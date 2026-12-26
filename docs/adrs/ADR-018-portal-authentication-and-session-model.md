@@ -178,9 +178,10 @@ api-client, as the signed-in person (their session token, the portal key, their 
   shows a series' observations, newest first, with its licence. The investee portal has no Market
   page: the issue scoped it to Prudent and investors. An administrator's Audit trail page
   (`/audit`) lists the tenant's hash-chained entries oldest first, a page at a time by sequence
-  number, filterable by type, each with every recorded field and its hash, and re-walks the chain
-  on every view (`GET /v1/audit/verify`): intact over how many entries, or the first broken link
-  and why. An analyst sees the page explain that only an administrator reads it, instead of the
+  number, filterable by type, each with every recorded field and its hash, and verifies the chain
+  (`GET /v1/audit/verify`: intact over how many entries, or the first broken link and why) on the
+  first unfiltered page and when asked ("Verify the chain"), not on every page, since each
+  verification re-hashes the whole trail. An analyst sees the page explain that only an administrator reads it, instead of the
   API's refusal.
 - **Cost:** the activity feed reads each visible transaction's history (the API keeps it per
   transaction, oldest first) and merges it; fine for the assessment's book, a feed endpoint if the
