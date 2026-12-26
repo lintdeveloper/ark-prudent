@@ -308,3 +308,43 @@ export function evidenceDownloadHandler(portal: PortalId) {
     });
   };
 }
+
+/**
+ * The audit export (ADR-042), as the signed-in administrator. A form POST, not a link: the export is
+ * recorded in the audit trail, so it must come from a page on this portal (the same-origin check
+ * every form post here makes), never from a link on another site. The API decides who may export.
+ */
+export function auditExportHandler(portal: PortalId) {
+  return async function POST(req: NextRequest): Promise<NextResponse> {
+    const { fromHere } = requestContext(req);
+    if (!fromHere)
+      return new NextResponse('Refused: this request did not come from the portal.', {
+        status: 403,
+        headers: { 'cache-control': 'no-store' },
+      });
+    const { outcome } = await sessionOutcome(req, portal, '/audit');
+    if (outcome === undefined)
+      return new NextResponse('The service is unavailable.', {
+        status: 503,
+        headers: { 'cache-control': 'no-store' },
+      });
+    if ('go' in outcome) return seeOther(outcome.go);
+    const file = await outcome.member.data.exportAudit();
+    if (!file)
+      return new NextResponse('Only a Prudent administrator can export the audit trail.', {
+        status: 403,
+        headers: { 'cache-control': 'no-store' },
+      });
+    return new NextResponse(new Blob([file.bytes as Uint8Array<ArrayBuffer>]), {
+      status: 200,
+      headers: {
+        'content-type': file.contentType,
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName ?? 'audit-export.jsonl')}`,
+        'content-length': String(file.bytes.byteLength),
+        'cache-control': 'private, no-store',
+        'content-security-policy': "sandbox; default-src 'none'",
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  };
+}
