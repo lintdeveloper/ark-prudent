@@ -62,15 +62,21 @@ describe('readNewReport', () => {
   const ok = {
     transactionId: 'tx-1',
     visitDate: '2026-12-20',
-    procuredVolume: '92',
-    stockOnHand: '88',
+    siteLocation: 'Kano warehouse',
+    verifiedVolume: '92',
     summary: 'Visited.',
   };
   it('reads a good form', () => expect(readNewReport(form(ok)).ok).toBe(true));
   it.each([['-1'], [''], ['abc'], ['Infinity']])('refuses a volume of %j', (v) =>
-    expect(readNewReport(form({ ...ok, procuredVolume: v }))).toEqual({ ok: false, error: 'invalid_volume' }),
+    expect(readNewReport(form({ ...ok, verifiedVolume: v }))).toEqual({ ok: false, error: 'invalid_volume' }),
   );
-  it('accepts zero stock', () => expect(readNewReport(form({ ...ok, stockOnHand: '0' })).ok).toBe(true));
+  it('accepts a verified volume of zero', () =>
+    expect(readNewReport(form({ ...ok, verifiedVolume: '0' })).ok).toBe(true));
+  it('needs the site, as the API does', () =>
+    expect(readNewReport(form({ ...ok, siteLocation: ' ' }))).toEqual({
+      ok: false,
+      error: 'missing_fields',
+    }));
   it('refuses a blank summary', () =>
     expect(readNewReport(form({ ...ok, summary: ' ' }))).toEqual({ ok: false, error: 'missing_fields' }));
 });
@@ -79,9 +85,10 @@ describe('readRecommendation', () => {
   const ok = {
     transactionId: 'tx-1',
     title: 'Insure the stock',
-    detail: '',
+    detail: 'Name the investor as loss payee',
     priority: 'high',
     responsible: 'investee',
+    dueDate: '2027-01-15',
   };
   it('reads a good form', () => expect(readRecommendation(form(ok)).ok).toBe(true));
   it('refuses a crafted priority instead of quietly defaulting it', () =>
@@ -89,6 +96,15 @@ describe('readRecommendation', () => {
       ok: false,
       error: 'missing_fields',
     }));
+  it('refuses an investee action with no due date, as the API does', () =>
+    expect(readRecommendation(form({ ...ok, dueDate: '' }))).toEqual({
+      ok: false,
+      error: 'due_date_required',
+    }));
+  it('lets a Prudent action go without a due date', () =>
+    expect(readRecommendation(form({ ...ok, responsible: 'prudent', dueDate: '' })).ok).toBe(true));
+  it('refuses an empty action, which the API would refuse', () =>
+    expect(readRecommendation(form({ ...ok, detail: ' ' }))).toEqual({ ok: false, error: 'missing_fields' }));
   it('refuses a crafted party', () =>
     expect(readRecommendation(form({ ...ok, responsible: 'everyone' }))).toEqual({
       ok: false,
@@ -108,12 +124,12 @@ describe('readRequiredText and readContact', () => {
       value: 'seen',
     }));
   it('refuses a bad email', () =>
-    expect(readContact(form({ email: 'nope', phone: '1', address: 'x' }))).toEqual({
+    expect(readContact(form({ email: 'nope', phone: '1' }))).toEqual({
       ok: false,
       error: 'invalid_email',
     }));
   it('refuses a missing phone', () =>
-    expect(readContact(form({ email: 'a@b.co', phone: ' ', address: 'x' }))).toEqual({
+    expect(readContact(form({ email: 'a@b.co', phone: ' ' }))).toEqual({
       ok: false,
       error: 'missing_fields',
     }));

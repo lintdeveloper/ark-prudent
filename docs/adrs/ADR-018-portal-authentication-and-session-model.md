@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API side built in S1/session-6; portals built in S1/session-22 and merged to develop (PR #64), on the sample book (§4); not deployed
+**Status:** Accepted — API side in S1/session-6; portals in S1/session-22 (PR #64); pages on the API in S1/session-24 (§5, not merged); not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -64,9 +64,11 @@ After sign-in, and on each page load, the portal calls `GET /v1/me`:
 
 The admin portal also has **Team and invitations**: invite, list pending, resend and revoke.
 
-### 4. Sample-book mode (`PORTAL_DATA=demo`), until the API data source is wired
+### 4. Sample-book mode (`PORTAL_DATA=demo`), for development and test
 
-Added in S1/session-22, so the screens could be tried before integration.
+Added in S1/session-22, so the screens could be tried before integration. Since session 24 it is the
+second implementation of the same `PortalData` interface as §5, kept for local work and the screens'
+own tests.
 
 - **What it is.** The pages read an in-memory sample book instead of the API, and sign-in offers the
   sample people of the portal's own type **with no password**. The session cookie is sealed exactly
@@ -89,8 +91,41 @@ Added in S1/session-22, so the screens could be tried before integration.
 - **A repeat is a replay.** The same repayment sent twice (same reference, amount and date) is
   recorded once and answered as success, as the API answers it; the reference with a different amount
   or date is refused `reference_taken`.
-- **Not built:** the `api` data source for pages. In `api` mode today, sign-in and the session are
-  real (end-to-end tested), but no page renders yet.
+- **A saved book carries its shape's version** (`BOOK_VERSION`). A file in another shape is replaced
+  by a fresh seed rather than read as this one: when reports followed the API in session 24, a book
+  saved before it made every report page fail with a 500 (found by the end-to-end suite, which reused
+  the default book file).
+
+### 5. API mode (`PORTAL_DATA=api`): the pages read and act through the API
+
+Built in S1/session-24. `portal-kit/src/data/api/` implements `PortalData` with the shared
+api-client, as the signed-in person (their session token, the portal key, their address).
+
+- **The API is the authority; the view models follow the contracts.** Where the sample book had a
+  field the API does not keep, the field went, not the API's shape: stock on hand, the agreement
+  reference on the transaction page, who recorded a repayment, an editable address (it is Prudent's
+  change, with a reason). Reports gained the site and their visit dates, alerts the `cleared` status,
+  recommendations a due date (required for an investee action, as the API requires).
+- **Visibility is the API's.** Nothing filters on top of what a party may read (access grants and
+  row-level security), so a portal cannot show more than the API would. A read the API refuses (403 or 404) is "not there", as in the sample book.
+- **A refusal is the API's own code.** An action that the API refuses comes back with the error code
+  from the catalogue, which the page explains; anything else (unreachable, a 500, a code this build
+  does not know) goes to the error page rather than being dressed up as a refusal.
+- **"Open" alerts are open or acknowledged,** one rule (`needsAttention`) for both data sources and
+  every badge; cleared and resolved alerts are not counted.
+- **End-to-end:** two portals in `api` mode drive a report from draft to the investor by posting the
+  pages' own forms as a browser without JavaScript does — the administrator drafts and submits, is
+  refused publishing their own report (`maker_checker_required`), an analyst is refused (`forbidden`),
+  the verifier publishes, the shortfall alert is raised in the same step, and the investor's portal
+  shows report and alert (a 404 for the draft before). A repayment posted twice is recorded once, and
+  the same reference with another amount is refused `reference_taken`; each asserted on database rows.
+- **Not built (deferred by design for the assessment):** in the portals — evidence upload and
+  download, amending a published report, raising a manual alert, setting and confirming milestones,
+  transaction amendments and closure, an investee's response to a recommendation, organisation and
+  membership administration beyond invitations. The API has all of them; only the screens are missing.
+- **Cost:** the activity feed reads each visible transaction's history (the API keeps it per
+  transaction, oldest first) and merges it; fine for the assessment's book, a feed endpoint if the
+  book grows.
 
 ## Resources (API)
 

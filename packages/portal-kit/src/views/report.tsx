@@ -12,8 +12,15 @@ export function ReportBody({ report }: { report: ReportView }) {
           <SummaryList
             columns={3}
             items={[
-              { label: 'Procured to date', value: `${report.procuredVolume} t` },
-              { label: 'Stock on hand', value: `${report.stockOnHand} t` },
+              {
+                label: 'Verified procurement',
+                value: report.verifiedVolume === null ? 'Not measured' : `${report.verifiedVolume} t`,
+              },
+              { label: 'Site', value: report.siteLocation },
+              {
+                label: report.visitDates.length === 1 ? 'Visit' : 'Visits',
+                value: report.visitDates.map(shortDate).join(', '),
+              },
               {
                 label: 'Period',
                 value: `${shortDate(report.period.from)} – ${formatDate(report.period.to)}`,
@@ -70,7 +77,7 @@ export function ReportBody({ report }: { report: ReportView }) {
 export function ReviewTrail({ report, full }: { report: ReportView; full: boolean }) {
   const steps: { label: string; who?: string | null; on?: string | null; done: boolean }[] = full
     ? [
-        { label: 'Drafted', who: report.author, on: report.visitDate, done: true },
+        { label: 'Drafted', who: report.author, on: report.draftedOn, done: true },
         { label: 'Submitted for verification', on: report.submittedOn, done: Boolean(report.submittedOn) },
         {
           label: 'Published',

@@ -4,7 +4,7 @@ import { closeSync, openSync, readFileSync, renameSync, rmSync, statSync, writeF
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { OrganizationView, Viewer } from '../types.js';
-import type { Store } from './model.js';
+import { BOOK_VERSION, type Store } from './model.js';
 import { seed } from './seed.js';
 
 /**
@@ -27,14 +27,23 @@ export function store(options: { reread?: boolean } = {}): Store {
   const path = demoBookPath();
   try {
     const { mtimeMs } = statSync(path);
-    if (options.reread || !cached || cached.mtimeMs !== mtimeMs)
-      cached = { mtimeMs, store: JSON.parse(readFileSync(path, 'utf8')) as Store };
+    if (options.reread || !cached || cached.mtimeMs !== mtimeMs) {
+      const read = JSON.parse(readFileSync(path, 'utf8')) as Partial<Store>;
+      // A book saved in another shape starts over: it is sample data, and reading it as this shape
+      // would fail on the first page that needs a field it lacks.
+      if (read.version !== BOOK_VERSION) return reseed();
+      cached = { mtimeMs, store: read as Store };
+    }
     return cached.store;
   } catch {
-    const fresh = seed();
-    save(fresh);
-    return fresh;
+    return reseed();
   }
+}
+
+function reseed(): Store {
+  const fresh = seed();
+  save(fresh);
+  return fresh;
 }
 
 export function save(s: Store) {

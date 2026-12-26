@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDatabaseClient, sampleUserEmail, seedSampleData } from '@ark-prudent/database';
+import {
+  createDatabaseClient,
+  sampleTransactionId,
+  sampleUserEmail,
+  sampleUserId,
+  seedSampleData,
+} from '@ark-prudent/database';
 import { REPO_ROOT, type Started, httpOk, startProcess, waitFor } from './processes';
 import { RUN_PASSWORD, runPasswordHash } from './session';
 
@@ -11,9 +17,9 @@ import { RUN_PASSWORD, runPasswordHash } from './session';
  * a session cookie, and the next request with that cookie renders the member's own dashboard.
  *
  * Two modes (ADR-018). `demo` serves the sample book with no password, so it is driven end to end.
- * `api` signs in through the real API: proof that portal → API communication works through the
- * shared api-client. Its pages' data source is wired in the integration session, so in that mode
- * this suite stops at the session the API issued.
+ * `api` signs in through the real API and reads and acts through it (session 24): the last describe
+ * drives a monitoring report from draft to an investor's screen through three portals, posting the
+ * pages' own forms as a browser without JavaScript does, and asserts what landed in the database.
  */
 const API_PORT = 3192;
 const API = `http://127.0.0.1:${API_PORT}`;
@@ -301,5 +307,213 @@ describe('prudent-admin-portal, api mode: sign-in through the API', () => {
     } finally {
       await demo.stop();
     }
+  });
+});
+
+/** One form on a rendered page, as a browser without JavaScript would post it: its hidden fields. */
+type PageForm = { fields: Record<string, string> };
+
+/** The forms on a page whose fields include `field`, in page order. */
+function formsWith(html: string, field: string): PageForm[] {
+  const forms: PageForm[] = [];
+  for (const [, body] of html.matchAll(/<form[^>]*>([\s\S]*?)<\/form>/g)) {
+    const fields: Record<string, string> = {};
+    for (const [tag] of body!.matchAll(/<(?:input|textarea|select)\b[^>]*>/g)) {
+      const name = /\bname="([^"]+)"/.exec(tag)?.[1];
+      if (!name) continue;
+      fields[name.replace(/&amp;/g, '&')] = /\bvalue="([^"]*)"/.exec(tag)?.[1]?.replace(/&amp;/g, '&') ?? '';
+    }
+    if (field in fields && Object.keys(fields).some((k) => k.startsWith('$ACTION_ID_')))
+      forms.push({ fields });
+  }
+  return forms;
+}
+
+describe('api mode, end to end: a report from draft to the investor, through the portals', () => {
+  const ADMIN = 3198;
+  const INVESTOR = 3199;
+  const admin = `http://127.0.0.1:${ADMIN}`;
+  const investor = `http://127.0.0.1:${INVESTOR}`;
+  let portals: Started[] = [];
+  const alpha = () => sampleTransactionId(T, 'TX-ALPHA-SESAME');
+
+  beforeAll(async () => {
+    portals = [
+      startPortal('prudent-admin-portal', ADMIN, 'api'),
+      startPortal('investor-portal', INVESTOR, 'api'),
+    ];
+    await Promise.all([
+      waitFor(httpOk(`${admin}/api/health`), 'prudent-admin-portal (api)'),
+      waitFor(httpOk(`${investor}/api/health`), 'investor-portal (api)'),
+    ]);
+  });
+  afterAll(async () => {
+    await Promise.all(portals.map((p) => p.stop()));
+  });
+
+  const as = async (origin: string, user: Parameters<typeof sampleUserEmail>[1]) => {
+    const res = await signIn(origin, { email: sampleUserEmail(T, user), password: RUN_PASSWORD });
+    expect(res.headers.get('location'), `${user} signs in`).toBe('/');
+    return sessionCookie(res)!;
+  };
+  const page = async (origin: string, cookie: string, path: string) => {
+    const res = await fetch(`${origin}${path}`, { headers: { cookie }, redirect: 'manual' });
+    return { status: res.status, html: await res.text() };
+  };
+  /** Post a page's form with `values` filled in; returns where the action sent the browser. */
+  const post = async (
+    origin: string,
+    cookie: string,
+    path: string,
+    form: PageForm,
+    values: Record<string, string>,
+  ) => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries({ ...form.fields, ...values })) body.append(k, v);
+    const res = await fetch(`${origin}${path}`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { cookie, origin },
+      body,
+    });
+    expect(res.status, `POST ${path}`).toBe(303);
+    return new URL(res.headers.get('location')!, origin);
+  };
+
+  it('renders the dashboard from the API, not the sample book', async () => {
+    const cookie = await as(admin, 'prudent-analyst');
+    const home = await page(admin, cookie, '/');
+    expect(home.status).toBe(200);
+    // The seeded reference exists only in the database: the sample book's are TXN-2026-….
+    expect(home.html).toContain('TX-ALPHA-SESAME');
+  });
+
+  it('drafts, submits, refuses the drafter as publisher, publishes, and shows the investor', async () => {
+    // The administrator both drafts and may publish: the one role the maker-checker rule is about.
+    const drafter = await as(admin, 'prudent-admin');
+    const analyst = await as(admin, 'prudent-analyst');
+    const verifier = await as(admin, 'prudent-verifier');
+    const investorA = await as(investor, 'investor-a');
+
+    // 1. The administrator drafts a report on Alpha through the portal's own form.
+    const draftPage = await page(admin, drafter, `/reports/new?transactionId=${alpha()}`);
+    const [draftForm] = formsWith(draftPage.html, 'verifiedVolume');
+    expect(draftForm, 'the new-report form').toBeDefined();
+    const drafted = await post(admin, drafter, '/reports/new', draftForm!, {
+      transactionId: alpha(),
+      visitDate: '2026-12-20',
+      siteLocation: 'Alpha warehouse, Kano',
+      verifiedVolume: '85',
+      summary: 'Stock counted bag by bag; two suppliers late.',
+    });
+    expect(drafted.searchParams.get('notice')).toBe('report_created');
+    const id = drafted.pathname.split('/').pop()!;
+    let row = await owner.monitoringReport.findUniqueOrThrow({ where: { id } });
+    expect(row).toMatchObject({
+      tenantId: T,
+      transactionId: alpha(),
+      status: 'draft',
+      siteLocation: 'Alpha warehouse, Kano',
+    });
+    expect(row.verifiedVolume?.toString()).toBe('85');
+
+    // A draft is Prudent's working paper: the investor's portal does not have it (ADR-026).
+    expect((await page(investor, investorA, `/reports/${id}`)).status).toBe(404);
+
+    // 2. The drafter submits it.
+    const [submitForm] = formsWith((await page(admin, drafter, `/reports/${id}`)).html, 'id');
+    expect((await post(admin, drafter, `/reports/${id}`, submitForm!, {})).searchParams.get('notice')).toBe(
+      'report_submitted',
+    );
+    expect((await owner.monitoringReport.findUniqueOrThrow({ where: { id } })).status).toBe('submitted');
+
+    // 3. The drafter posts the publish form anyway (the page does not offer it to them): the API
+    //    refuses, so the portal shows the API's own code and nothing is published.
+    const [publishForm] = formsWith((await page(admin, verifier, `/reports/${id}`)).html, 'issuesFound');
+    expect(publishForm, 'the verifier is offered the publish form').toBeDefined();
+    const refused = await post(admin, drafter, `/reports/${id}`, publishForm!, { issuesFound: 'yes' });
+    expect(refused.searchParams.get('error')).toBe('maker_checker_required');
+    // An analyst may never publish, contributor or not: the API's role check, with its own code.
+    const analystTry = await post(admin, analyst, `/reports/${id}`, publishForm!, { issuesFound: 'yes' });
+    expect(analystTry.searchParams.get('error')).toBe('forbidden');
+    expect((await owner.monitoringReport.findUniqueOrThrow({ where: { id } })).status).toBe('submitted');
+
+    // 4. The verifier publishes it.
+    const published = await post(admin, verifier, `/reports/${id}`, publishForm!, { issuesFound: 'yes' });
+    expect(published.searchParams.get('notice')).toBe('report_published');
+    row = await owner.monitoringReport.findUniqueOrThrow({ where: { id } });
+    expect(row.status).toBe('published');
+    expect(row.publishedByUserId).toBe(sampleUserId(T, 'prudent-verifier'));
+
+    // 85 t of 100 t against a 10 % threshold: publishing raised the shortfall alert in the same step.
+    const alerts = await owner.riskAlert.findMany({
+      where: { tenantId: T, transactionId: alpha(), rule: 'procurement_shortfall' },
+    });
+    expect(alerts.map((a) => a.status)).toEqual(['open']);
+
+    // 5. The investor now sees the report, its verified volume, and the alert, through their own portal.
+    const report = await page(investor, investorA, `/reports/${id}`);
+    expect(report.status).toBe(200);
+    expect(report.html).toContain('Alpha warehouse, Kano');
+    const tx = await page(investor, investorA, `/transactions/${alpha()}`);
+    expect(tx.status).toBe(200);
+    expect(tx.html).toMatch(/85 tonne/);
+    const alertList = await page(investor, investorA, '/alerts');
+    expect(alertList.html).toContain('TX-ALPHA-SESAME');
+
+    // 6. Prudent acknowledges the alert. Acknowledged is still open, so the investor's dashboard
+    //    keeps showing it (it counted only status 'open' before the session-24 review).
+    const [shortfall] = alerts;
+    const alertPage = await page(admin, verifier, `/alerts/${shortfall!.id}`);
+    const acknowledgeForm = formsWith(alertPage.html, 'note')[1];
+    const acknowledged = await post(admin, verifier, `/alerts/${shortfall!.id}`, acknowledgeForm!, {
+      note: 'Second supplier being contracted.',
+    });
+    expect(acknowledged.searchParams.get('notice')).toBe('alert_acknowledged');
+    expect((await owner.riskAlert.findUniqueOrThrow({ where: { id: shortfall!.id } })).status).toBe(
+      'acknowledged',
+    );
+    const home = await page(investor, investorA, '/');
+    expect(home.status).toBe(200);
+    // The "Open alerts" tile counts it: its number, and the words that go with a non-zero count.
+    expect(home.html).toMatch(/Open alerts<\/span>[\s\S]{0,200}?tabular-nums">1</);
+    expect(home.html).toContain('Prudent is on it');
+    expect(home.html).not.toContain('nothing open');
+  });
+
+  it('records a repayment once, however many times the same form is posted', async () => {
+    const adminUser = await as(admin, 'prudent-admin');
+    const before = await owner.principalRepayment.aggregate({
+      where: { tenantId: T, transactionId: alpha() },
+      _sum: { amountKobo: true },
+      _count: true,
+    });
+    const [repayForm] = formsWith(
+      (await page(admin, adminUser, `/transactions/${alpha()}?tab=repayments`)).html,
+      'receivedOn',
+    );
+    expect(repayForm, 'the record-repayment form').toBeDefined();
+    const values = { amount: '5,000,000', reference: `RCPT-E2E-${T.slice(0, 8)}`, receivedOn: '2026-12-21' };
+    for (let i = 0; i < 2; i++) {
+      const to = await post(admin, adminUser, `/transactions/${alpha()}`, repayForm!, values);
+      expect(to.searchParams.get('notice'), `post ${i + 1}`).toBe('repayment_recorded');
+    }
+    const after = await owner.principalRepayment.aggregate({
+      where: { tenantId: T, transactionId: alpha() },
+      _sum: { amountKobo: true },
+      _count: true,
+    });
+    expect(after._count).toBe(before._count + 1);
+    expect(after._sum.amountKobo! - before._sum.amountKobo!).toBe(500_000_000n);
+
+    // The same reference with a different amount is refused with the API's code, and changes nothing.
+    const clash = await post(admin, adminUser, `/transactions/${alpha()}`, repayForm!, {
+      ...values,
+      amount: '6,000,000',
+    });
+    expect(clash.searchParams.get('error')).toBe('reference_taken');
+    expect(await owner.principalRepayment.count({ where: { tenantId: T, transactionId: alpha() } })).toBe(
+      after._count,
+    );
   });
 });

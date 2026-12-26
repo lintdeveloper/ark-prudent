@@ -199,7 +199,8 @@ export async function ReportScreen({
         title={`${report.transaction.investee}, ${report.transaction.commodity.toLowerCase()}`}
         meta={
           <>
-            Site visit {formatDate(report.visitDate)} by {report.author} ·{' '}
+            {report.siteLocation} · visited {formatDate(report.visitDates[report.visitDates.length - 1])} by{' '}
+            {report.author} ·{' '}
             <TextLink href={`/transactions/${report.transaction.id}`}>
               {report.transaction.reference}
             </TextLink>
@@ -284,17 +285,10 @@ export async function NewReportScreen({
             />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <TextField label="Site visit" name="visitDate" type="date" defaultValue={DEMO_TODAY} required />
+              <TextField label="Site" name="siteLocation" required />
               <TextField
-                label="Procured to date (t)"
-                name="procuredVolume"
-                type="number"
-                step="0.001"
-                min="0"
-                required
-              />
-              <TextField
-                label="Stock on hand (t)"
-                name="stockOnHand"
+                label="Verified procurement (t)"
+                name="verifiedVolume"
                 type="number"
                 step="0.001"
                 min="0"

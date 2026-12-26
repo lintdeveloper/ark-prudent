@@ -22,14 +22,15 @@ import {
   type Tone,
 } from '@ark-prudent/ui';
 import type { ReactNode } from 'react';
-import type {
-  ActivityView,
-  AlertView,
-  MilestoneView,
-  RecommendationView,
-  RepaymentView,
-  ReportView,
-  TransactionSummary,
+import {
+  needsAttention,
+  type ActivityView,
+  type AlertView,
+  type MilestoneView,
+  type RecommendationView,
+  type RepaymentView,
+  type ReportView,
+  type TransactionSummary,
 } from '../data/types.js';
 import { formatDate, pctOf, shortDate } from './format.js';
 import { ProgressBar, Ref, RowLink } from './primitives.js';
@@ -186,7 +187,7 @@ export function ReportList({ items, empty }: { items: ReportView[]; empty?: stri
                   </span>
                   <span className="truncate text-body-sm-normal text-surface-subtle">
                     {r.transaction.investee}, {r.transaction.commodity.toLowerCase()} · visited{' '}
-                    {shortDate(r.visitDate)}
+                    {shortDate(r.visitDates[r.visitDates.length - 1]!)}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
@@ -205,7 +206,6 @@ export function ReportList({ items, empty }: { items: ReportView[]; empty?: stri
 export const SEVERITY_TILE: Record<AlertView['severity'], TileTone> = {
   high: 'negative',
   medium: 'warning',
-  low: 'neutral',
 };
 
 export function AlertList({
@@ -222,7 +222,8 @@ export function AlertList({
   return (
     <ul className="flex flex-col divide-y divide-surface-faint">
       {items.map((a) => {
-        const resolved = a.status === 'resolved';
+        // Resolved, or back within threshold: shown calm, with a tick.
+        const resolved = !needsAttention(a);
         const body = (
           <span className="flex items-center gap-3.5 px-4 py-3">
             <IconTile
@@ -365,7 +366,8 @@ export function RecommendationList({
   return (
     <ul className="flex flex-col divide-y divide-surface-faint">
       {items.map((r) => {
-        const done = r.status === 'done';
+        // Done or withdrawn: closed either way, so no priority and no action.
+        const done = r.status !== 'open';
         return (
           <li key={r.id} className="flex items-start gap-3.5 px-4 py-3">
             <IconTile
@@ -382,8 +384,10 @@ export function RecommendationList({
                 >
                   {r.title}
                 </span>
-                {done ? (
+                {r.status === 'done' ? (
                   <StatusText tone="success">Done</StatusText>
+                ) : r.status === 'withdrawn' ? (
+                  <StatusText tone="neutral">Withdrawn</StatusText>
                 ) : (
                   <StatusText
                     tone={PRIORITY[r.priority]}
@@ -397,7 +401,7 @@ export function RecommendationList({
                 <span>
                   For {PARTY[r.responsible]} · {r.recordedBy}, {shortDate(r.recordedOn)}
                 </span>
-                {action && !done ? action(r) : null}
+                {action && r.status === 'open' ? action(r) : null}
               </span>
             </span>
           </li>
@@ -483,7 +487,6 @@ export function RepaymentTable({ items }: { items: RepaymentView[] }) {
         <tr>
           <Th>Received</Th>
           <Th>Reference</Th>
-          <Th>Recorded by</Th>
           <Th align="right">Amount</Th>
         </tr>
       </thead>
@@ -498,7 +501,6 @@ export function RepaymentTable({ items }: { items: RepaymentView[] }) {
                 {r.reversedBy ? <StatusText tone="neutral">Reversed</StatusText> : null}
               </span>
             </Td>
-            <Td className="text-surface-subtle">{r.recordedBy}</Td>
             <Td align="right">
               <MoneyText
                 amount={r.kind === 'reversal' ? `-${r.amount}` : r.amount}

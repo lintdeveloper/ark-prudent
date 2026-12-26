@@ -1,0 +1,317 @@
+import { PrudentApiError } from '@ark-prudent/api-client';
+import { describe, expect, it, vi } from 'vitest';
+import type { Viewer } from '../types.js';
+import { apiData, refusal } from './source.js';
+import { alert, entry, report, transaction, TX, TX2 } from './fixtures.spec-data.js';
+
+const page = <T>(items: T[]) => Promise.resolve({ items, perPage: 100, nextCursor: null });
+const apiError = (status: number, code?: string) =>
+  new PrudentApiError(status, code ? ({ code, message: code } as never) : undefined, 'corr-1');
+
+const prudent: Viewer = {
+  userId: 'u1',
+  name: 'Ada',
+  organizationId: 'org-p',
+  type: 'prudent',
+  role: 'prudent_analyst',
+};
+const investee: Viewer = {
+  userId: 'u2',
+  name: 'Ola',
+  organizationId: 'org-i',
+  type: 'investee',
+  role: 'investee',
+};
+
+/** Only the calls a test makes need to exist: anything else throws, so a stray call is loud. */
+function fakeApi(over: Record<string, unknown>) {
+  const missing = (path: string): unknown =>
+    new Proxy(() => {}, {
+      get: (_t, key) => (key === 'then' ? undefined : missing(`${path}.${String(key)}`)),
+      apply: () => {
+        throw new Error(`unexpected API call: ${path}`);
+      },
+    });
+  const merge = (base: Record<string, unknown>, path: string): unknown =>
+    new Proxy(base, {
+      get: (t, key) => {
+        const v = t[key as string];
+        if (v === undefined) return missing(`${path}.${String(key)}`);
+        return typeof v === 'object' && v !== null && !Array.isArray(v)
+          ? merge(v as Record<string, unknown>, `${path}.${String(key)}`)
+          : v;
+      },
+    });
+  return merge(over, 'api') as Parameters<typeof apiData>[0];
+}
+
+describe('refusal', () => {
+  it('passes a catalogued API code through as the refusal', () =>
+    expect(refusal(apiError(409, 'reference_taken'))).toEqual({ ok: false, error: 'reference_taken' }));
+  it('throws a code the catalogue does not name, rather than inventing a state', () =>
+    expect(() => refusal(apiError(409, 'not_a_real_code'))).toThrow(PrudentApiError));
+  it('throws when the API was not reached at all', () =>
+    expect(() => refusal(new Error('ECONNREFUSED'))).toThrow('ECONNREFUSED'));
+});
+
+describe('apiData reads', () => {
+  it('counts open and acknowledged alerts per transaction, never cleared or resolved', async () => {
+    const list = vi.fn(({ status }: { status: string }) =>
+      page(
+        status === 'open'
+          ? [alert({ status: 'open' }), alert({ id: 'x2', status: 'open', transactionId: TX2 })]
+          : [alert({ id: 'x3', status: 'acknowledged' })],
+      ),
+    );
+    const data = apiData(
+      fakeApi({
+        transactions: { list: () => page([transaction(), transaction({ id: TX2, reference: 'TXN-2' })]) },
+        alerts: { list },
+      }),
+      prudent,
+    );
+    const txs = await data.transactions();
+    expect(txs.map((t) => [t.reference, t.openAlerts])).toEqual([
+      ['TXN-2026-0001', 2],
+      ['TXN-2', 1],
+    ]);
+    expect(list.mock.calls.map(([q]) => q.status)).toEqual(['open', 'acknowledged']);
+  });
+
+  it('reads the transaction list once per request, however many reports name it', async () => {
+    const list = vi.fn(() => page([transaction()]));
+    const data = apiData(
+      fakeApi({
+        transactions: { list },
+        reports: { list: () => page([report(), report({ id: 'r2', reference: 'PMR-2' })]) },
+      }),
+      prudent,
+    );
+    const reports = await data.reports();
+    expect(reports.map((r) => r.transaction.investee)).toEqual(['Alpha Commodities', 'Alpha Commodities']);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('names a superseded report by its reference', async () => {
+    const older = report({ id: 'r-old', reference: 'PMR-2026-0001', status: 'superseded' });
+    const newer = report({
+      id: 'r-new',
+      reference: 'PMR-2026-0001',
+      revision: 2,
+      supersedesReportId: 'r-old',
+    });
+    const data = apiData(
+      fakeApi({
+        transactions: { list: () => page([transaction()]) },
+        reports: { list: () => page([newer, older]) },
+      }),
+      prudent,
+    );
+    expect((await data.reports())[0]!.supersedes).toBe('PMR-2026-0001');
+  });
+
+  it('is undefined for something the API will not show, and throws for anything else', async () => {
+    const data = apiData(
+      fakeApi({
+        transactions: { list: () => page([]) },
+        reports: {
+          get: (id: string) =>
+            Promise.reject(
+              apiError(id === 'gone' ? 404 : 500, id === 'gone' ? 'not_found' : 'internal_error'),
+            ),
+        },
+      }),
+      prudent,
+    );
+    await expect(data.report('gone')).resolves.toBeUndefined();
+    await expect(data.report('boom')).rejects.toThrow(PrudentApiError);
+  });
+
+  it('merges activity across transactions, latest first, up to the limit', async () => {
+    const byTx: Record<string, ReturnType<typeof entry>[]> = {
+      [TX]: [
+        entry({ id: 'a1', at: '2026-12-01T09:00:00.000Z' }),
+        entry({ id: 'a3', at: '2026-12-03T09:00:00.000Z' }),
+      ],
+      [TX2]: [entry({ id: 'a2', at: '2026-12-02T09:00:00.000Z' })],
+    };
+    const data = apiData(
+      fakeApi({
+        transactions: {
+          list: () => page([transaction(), transaction({ id: TX2, reference: 'TXN-2' })]),
+          activity: (id: string) => page(byTx[id]!),
+        },
+      }),
+      prudent,
+    );
+    const feed = await data.activity({ limit: 2 });
+    expect(feed.map((a) => [a.id, a.transaction])).toEqual([
+      ['a3', 'TXN-2026-0001'],
+      ['a2', 'TXN-2'],
+    ]);
+  });
+
+  it('shows a party its own organisation only, without asking for the list', async () => {
+    const get = vi.fn(() =>
+      Promise.resolve({
+        id: 'org-i',
+        type: 'investee',
+        name: 'Alpha',
+        status: 'active',
+        registration: null,
+        address: null,
+        contact: { name: null, email: null, phone: null },
+        verification: null,
+      }),
+    );
+    const data = apiData(fakeApi({ organizations: { get } }), investee);
+    expect((await data.organizations()).map((o) => o.id)).toEqual(['org-i']);
+    expect(get).toHaveBeenCalledWith('org-i');
+  });
+
+  it('shows nobody, not an error page, when the API keeps a membership list to administrators', async () => {
+    const data = apiData(
+      fakeApi({ organizations: { memberships: () => Promise.reject(apiError(403, 'forbidden')) } }),
+      investee,
+    );
+    await expect(data.people('org-i')).resolves.toEqual([]);
+  });
+});
+
+describe('apiData actions', () => {
+  it('drafts a report from the end of the last published one to the visit, with the volume as a decimal string', async () => {
+    const draft = vi.fn(() => Promise.resolve(report({ id: 'new', status: 'draft' })));
+    const data = apiData(
+      fakeApi({
+        transactions: { list: () => page([transaction()]) },
+        reports: {
+          list: () => page([report({ periodEnd: '2026-11-25' }), report({ periodEnd: '2026-12-10' })]),
+          draft,
+        },
+      }),
+      prudent,
+    );
+    const result = await data.createReport({
+      transactionId: TX,
+      visitDate: '2026-12-22',
+      siteLocation: 'Kano warehouse',
+      verifiedVolume: 92.5,
+      summary: 'Counted.',
+    });
+    expect(result).toEqual({ ok: true, notice: 'report_created', id: 'new' });
+    expect(draft).toHaveBeenCalledWith(TX, {
+      periodStart: '2026-12-10',
+      periodEnd: '2026-12-22',
+      visitDates: ['2026-12-22'],
+      siteLocation: 'Kano warehouse',
+      summary: 'Counted.',
+      verifiedVolume: '92.5',
+      findings: [],
+    });
+  });
+
+  it('starts the first report at the start of the transaction', async () => {
+    const draft = vi.fn(() => Promise.resolve(report({ id: 'new', status: 'draft' })));
+    const data = apiData(
+      fakeApi({
+        transactions: { list: () => page([transaction()]) },
+        reports: { list: () => page([]), draft },
+      }),
+      prudent,
+    );
+    await data.createReport({
+      transactionId: TX,
+      visitDate: '2026-11-24',
+      siteLocation: 'S',
+      verifiedVolume: 1,
+      summary: 'x',
+    });
+    expect(draft).toHaveBeenCalledWith(
+      TX,
+      expect.objectContaining({ periodStart: '2026-10-01', periodEnd: '2026-11-24' }),
+    );
+  });
+
+  it('gives a visit dated before the last published period its own day, not the whole transaction', async () => {
+    const draft = vi.fn(() => Promise.resolve(report({ id: 'new', status: 'draft' })));
+    const data = apiData(
+      fakeApi({
+        transactions: { list: () => page([transaction()]) },
+        reports: { list: () => page([report({ periodEnd: '2026-12-10' })]), draft },
+      }),
+      prudent,
+    );
+    await data.createReport({
+      transactionId: TX,
+      visitDate: '2026-12-05',
+      siteLocation: 'S',
+      verifiedVolume: 1,
+      summary: 'x',
+    });
+    expect(draft).toHaveBeenCalledWith(
+      TX,
+      expect.objectContaining({ periodStart: '2026-12-05', periodEnd: '2026-12-05' }),
+    );
+  });
+
+  it('does not draft at all when it cannot read the published reports, rather than guess the period', async () => {
+    const draft = vi.fn();
+    const data = apiData(
+      fakeApi({
+        transactions: { list: () => page([transaction()]) },
+        reports: { list: () => Promise.reject(apiError(500, 'internal_error')), draft },
+      }),
+      prudent,
+    );
+    await expect(
+      data.createReport({
+        transactionId: TX,
+        visitDate: '2026-12-22',
+        siteLocation: 'S',
+        verifiedVolume: 1,
+        summary: 'x',
+      }),
+    ).rejects.toThrow(PrudentApiError);
+    expect(draft).not.toHaveBeenCalled();
+  });
+
+  it("passes the API's refusal through with its own code", async () => {
+    const data = apiData(
+      fakeApi({ reports: { publish: () => Promise.reject(apiError(409, 'maker_checker_required')) } }),
+      prudent,
+    );
+    await expect(data.publishReport('r1', false)).resolves.toEqual({
+      ok: false,
+      error: 'maker_checker_required',
+    });
+  });
+
+  it('records a recommendation with the API field names, and a due date only when given', async () => {
+    const record = vi.fn(() => Promise.resolve({}));
+    const data = apiData(fakeApi({ recommendations: { record } }), prudent);
+    await data.addRecommendation(TX, { title: 'T', detail: 'D', priority: 'low', responsible: 'prudent' });
+    expect(record).toHaveBeenCalledWith(TX, {
+      title: 'T',
+      action: 'D',
+      priority: 'low',
+      responsibleParty: 'prudent',
+    });
+  });
+
+  it('acknowledges without a note when none was written', async () => {
+    const acknowledge = vi.fn(() => Promise.resolve({}));
+    const data = apiData(fakeApi({ alerts: { acknowledge } }), prudent);
+    await data.acknowledgeAlert('a1', '  ');
+    expect(acknowledge).toHaveBeenCalledWith('a1', undefined);
+  });
+
+  it("updates the viewer's own organisation's email and phone, and nothing else", async () => {
+    const updateContact = vi.fn(() => Promise.resolve({}));
+    const data = apiData(fakeApi({ organizations: { updateContact } }), investee);
+    await expect(data.updateContact({ email: 'a@b.co', phone: '+234 800' })).resolves.toEqual({
+      ok: true,
+      notice: 'contact_saved',
+    });
+    expect(updateContact).toHaveBeenCalledWith('org-i', { email: 'a@b.co', phone: '+234 800' });
+  });
+});

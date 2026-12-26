@@ -19,6 +19,7 @@ export const ReportStatusText = ({ status }: { status: ReportView['status'] }) =
 export const ALERT: Record<AlertView['status'], [Tone, string]> = {
   open: ['negative', 'Open'],
   acknowledged: ['warning', 'Acknowledged'],
+  cleared: ['neutral', 'Cleared'],
   resolved: ['success', 'Resolved'],
 };
 
@@ -29,7 +30,6 @@ export const AlertStatusPill = ({ status }: { status: AlertView['status'] }) => 
 export const SEVERITY: Record<AlertView['severity'], Tone> = {
   high: 'negative',
   medium: 'warning',
-  low: 'neutral',
 };
 
 export const Severity = ({ level }: { level: AlertView['severity'] }) => (
