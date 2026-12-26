@@ -24,6 +24,20 @@ export const ACTION_NOTICES: Record<string, string> = {
   recommendation_added: 'Recommendation recorded.',
   recommendation_done: 'Recommendation marked done.',
   recommendation_withdrawn: 'Recommendation withdrawn.',
+  organization_recorded: 'Organisation recorded. Check it against the register, then invite its people.',
+  organization_updated: 'Profile saved. The old values and your reason are in the audit trail.',
+  organization_verified: 'Recorded as checked against the register.',
+  organization_suspended: 'Organisation suspended. Its members are refused until it is reactivated.',
+  organization_reactivated: 'Organisation reactivated.',
+  organization_archived_now: 'Organisation archived. It is read-only from now on.',
+  invitation_sent: 'Invitation sent. The link works for 72 hours.',
+  invitation_resent: 'Invitation sent again with a new link; the old one no longer works.',
+  invitation_revoked: 'Invitation revoked. Its link no longer works.',
+  role_changed: 'Role changed. It applies from their next request.',
+  membership_suspended:
+    'Membership suspended. Their sessions have ended and they are refused until reactivated.',
+  membership_reactivated: 'Membership reactivated. They can sign in again.',
+  membership_ended_now: 'Membership ended. Their sessions have ended; this cannot be undone.',
   transaction_opened:
     'Transaction opened. The investor can see it under its access agreement, and the investee sees its own.',
   transaction_corrected: 'Terms corrected. The old and new values are in the history.',
@@ -58,6 +72,26 @@ export const ACTION_ERRORS: Partial<Record<ActionError, string>> = {
   reference_taken: 'That reference is already used. Choose another.',
   invalid_reference:
     'A reference is 3 to 40 capital letters, digits and hyphens, starting with a letter or digit.',
+  invalid_phone: 'Enter a phone number in digits, with an optional leading +.',
+  name_taken: 'An organisation with this name already exists.',
+  registration_invalid:
+    'A CAC registration is a type and a number of up to 8 digits together, for a Nigerian company; a Nigerian investee needs one.',
+  role_not_for_organization: 'That role does not belong to this kind of organisation.',
+  organization_possible_duplicate:
+    'An organisation with a very similar name is already recorded. Check the list; if this is a different company, enter it again and tick “This is a different company”.',
+  registration_taken: 'An organisation with this CAC registration is already recorded.',
+  already_member: 'That person is already a member of this organisation.',
+  invitation_pending: 'That person already has an invitation waiting. Resend it instead.',
+  invitation_not_pending: 'That invitation has already been accepted or revoked.',
+  role_mismatch_type: 'That role does not belong to this kind of organisation.',
+  membership_ended: 'That membership has ended and cannot change.',
+  membership_status_unchanged: 'The membership already has that status or role.',
+  membership_self_change: 'You cannot change your own membership. Ask another administrator.',
+  membership_last_admin:
+    'This is the last active Prudent administrator. Make someone else an administrator first.',
+  organization_status_unchanged: 'The organisation already has that status.',
+  organization_has_outstanding_principal:
+    'This organisation is party to a transaction with principal still outstanding, so it cannot be archived.',
   invalid_threshold: 'Enter the shortfall threshold as a percentage from 0 to 100, such as 10 or 12.5.',
   maturity_before_start: 'The maturity date is before the start date.',
   maturity_conflict:

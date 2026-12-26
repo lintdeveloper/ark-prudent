@@ -106,3 +106,39 @@ export async function closeTransaction(form: FormData) {
 export async function reverseRepayment(form: FormData) {
   return kit.reverseRepayment(form);
 }
+
+export async function createOrganization(form: FormData) {
+  return kit.createOrganization(form);
+}
+
+export async function updateOrganization(form: FormData) {
+  return kit.updateOrganization(form);
+}
+
+export async function verifyOrganization(form: FormData) {
+  return kit.verifyOrganization(form);
+}
+
+export async function setOrganizationStatus(form: FormData) {
+  return kit.setOrganizationStatus(form);
+}
+
+export async function invite(form: FormData) {
+  return kit.invite(form);
+}
+
+export async function resendInvitation(form: FormData) {
+  return kit.resendInvitation(form);
+}
+
+export async function revokeInvitation(form: FormData) {
+  return kit.revokeInvitation(form);
+}
+
+export async function changeRole(form: FormData) {
+  return kit.changeRole(form);
+}
+
+export async function setMembershipStatus(form: FormData) {
+  return kit.setMembershipStatus(form);
+}

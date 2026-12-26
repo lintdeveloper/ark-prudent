@@ -38,7 +38,11 @@ export type Permission =
   | 'openTransaction'
   | 'amendTransaction'
   | 'closeTransaction'
-  | 'reverseRepayment';
+  | 'reverseRepayment'
+  | 'recordOrganization'
+  | 'organizationStatus'
+  | 'manageInvitations'
+  | 'manageMembers';
 
 const ROLES: Record<Permission, readonly string[]> = {
   draftReport: PRUDENT_OPERATORS, // draft-report.handler: requirePrudentOperator
@@ -62,6 +66,10 @@ const ROLES: Record<Permission, readonly string[]> = {
   amendTransaction: PRUDENT_OPERATORS, // amend-transaction.handler: requirePrudentOperator
   closeTransaction: PRUDENT_ADMINS, // close-transaction.handler: requirePrudentAdmin
   reverseRepayment: PRUDENT_ADMINS, // reverse-repayment.handler: requirePrudentAdmin
+  recordOrganization: PRUDENT_OPERATORS, // create-, update- and verify-organization handlers: requirePrudentOperator
+  organizationStatus: PRUDENT_ADMINS, // suspend-, reactivate-, archive-organization handlers: requirePrudentAdmin
+  manageInvitations: PRUDENT_ADMINS, // invitations.controller: @RequireRoles('prudent_admin') on list, create, resend, revoke
+  manageMembers: PRUDENT_ADMINS, // change-membership handler (role and status): requirePrudentAdmin
 };
 
 /** Whether this person's role may do this at all. Record-level rules (state, maker-checker) are separate. */

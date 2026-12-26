@@ -17,7 +17,12 @@ import {
   readRecommendation,
   readRepayment,
   readRequiredText,
+  readCommodities,
+  readInvitation,
+  readNewOrganization,
   readNewTransaction,
+  readOrganizationChange,
+  readRoleChange,
   readReversal,
   readTermChange,
   thresholdBps,
@@ -607,5 +612,143 @@ describe('readReversal', () => {
     expect(readReversal(form(base))).toEqual({ ok: true, value: base });
     expect(readReversal(form({ ...base, reason: ' ' }))).toEqual({ ok: false, error: 'reason_required' });
     expect(readReversal(form({ ...base, reference: '' }))).toEqual({ ok: false, error: 'missing_fields' });
+  });
+});
+
+describe('readCommodities', () => {
+  it('splits on commas and drops blanks; refuses more than 20 or one over 60 characters', () => {
+    expect(readCommodities(' Maize, soybeans ,, ')).toEqual(['Maize', 'soybeans']);
+    expect(readCommodities('')).toEqual([]);
+    expect(readCommodities(Array.from({ length: 21 }, (_, i) => `c${i}`).join(','))).toBeUndefined();
+    expect(readCommodities('x'.repeat(61))).toBeUndefined();
+  });
+});
+
+describe('readNewOrganization', () => {
+  it('sends only what was given; commodities only for an investee; the duplicate tick as a boolean', () => {
+    expect(
+      readNewOrganization(
+        form({
+          type: 'investee',
+          name: 'Kano Grains',
+          registrationType: 'RC',
+          registrationNumber: '1234567',
+          commodities: 'Maize',
+          email: '',
+          confirmDuplicate: 'yes',
+        }),
+      ),
+    ).toEqual({
+      ok: true,
+      value: {
+        type: 'investee',
+        name: 'Kano Grains',
+        registrationType: 'RC',
+        registrationNumber: '1234567',
+        commodities: ['Maize'],
+        confirmDuplicate: true,
+      },
+    });
+    expect(
+      readNewOrganization(
+        form({ type: 'investor', name: 'Fund', commodities: 'Maize', phone: '+234 803 000 0000' }),
+      ),
+    ).toEqual({
+      ok: true,
+      value: {
+        type: 'investor',
+        name: 'Fund',
+        contact: { phone: '+234 803 000 0000' },
+        confirmDuplicate: false,
+      },
+    });
+  });
+  it('says which field is wrong', () => {
+    expect(readNewOrganization(form({ type: 'prudent', name: 'X' }))).toEqual({
+      ok: false,
+      error: 'missing_fields',
+    });
+    expect(readNewOrganization(form({ type: 'investor', name: '' }))).toEqual({
+      ok: false,
+      error: 'missing_fields',
+    });
+    expect(readNewOrganization(form({ type: 'investor', name: 'X', email: 'nope' }))).toEqual({
+      ok: false,
+      error: 'invalid_email',
+    });
+    expect(readNewOrganization(form({ type: 'investor', name: 'X', phone: 'call me' }))).toEqual({
+      ok: false,
+      error: 'invalid_phone',
+    });
+    expect(readNewOrganization(form({ type: 'investee', name: 'X', registrationType: 'XX' }))).toEqual({
+      ok: false,
+      error: 'registration_invalid',
+    });
+  });
+});
+
+describe('readOrganizationChange', () => {
+  const shown = {
+    'was.type': 'investee',
+    'was.name': 'Kano Grains',
+    'was.tradingName': 'KG',
+    'was.registrationType': 'RC',
+    'was.registrationNumber': '1234567',
+    'was.taxId': '',
+    'was.address': '1 Road',
+    'was.contactName': '',
+    'was.email': 'a@kg.ng',
+    'was.phone': '',
+    'was.commodities': 'Maize',
+    name: 'Kano Grains',
+    tradingName: 'KG',
+    registrationType: 'RC',
+    registrationNumber: '1234567',
+    taxId: '',
+    address: '1 Road',
+    contactName: '',
+    email: 'a@kg.ng',
+    phone: '',
+    commodities: 'Maize',
+    reason: 'Updated from the CAC record',
+  };
+  it('sends only what changed; an emptied field clears; a registration goes as a pair', () => {
+    expect(
+      readOrganizationChange(
+        form({ ...shown, tradingName: '', registrationNumber: '7654321', commodities: 'Maize, sorghum' }),
+      ),
+    ).toEqual({
+      ok: true,
+      value: {
+        reason: 'Updated from the CAC record',
+        tradingName: null,
+        registrationType: 'RC',
+        registrationNumber: '7654321',
+        commodities: ['Maize', 'sorghum'],
+      },
+    });
+    expect(readOrganizationChange(form({ ...shown, email: '' }))).toEqual({
+      ok: true,
+      value: { reason: 'Updated from the CAC record', contact: { email: null } },
+    });
+  });
+  it('refuses no change and a change without a reason', () => {
+    expect(readOrganizationChange(form(shown))).toEqual({ ok: false, error: 'nothing_changed' });
+    expect(readOrganizationChange(form({ ...shown, name: 'New', reason: '' }))).toEqual({
+      ok: false,
+      error: 'reason_required',
+    });
+  });
+});
+
+describe('readInvitation and readRoleChange', () => {
+  it('needs a known role, a name and a real email', () => {
+    const base = { email: 'ada@prudent.ng', name: 'Ada', organizationId: 'o-1', role: 'prudent_analyst' };
+    expect(readInvitation(form(base))).toEqual({ ok: true, value: base });
+    expect(readInvitation(form({ ...base, role: 'owner' }))).toEqual({ ok: false, error: 'missing_fields' });
+    expect(readInvitation(form({ ...base, email: 'ada' }))).toEqual({ ok: false, error: 'invalid_email' });
+    const change = { membershipId: 'm-1', role: 'prudent_verifier', reason: 'Moved to review' };
+    expect(readRoleChange(form(change))).toEqual({ ok: true, value: change });
+    expect(readRoleChange(form({ ...change, reason: ' ' }))).toEqual({ ok: false, error: 'reason_required' });
   });
 });

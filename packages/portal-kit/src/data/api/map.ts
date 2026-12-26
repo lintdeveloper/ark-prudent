@@ -1,5 +1,6 @@
 import type {
   AccessGrant,
+  Invitation,
   ActivityEntry,
   Membership,
   Milestone,
@@ -15,6 +16,7 @@ import type {
 export { needsAttention } from '../types.js';
 import type {
   AccessGrantView,
+  InvitationView,
   ActivityView,
   AmendmentView,
   AlertView,
@@ -496,6 +498,28 @@ export function organizationView(o: OrganizationProfile): OrganizationView {
       ? { by: o.verification.by.name, on: day(o.verification.at), reference: o.verification.reference }
       : null,
     contact: { email: o.contact.email ?? '', phone: o.contact.phone ?? '', address: o.address ?? '' },
+    profile: {
+      tradingName: o.tradingName,
+      country: o.country,
+      registration: o.registration,
+      taxId: o.taxId,
+      contactName: o.contact.name,
+      commodities: o.commodities,
+    },
+  };
+}
+
+export function invitationView(i: Invitation): InvitationView {
+  return {
+    id: i.id,
+    email: i.email,
+    name: i.displayName,
+    organization: { id: i.organization.id, name: i.organization.name, type: i.organization.type },
+    role: i.role,
+    status: i.status,
+    expiresOn: day(i.expiresAt),
+    invitedBy: i.invitedBy.displayName,
+    sentOn: day(i.createdAt),
   };
 }
 
@@ -507,5 +531,7 @@ export function personView(m: Membership, organizationId: string): PersonView {
     organizationId,
     role: m.role,
     status: m.status,
+    membershipId: m.id,
+    statusReason: m.statusReason,
   };
 }

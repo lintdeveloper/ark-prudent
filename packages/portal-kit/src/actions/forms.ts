@@ -9,7 +9,10 @@ import type {
   AmendmentInput,
   MilestoneInput,
   MilestoneRevision,
+  NewOrganizationInput,
   NewTransactionInput,
+  OrganizationChange,
+  RegistrationType,
   ReportContentInput,
   TransactionTerms,
 } from '../data/types.js';
@@ -481,4 +484,147 @@ export function readReversal(
   if (!reason) return fail('reason_required');
   if (reference.length > 80 || reason.length > 500) return fail('too_long');
   return okay({ transactionId, repaymentId, reference, reason });
+}
+
+// ── organisations, invitations, memberships ──────────────────────────────────────────────────────
+
+const REGISTRATION_TYPES = ['RC', 'BN', 'IT', 'LLP', 'LP'] as const;
+const PHONE = /^\+?[0-9][0-9 ()-]{6,28}$/;
+const ROLES = ['prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee'] as const;
+
+/** A commodity list typed as "Maize, sorghum" — trimmed, blanks dropped, at most 20 of 60 characters. */
+export function readCommodities(input: string): string[] | undefined {
+  const list = input
+    .split(',')
+    .map((c) => c.trim())
+    .filter(Boolean);
+  return list.length <= 20 && list.every((c) => c.length <= 60) ? list : undefined;
+}
+
+type ProfileFields = {
+  name: string;
+  tradingName: string;
+  registrationType: RegistrationType | '';
+  registrationNumber: string;
+  taxId: string;
+  address: string;
+  contact: { name: string; email: string; phone: string };
+  commodities: string[];
+};
+
+/** The profile fields as typed, checked for shape. The API decides what the CAC rules require. */
+function readProfile(form: FormData): Parsed<ProfileFields> {
+  const name = field(form, 'name').trim();
+  if (!name) return fail('missing_fields');
+  const registrationType = field(form, 'registrationType');
+  if (registrationType && !oneOf(REGISTRATION_TYPES, registrationType)) return fail('registration_invalid');
+  const email = field(form, 'email').trim();
+  const phone = field(form, 'phone').trim();
+  if (email && !EMAIL.test(email)) return fail('invalid_email');
+  if (phone && !PHONE.test(phone)) return fail('invalid_phone');
+  const commodities = readCommodities(field(form, 'commodities'));
+  if (!commodities) return fail('too_long');
+  const out: ProfileFields = {
+    name,
+    tradingName: field(form, 'tradingName').trim(),
+    registrationType: registrationType as RegistrationType | '',
+    registrationNumber: field(form, 'registrationNumber').trim(),
+    taxId: field(form, 'taxId').trim(),
+    address: field(form, 'address').trim(),
+    contact: { name: field(form, 'contactName').trim(), email, phone },
+    commodities,
+  };
+  if (
+    name.length > 200 ||
+    out.tradingName.length > 200 ||
+    out.taxId.length > 40 ||
+    out.address.length > 500 ||
+    out.contact.name.length > 160 ||
+    email.length > 254
+  )
+    return fail('too_long');
+  return okay(out);
+}
+
+/** A new investor or investee; an empty field is not sent. A look-alike name needs `confirmDuplicate`. */
+export function readNewOrganization(form: FormData): Parsed<NewOrganizationInput> {
+  const type = oneOf(['investor', 'investee'] as const, field(form, 'type'));
+  if (!type) return fail('missing_fields');
+  const p = readProfile(form);
+  if (!p.ok) return p;
+  const v = p.value;
+  const contact = Object.fromEntries(Object.entries(v.contact).filter(([, x]) => x)) as {
+    name?: string;
+    email?: string;
+    phone?: string;
+  };
+  return okay({
+    type,
+    name: v.name,
+    ...(v.tradingName ? { tradingName: v.tradingName } : {}),
+    ...(v.registrationType ? { registrationType: v.registrationType } : {}),
+    ...(v.registrationNumber ? { registrationNumber: v.registrationNumber } : {}),
+    ...(v.taxId ? { taxId: v.taxId } : {}),
+    ...(v.address ? { address: v.address } : {}),
+    ...(Object.keys(contact).length ? { contact } : {}),
+    ...(type === 'investee' && v.commodities.length ? { commodities: v.commodities } : {}),
+    confirmDuplicate: field(form, 'confirmDuplicate') === 'yes',
+  });
+}
+
+/**
+ * A change to a profile, with its reason. The form carries the stored values as `was.*`; only what
+ * changed is sent, and a field emptied is sent as `null`, which clears it (ADR-031).
+ */
+export function readOrganizationChange(form: FormData): Parsed<OrganizationChange> {
+  const reason = field(form, 'reason').trim();
+  if (!reason) return fail('reason_required');
+  if (reason.length > 1000) return fail('too_long');
+  const p = readProfile(form);
+  if (!p.ok) return p;
+  const v = p.value;
+  const was = (k: string) => field(form, `was.${k}`);
+  const out: OrganizationChange = { reason };
+  if (v.name !== was('name')) out.name = v.name;
+  for (const k of ['tradingName', 'taxId', 'address'] as const) if (v[k] !== was(k)) out[k] = v[k] || null;
+  // A registration is a type and a number together, so a change to either sends both.
+  if (v.registrationType !== was('registrationType') || v.registrationNumber !== was('registrationNumber')) {
+    out.registrationType = v.registrationType || null;
+    out.registrationNumber = v.registrationNumber || null;
+  }
+  const contact: NonNullable<OrganizationChange['contact']> = {};
+  if (v.contact.name !== was('contactName')) contact.name = v.contact.name || null;
+  if (v.contact.email !== was('email')) contact.email = v.contact.email || null;
+  if (v.contact.phone !== was('phone')) contact.phone = v.contact.phone || null;
+  if (Object.keys(contact).length) out.contact = contact;
+  if (was('type') === 'investee' && v.commodities.join(', ') !== was('commodities'))
+    out.commodities = v.commodities;
+  return Object.keys(out).length === 1 ? fail('nothing_changed') : okay(out);
+}
+
+/** An invitation: who, to which organisation, as what. */
+export function readInvitation(
+  form: FormData,
+): Parsed<{ email: string; name: string; organizationId: string; role: string }> {
+  const email = field(form, 'email').trim();
+  const name = field(form, 'name').trim();
+  const organizationId = field(form, 'organizationId');
+  const role = oneOf(ROLES, field(form, 'role'));
+  if (!name || !organizationId || !role) return fail('missing_fields');
+  if (!EMAIL.test(email)) return fail('invalid_email');
+  if (name.length > 120) return fail('too_long');
+  return okay({ email, name, organizationId, role });
+}
+
+/** A member's new role, with the reason the audit keeps (ADR-032). */
+export function readRoleChange(
+  form: FormData,
+): Parsed<{ membershipId: string; role: string; reason: string }> {
+  const membershipId = field(form, 'membershipId');
+  const role = oneOf(ROLES, field(form, 'role'));
+  const reason = field(form, 'reason').trim();
+  if (!membershipId || !role) return fail('missing_fields');
+  if (!reason) return fail('reason_required');
+  if (reason.length > 1000) return fail('too_long');
+  return okay({ membershipId, role, reason });
 }

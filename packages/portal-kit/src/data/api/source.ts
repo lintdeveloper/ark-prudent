@@ -1,5 +1,6 @@
 import { allPages, type createPrudentApi, PrudentApiError } from '@ark-prudent/api-client';
 import {
+  type CreateInvitationRequest,
   ERROR_CODES,
   type ErrorCode,
   type Finding as MonitoringReportFinding,
@@ -20,6 +21,7 @@ import {
   activityView,
   alertView,
   amendmentView,
+  invitationView,
   marketView,
   milestoneView,
   needsAttention,
@@ -83,6 +85,30 @@ export function transactionRefusal(error: unknown): ActionResult {
     if (ruled.has('changes.maturityDate')) return { ok: false, error: 'maturity_conflict' };
     if (ruled.has('changes.startDate')) return { ok: false, error: 'start_conflict' };
     if (ruled.has('changes.capitalDeployed')) return { ok: false, error: 'capital_conflict' };
+  }
+  return refusal(error);
+}
+
+/**
+ * An organisation or membership write refused by a rule on a named field (ADR-031, ADR-032). Only a
+ * code reaches the page, so each field maps to a message that says what to fix.
+ */
+export function organizationRefusal(error: unknown): ActionResult {
+  if (error instanceof PrudentApiError && error.code === 'validation_failed') {
+    const fields = error.error?.fields ?? [];
+    const ruled = new Set(fields.filter((f) => f.code === 'invalid_value').map((f) => f.field));
+    if (ruled.has('name')) return { ok: false, error: 'name_taken' };
+    if (ruled.has('registrationType') || ruled.has('registrationNumber'))
+      return { ok: false, error: 'registration_invalid' };
+    // The aggregate's "Nothing would change." (organization.aggregate.ts, update).
+    if (ruled.has('reason')) return { ok: false, error: 'nothing_changed' };
+    if (ruled.has('role')) return { ok: false, error: 'role_not_for_organization' };
+    // A malformed registration number or phone is a schema refusal on that field.
+    const named = new Set(fields.map((f) => f.field));
+    if (named.has('registrationNumber') || named.has('registrationType'))
+      return { ok: false, error: 'registration_invalid' };
+    if (named.has('contact.phone')) return { ok: false, error: 'invalid_phone' };
+    if (named.has('contact.email') || named.has('email')) return { ok: false, error: 'invalid_email' };
   }
   return refusal(error);
 }
@@ -486,6 +512,82 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
         api.transactions.amendments(transactionId, { perPage: MAX_PER_PAGE, cursor }),
       );
       return list.map(amendmentView);
+    },
+    async invitations(filter = {}) {
+      const list = await collect((cursor) =>
+        api.invitations.list({
+          ...(filter.status ? { status: filter.status } : {}),
+          perPage: MAX_PER_PAGE,
+          cursor,
+        }),
+      );
+      return list.map(invitationView);
+    },
+    async createOrganization(input) {
+      return api.organizations
+        .create(input)
+        .then((o) => ({ ok: true as const, notice: 'organization_recorded', id: o.id }), organizationRefusal);
+    },
+    async updateOrganization(id, change) {
+      return api.organizations
+        .update(id, change)
+        .then(() => ({ ok: true as const, notice: 'organization_updated' }), organizationRefusal);
+    },
+    async verifyOrganization(id, reference) {
+      return api.organizations
+        .verify(id, reference)
+        .then(() => ({ ok: true as const, notice: 'organization_verified' }), organizationRefusal);
+    },
+    async setOrganizationStatus(id, to, reason) {
+      const call = {
+        suspend: api.organizations.suspend,
+        reactivate: api.organizations.reactivate,
+        archive: api.organizations.archive,
+      }[to];
+      const notice = {
+        suspend: 'organization_suspended',
+        reactivate: 'organization_reactivated',
+        archive: 'organization_archived_now',
+      }[to];
+      return call(id, reason).then(() => ({ ok: true as const, notice }), organizationRefusal);
+    },
+    async invite(input) {
+      return api.invitations
+        .create({
+          email: input.email,
+          displayName: input.name,
+          organizationId: input.organizationId,
+          role: input.role as CreateInvitationRequest['role'],
+        })
+        .then(() => ({ ok: true as const, notice: 'invitation_sent' }), organizationRefusal);
+    },
+    async resendInvitation(id) {
+      return api.invitations
+        .resend(id)
+        .then(() => ({ ok: true as const, notice: 'invitation_resent' }), refusal);
+    },
+    async revokeInvitation(id) {
+      return api.invitations
+        .revoke(id)
+        .then(() => ({ ok: true as const, notice: 'invitation_revoked' }), refusal);
+    },
+    async changeRole(membershipId, role, reason) {
+      return api.memberships
+        .changeRole(membershipId, { role: role as CreateInvitationRequest['role'], reason })
+        .then(() => ({ ok: true as const, notice: 'role_changed' }), organizationRefusal);
+    },
+    async setMembershipStatus(membershipId, to, reason) {
+      const call = {
+        suspend: api.memberships.suspend,
+        reactivate: api.memberships.reactivate,
+        end: api.memberships.end,
+      }[to];
+      const notice = {
+        suspend: 'membership_suspended',
+        reactivate: 'membership_reactivated',
+        end: 'membership_ended_now',
+      }[to];
+      return call(membershipId, reason).then(() => ({ ok: true as const, notice }), organizationRefusal);
     },
     async createTransaction(input) {
       return api.transactions

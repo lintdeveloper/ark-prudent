@@ -356,11 +356,11 @@ describe('organizationView', () => {
       createdAt: '2026-01-01T00:00:00.000Z',
       tradingName: null,
       country: 'NG',
-      registration: { type: 'rc', number: 'RC123' },
-      taxId: null,
+      registration: { type: 'RC', number: '1234567' },
+      taxId: '01234567-0001',
       address: '1 Kano Road',
-      contact: { name: null, email: 'ops@alpha.ng', phone: null },
-      commodities: [],
+      contact: { name: 'Ada Okafor', email: 'ops@alpha.ng', phone: null },
+      commodities: ['Sesame'],
       verification: { by: VERIFIER, at: '2026-02-01T00:00:00.000Z', reference: 'KYB-1' },
       updatedAt: '2026-02-01T00:00:00.000Z',
     } as unknown as OrganizationProfile;
@@ -369,9 +369,17 @@ describe('organizationView', () => {
       type: 'investee',
       name: 'Alpha',
       status: 'active',
-      cacNumber: 'RC123',
+      cacNumber: '1234567',
       verified: { by: 'Vic Verifier', on: '2026-02-01', reference: 'KYB-1' },
       contact: { email: 'ops@alpha.ng', phone: '', address: '1 Kano Road' },
+      profile: {
+        tradingName: null,
+        country: 'NG',
+        registration: { type: 'RC', number: '1234567' },
+        taxId: '01234567-0001',
+        contactName: 'Ada Okafor',
+        commodities: ['Sesame'],
+      },
     });
   });
 });

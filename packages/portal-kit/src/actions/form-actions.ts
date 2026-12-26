@@ -7,7 +7,11 @@ import {
   readConfirmation,
   readMilestone,
   readMilestoneRevision,
+  readInvitation,
+  readNewOrganization,
   readNewTransaction,
+  readOrganizationChange,
+  readRoleChange,
   readReversal,
   readTermChange,
   readAmendment,
@@ -127,6 +131,60 @@ export function formActions(portal: PortalId) {
       if (refused(input)) return back(form, input);
       const { transactionId, ...recommendation } = input.value;
       back(form, await (await data()).addRecommendation(transactionId, recommendation));
+    },
+    async createOrganization(form: FormData) {
+      const input = readNewOrganization(form);
+      if (refused(input)) return back(form, input);
+      const result = await (await data()).createOrganization(input.value);
+      back(form, result, result.ok && result.id ? `/organizations/${result.id}` : undefined);
+    },
+    async updateOrganization(form: FormData) {
+      const input = readOrganizationChange(form);
+      if (refused(input)) return back(form, input);
+      const id = field(form, 'id');
+      const result = await (await data()).updateOrganization(id, input.value);
+      back(form, result, result.ok ? `/organizations/${id}` : undefined);
+    },
+    async verifyOrganization(form: FormData) {
+      const reference = field(form, 'reference').trim();
+      if (!reference) return back(form, { ok: false, error: 'missing_fields' });
+      if (reference.length > 120) return back(form, { ok: false, error: 'too_long' });
+      back(form, await (await data()).verifyOrganization(field(form, 'id'), reference));
+    },
+    async setOrganizationStatus(form: FormData) {
+      const to = field(form, 'to');
+      if (to !== 'suspend' && to !== 'reactivate' && to !== 'archive')
+        return back(form, { ok: false, error: 'missing_fields' });
+      const reason = readRequiredText(form, 'reason', 'reason_required');
+      if (refused(reason)) return back(form, reason);
+      if (reason.value.length > 1000) return back(form, { ok: false, error: 'too_long' });
+      back(form, await (await data()).setOrganizationStatus(field(form, 'id'), to, reason.value));
+    },
+    async invite(form: FormData) {
+      const input = readInvitation(form);
+      if (refused(input)) return back(form, input);
+      back(form, await (await data()).invite(input.value));
+    },
+    async resendInvitation(form: FormData) {
+      back(form, await (await data()).resendInvitation(field(form, 'id')));
+    },
+    async revokeInvitation(form: FormData) {
+      back(form, await (await data()).revokeInvitation(field(form, 'id')));
+    },
+    async changeRole(form: FormData) {
+      const input = readRoleChange(form);
+      if (refused(input)) return back(form, input);
+      const { membershipId, role, reason } = input.value;
+      back(form, await (await data()).changeRole(membershipId, role, reason));
+    },
+    async setMembershipStatus(form: FormData) {
+      const to = field(form, 'to');
+      if (to !== 'suspend' && to !== 'reactivate' && to !== 'end')
+        return back(form, { ok: false, error: 'missing_fields' });
+      const reason = readRequiredText(form, 'reason', 'reason_required');
+      if (refused(reason)) return back(form, reason);
+      if (reason.value.length > 1000) return back(form, { ok: false, error: 'too_long' });
+      back(form, await (await data()).setMembershipStatus(field(form, 'membershipId'), to, reason.value));
     },
     async createTransaction(form: FormData) {
       const input = readNewTransaction(form);

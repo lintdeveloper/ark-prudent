@@ -8,6 +8,7 @@ import {
   IconOrganizations,
   IconReports,
   IconTransactions,
+  IconUsers,
 } from '@ark-prudent/ui';
 import type { ReactNode } from 'react';
 import { PORTAL } from '../../lib/portal';
@@ -30,6 +31,7 @@ const NAV: PortalNav = [
     label: 'Directory',
     items: [
       { href: '/organizations', label: 'Organisations', icon: IconOrganizations },
+      { href: '/team', label: 'Team', icon: IconUsers },
       { href: '/activity', label: 'Activity', icon: IconActivity },
     ],
   },

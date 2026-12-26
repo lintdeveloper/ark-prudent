@@ -1,7 +1,7 @@
 import { PrudentApiError } from '@ark-prudent/api-client';
 import { describe, expect, it, vi } from 'vitest';
 import type { Viewer } from '../types.js';
-import { apiData, milestoneRefusal, refusal, transactionRefusal } from './source.js';
+import { apiData, milestoneRefusal, organizationRefusal, refusal, transactionRefusal } from './source.js';
 import { alert, entry, report, transaction, TX, TX2 } from './fixtures.spec-data.js';
 
 const page = <T>(items: T[]) => Promise.resolve({ items, perPage: 100, nextCursor: null });
@@ -561,5 +561,79 @@ describe('transactions', () => {
         changes: { unit: 'bag' },
       }),
     ).toEqual({ ok: true, notice: 'transaction_amended' });
+  });
+});
+
+describe('organisations and people', () => {
+  const fields = (...f: [string, string][]) =>
+    new PrudentApiError(
+      400,
+      {
+        code: 'validation_failed',
+        message: 'x',
+        fields: f.map(([field, code]) => ({ field, code, message: 'x' })),
+      } as never,
+      'corr-1',
+    );
+
+  it('names the rule behind a field refusal', () => {
+    expect(organizationRefusal(fields(['name', 'invalid_value']))).toEqual({
+      ok: false,
+      error: 'name_taken',
+    });
+    expect(organizationRefusal(fields(['registrationNumber', 'invalid_value']))).toEqual({
+      ok: false,
+      error: 'registration_invalid',
+    });
+    expect(organizationRefusal(fields(['registrationType', 'invalid_value']))).toEqual({
+      ok: false,
+      error: 'registration_invalid',
+    });
+    expect(organizationRefusal(fields(['registrationNumber', 'invalid_format']))).toEqual({
+      ok: false,
+      error: 'registration_invalid',
+    });
+    expect(organizationRefusal(fields(['reason', 'invalid_value']))).toEqual({
+      ok: false,
+      error: 'nothing_changed',
+    });
+    expect(organizationRefusal(fields(['role', 'invalid_value']))).toEqual({
+      ok: false,
+      error: 'role_not_for_organization',
+    });
+    expect(organizationRefusal(fields(['contact.phone', 'invalid_format']))).toEqual({
+      ok: false,
+      error: 'invalid_phone',
+    });
+    expect(organizationRefusal(apiError(409, 'membership_last_admin'))).toEqual({
+      ok: false,
+      error: 'membership_last_admin',
+    });
+  });
+
+  it('routes each status change to its own endpoint, and invites with the display name', async () => {
+    const ok = () => vi.fn(() => Promise.resolve({ id: 'x' }));
+    const organizations = { suspend: ok(), reactivate: ok(), archive: ok() };
+    const memberships = { suspend: ok(), reactivate: ok(), end: ok() };
+    const invitations = { create: ok() };
+    const data = apiData(fakeApi({ organizations, memberships, invitations }), prudent);
+    expect(await data.setOrganizationStatus('o-1', 'archive', 'Wound up')).toEqual({
+      ok: true,
+      notice: 'organization_archived_now',
+    });
+    expect(organizations.archive).toHaveBeenCalledWith('o-1', 'Wound up');
+    expect(organizations.suspend).not.toHaveBeenCalled();
+    expect(await data.setMembershipStatus('m-1', 'end', 'Left')).toEqual({
+      ok: true,
+      notice: 'membership_ended_now',
+    });
+    expect(memberships.end).toHaveBeenCalledWith('m-1', 'Left');
+    await data.invite({ email: 'a@b.ng', name: 'Ada', organizationId: 'o-1', role: 'investor' });
+    expect(invitations.create).toHaveBeenCalledWith({
+      email: 'a@b.ng',
+      displayName: 'Ada',
+      organizationId: 'o-1',
+      role: 'investor',
+    });
   });
 });

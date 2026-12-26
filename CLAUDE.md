@@ -10,4 +10,4 @@ there is one source:
 - Ask before any outward or hard-to-reverse action: a push, a remote, a PR, or deleting data
   (including `docker compose down -v`, which wipes the local database and its evidence).
 - Stop only the processes you started (`pnpm dev`, test servers), by process id, and confirm none
-  are left on ports 3100–3103 or 3190–3226.
+  are left on ports 3100–3103 or 3190–3229.

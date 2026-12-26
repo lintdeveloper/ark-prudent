@@ -18,6 +18,57 @@ export type OrganizationView = {
   cacNumber: string | null;
   verified: { by: string; on: string; reference: string } | null;
   contact: { email: string; phone: string; address: string };
+  /** The profile as stored, for the edit form and the detail page (ADR-031). */
+  profile: {
+    tradingName: string | null;
+    country: string;
+    registration: { type: RegistrationType; number: string } | null;
+    taxId: string | null;
+    contactName: string | null;
+    commodities: string[];
+  };
+};
+
+export type RegistrationType = 'RC' | 'BN' | 'IT' | 'LLP' | 'LP';
+
+/** What Prudent records about a company. Absent means "not given"; `null` on a change clears it. */
+export type OrganizationInput = {
+  name: string;
+  tradingName: string | null;
+  registrationType: RegistrationType | null;
+  registrationNumber: string | null;
+  taxId: string | null;
+  address: string | null;
+  contact: { name?: string | null; email?: string | null; phone?: string | null };
+  commodities: string[];
+};
+
+/** A new organisation: what was given, and nothing for what was not (creating never clears). */
+export type NewOrganizationInput = {
+  type: 'investor' | 'investee';
+  name: string;
+  tradingName?: string;
+  registrationType?: RegistrationType;
+  registrationNumber?: string;
+  taxId?: string;
+  address?: string;
+  contact?: { name?: string; email?: string; phone?: string };
+  commodities?: string[];
+  confirmDuplicate: boolean;
+};
+
+export type OrganizationChange = Partial<OrganizationInput> & { reason: string };
+
+export type InvitationView = {
+  id: string;
+  email: string;
+  name: string;
+  organization: { id: string; name: string; type: OrganizationType };
+  role: string;
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  expiresOn: string;
+  invitedBy: string;
+  sentOn: string;
 };
 
 export type PersonView = {
@@ -27,6 +78,10 @@ export type PersonView = {
   organizationId: string;
   role: string;
   status: 'active' | 'suspended' | 'ended';
+  /** The membership the actions act on: a person may have more than one over time. */
+  membershipId: string;
+  /** Why the status last changed, when it has. */
+  statusReason: string | null;
 };
 
 export type RepaymentView = {
@@ -388,6 +443,10 @@ export const FORM_ERROR_CODES = [
   'start_conflict',
   'capital_conflict',
   'amendment_details_required',
+  'invalid_phone',
+  'name_taken',
+  'registration_invalid',
+  'role_not_for_organization',
 ] as const;
 export type FormErrorCode = (typeof FORM_ERROR_CODES)[number];
 export type ActionError = ErrorCode | FormErrorCode;
@@ -415,6 +474,25 @@ export interface PortalData {
   milestones(filter?: { transactionId?: string }): Promise<MilestoneView[]>;
   milestone(id: string): Promise<MilestoneView | undefined>;
   accessGrants(transactionId: string): Promise<AccessGrantView[]>;
+  /** Invitations, newest first; a Prudent administrator's view only. */
+  invitations(filter?: { status?: InvitationView['status'] }): Promise<InvitationView[]>;
+  createOrganization(input: NewOrganizationInput): Promise<ActionResult & { id?: string }>;
+  updateOrganization(id: string, change: OrganizationChange): Promise<ActionResult>;
+  verifyOrganization(id: string, reference: string): Promise<ActionResult>;
+  setOrganizationStatus(
+    id: string,
+    to: 'suspend' | 'reactivate' | 'archive',
+    reason: string,
+  ): Promise<ActionResult>;
+  invite(input: { email: string; name: string; organizationId: string; role: string }): Promise<ActionResult>;
+  resendInvitation(id: string): Promise<ActionResult>;
+  revokeInvitation(id: string): Promise<ActionResult>;
+  changeRole(membershipId: string, role: string, reason: string): Promise<ActionResult>;
+  setMembershipStatus(
+    membershipId: string,
+    to: 'suspend' | 'reactivate' | 'end',
+    reason: string,
+  ): Promise<ActionResult>;
   amendments(transactionId: string): Promise<AmendmentView[]>;
   createTransaction(input: NewTransactionInput): Promise<ActionResult & { id?: string }>;
   amendTransaction(id: string, input: AmendmentInput): Promise<ActionResult>;
