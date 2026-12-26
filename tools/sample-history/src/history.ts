@@ -21,6 +21,10 @@ export type HistoryOptions = {
   /** SEED_EMAIL_DOMAIN: the domain the sample accounts sign in with. */
   emailDomain: string;
   log?: (line: string) => void;
+  /** The day the history is written (YYYY-MM-DD). Default: today in Lagos. */
+  today?: string;
+  /** Tests only: wrap each person's API, to make one call fail and prove the next run recovers. */
+  intercept?: (api: PrudentApi, person: SampleUserKey) => PrudentApi;
 };
 
 /** Per transaction: how many writes this run made. Zero everywhere means the history was complete. */
@@ -42,6 +46,33 @@ type ReportPlan = {
   /** Published by the verifier, with this verdict. Absent: left submitted, waiting for a verifier. */
   publish?: { issuesFound: boolean };
 };
+
+/** Today in Lagos, as YYYY-MM-DD: the business's calendar. */
+export const lagosToday = (now: Date = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Lagos',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+
+const addDays = (isoDate: string, days: number) =>
+  new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The milestones still to come are due RELATIVE to the day the history is written, so they stay
+ * upcoming whenever it is run: fixed dates would turn them overdue one by one, and each would raise
+ * an alert nobody wrote. The permit milestone is overdue on purpose, so its date is fixed.
+ */
+export function milestoneDueDates(today: string) {
+  return { procurement: addDays(today, 35), repayment: addDays(today, 63), permit: '2026-12-20' };
+}
+
+/** Whether a report's content differs from a change: what is not yet applied. */
+const differs = (r: MonitoringReport, change: UpdateBody) =>
+  Object.entries(change).some(
+    ([k, v]) => JSON.stringify((r as Record<string, unknown>)[k]) !== JSON.stringify(v),
+  );
 
 /** The evidence a site visit leaves: a one-page PDF, the smallest file the API accepts as one. */
 const visitNote = (title: string) =>
@@ -69,11 +100,12 @@ export async function writeSampleHistory(options: HistoryOptions): Promise<Histo
       email: `${mailbox}@${options.emailDomain}`,
       password: options.password,
     });
-    const api = client(session.token);
+    const api = options.intercept ? options.intercept(client(session.token), key) : client(session.token);
     sessions.set(key, api);
     return api;
   }
 
+  const due = milestoneDueDates(options.today ?? lagosToday());
   const analyst = await as('prudent-analyst');
   const verifier = await as('prudent-verifier');
   const admin = await as('prudent-admin');
@@ -105,9 +137,11 @@ export async function writeSampleHistory(options: HistoryOptions): Promise<Histo
     log(`${reference}: ${writes === 0 ? 'already complete' : `${writes} writes`}`);
   }
 
-  // The scheduled rules, run once now: the overdue milestone becomes an alert today rather than at
-  // the worker's next run. Idempotent in the API (one open alert per rule and transaction).
-  if (Object.values(result.writes).some((n) => n > 0)) await admin.alerts.evaluate();
+  // The scheduled rules, run now so the overdue milestone becomes an alert today rather than at the
+  // worker's next run. EVERY run, not only one that wrote: a run that wrote everything and then
+  // failed here would otherwise leave every later run with nothing to write and no alert. The API
+  // keeps one open alert per rule and transaction, so a repeat changes nothing.
+  await admin.alerts.evaluate();
   return result;
 
   /**
@@ -133,8 +167,11 @@ export async function writeSampleHistory(options: HistoryOptions): Promise<Histo
     if (plan.returnedFirst && r.returns.length === 0 && r.status !== 'published') {
       if (r.status === 'draft') r = await write(analyst.reports.submit(r.id));
       r = await write(verifier.reports.return(r.id, { remarks: plan.returnedFirst.remarks }));
-      r = await write(analyst.reports.update(r.id, plan.returnedFirst.change));
     }
+    // Apart from the return, so a run that stopped between the two still makes the change: judged by
+    // the content, not by whether a return exists.
+    if (plan.returnedFirst && r.status === 'draft' && differs(r, plan.returnedFirst.change))
+      r = await write(analyst.reports.update(r.id, plan.returnedFirst.change));
     if (plan.draftOnly) return r;
     if (r.status === 'draft') r = await write(analyst.reports.submit(r.id));
     if (plan.publish && r.status === 'submitted')
@@ -259,13 +296,13 @@ export async function writeSampleHistory(options: HistoryOptions): Promise<Histo
       kind: 'procurement',
       title: 'Full procurement verified',
       description: 'One hundred tonnes of sesame verified in the Kano warehouse.',
-      dueDate: '2027-01-31',
+      dueDate: due.procurement,
       targetVolume: '100',
     });
     await milestone(transactionId, {
       kind: 'repayment',
       title: 'Half the principal repaid',
-      dueDate: '2027-02-28',
+      dueDate: due.repayment,
       targetAmount: '5000000000',
     });
   }
@@ -387,7 +424,7 @@ export async function writeSampleHistory(options: HistoryOptions): Promise<Histo
     await milestone(transactionId, {
       kind: 'activity',
       title: 'Export permit renewed',
-      dueDate: '2026-12-20',
+      dueDate: due.permit,
     });
     await report(transactionId, {
       content: {

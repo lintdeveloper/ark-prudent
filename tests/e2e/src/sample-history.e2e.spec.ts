@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createPrudentApi, createPrudentClient } from '@ark-prudent/api-client';
+import { createPrudentApi, createPrudentClient, type PrudentApi } from '@ark-prudent/api-client';
 import {
   createDatabaseClient,
   sampleEmailDomain,
@@ -8,7 +8,7 @@ import {
   sampleUserEmail,
   seedSampleData,
 } from '@ark-prudent/database';
-import { writeSampleHistory } from '@ark-prudent/sample-history';
+import { type SampleUserKey, writeSampleHistory } from '@ark-prudent/sample-history';
 import { type Started, httpOk, startProcess, waitFor } from './processes';
 import { RUN_PASSWORD, runPasswordHash } from './session';
 
@@ -57,8 +57,15 @@ async function freshTenant(): Promise<string> {
   return t;
 }
 
-const run = (tenant: string) =>
-  writeSampleHistory({ apiUrl: API, password: RUN_PASSWORD, emailDomain: sampleEmailDomain(tenant) });
+const run = (tenant: string, intercept?: (api: PrudentApi, person: SampleUserKey) => PrudentApi) =>
+  writeSampleHistory({
+    apiUrl: API,
+    password: RUN_PASSWORD,
+    emailDomain: sampleEmailDomain(tenant),
+    ...(intercept ? { intercept } : {}),
+  });
+
+const down = () => Promise.reject(new Error('the API went away'));
 
 /**
  * Every row the history writes, as `table:state count`, so two states compare as one value. Not the
@@ -158,5 +165,40 @@ describe('the sample history, written through the API', () => {
     });
     expect(october.map((r) => [r.id, r.status])).toEqual([[stopped.id, 'published']]);
     expect(await auditIntact(t)).toBe(true);
+  });
+
+  it('runs the rules on a run that has nothing to write, after one that failed just before them', async () => {
+    const t = await freshTenant();
+    await expect(
+      run(t, (api, person) =>
+        person === 'prudent-admin' ? { ...api, alerts: { ...api.alerts, evaluate: down } } : api,
+      ),
+    ).rejects.toThrow('the API went away');
+    expect((await census(t))['alert:milestone_overdue:open']).toBeUndefined();
+
+    const second = await run(t);
+    expect(Object.values(second.writes).every((n) => n === 0)).toBe(true);
+    expect(await census(t)).toEqual(COMPLETE);
+  });
+
+  it('makes the change the verifier asked for, after a run that stopped right after the return', async () => {
+    const t = await freshTenant();
+    await expect(
+      run(t, (api, person) =>
+        person === 'prudent-analyst' ? { ...api, reports: { ...api.reports, update: down } } : api,
+      ),
+    ).rejects.toThrow('the API went away');
+
+    await run(t);
+    expect(await census(t)).toEqual(COMPLETE);
+    const november = await owner.monitoringReport.findFirstOrThrow({
+      where: {
+        tenantId: t,
+        transactionId: sampleTransactionId(t, 'TX-ALPHA-SESAME'),
+        periodStart: new Date('2026-11-01'),
+      },
+    });
+    expect(november.status).toBe('published');
+    expect(november.summary).toContain('no warehouse receipt exists');
   });
 });

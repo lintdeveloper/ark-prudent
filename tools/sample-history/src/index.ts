@@ -1,1 +1,8 @@
-export { writeSampleHistory, type HistoryOptions, type HistoryResult } from './history';
+export {
+  lagosToday,
+  milestoneDueDates,
+  writeSampleHistory,
+  type HistoryOptions,
+  type HistoryResult,
+  type SampleUserKey,
+} from './history';
