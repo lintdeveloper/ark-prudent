@@ -1,6 +1,9 @@
 # ADR-027: Risk alerts are raised by published reports, followed report by report, and resolved only by a person; recommendations name who acts and by when
 
-**Status:** Accepted — built in S1/session-11 and merged to develop (PR #6); portal screens S1/session-27; not deployed yet; amended by ADR-032
+**Status:** Accepted — built in S1/session-11 and merged to develop (PR #6); portal screens S1/session-27; not deployed yet; amended by ADR-032; amended by ADR-041 (alert emails)
+**Amended by ADR-041:** "Notifications (email) when an alert is raised" (§Deferred by design) is
+built: opted-in people whose organization can read the alert get one email when it is raised. The
+other notifications listed there (escalation, reminders) remain deferred.
 **Amended by ADR-032:** a published report is one of four alert sources: the scheduled price and milestone rules and Prudent's manual alerts are the others; the "raised only by a published report" rows below hold for `procurement_shortfall` only.
 **Date:** 2026-12-25 · **Session:** S1/session-11
 **Supersedes / amends:** — Builds on ADR-023 (record-level access), ADR-025 (aggregates whose
@@ -123,5 +126,6 @@ owner after review, and it changes nothing at thresholds of 10% or more.
   certificates. `rule` is a key so they slot in.
 - A warning tier ("approaching the threshold") and a watch-list flag, which is the investor's own
   decision.
-- Notifications (email) when an alert is raised; the screens for all of this (portal work).
+- ~~Notifications (email) when an alert is raised~~ built by ADR-041 (opt-in, raise only); the
+  screens for all of this (portal work).
 - Return-to-draft on a submitted report does not touch alerts, because only publication does.
