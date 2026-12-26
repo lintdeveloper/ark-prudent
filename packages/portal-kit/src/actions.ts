@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation.js';
-import type { ActionResult } from './data/types.js';
+import type { ActionResult, FormErrorCode } from './data/types.js';
+import { field, readContact, readNewReport, readRecommendation, readRepayment, readRequiredText, type Parsed } from './forms.js';
 import type { PortalId } from './portals.js';
 import { safeReturnTo } from './request-checks.js';
 import { requireMember } from './server.js';
@@ -7,17 +8,17 @@ import { requireMember } from './server.js';
 /**
  * The form actions behind every button that changes something. Each portal re-exports the ones it
  * uses from a `'use server'` module, so Next checks the request's Origin before any of them runs.
- * Each one answers by redirecting back to the page that posted it, with a notice or error CODE in
- * the query: the page maps the code to its own words, so a crafted link cannot put text on it.
+ *
+ * An action is a public endpoint: anyone can POST to it, whatever the page offered. So each one
+ *   1. reads and checks its form (forms.ts), refusing with a form code;
+ *   2. resolves the caller again (requireMember), never trusting the page that rendered the button;
+ *   3. asks the data source, which re-applies the API's rules: role, record visibility, state.
+ * It answers by redirecting back with a notice or error CODE in the query: the page maps the code
+ * to its own words, so a crafted link cannot put text on it.
  */
 
-function text(form: FormData, name: string): string {
-  const v = form.get(name);
-  return typeof v === 'string' ? v : '';
-}
-
 function back(form: FormData, result: ActionResult, to?: string): never {
-  const path = safeReturnTo(to ?? text(form, 'back'));
+  const path = safeReturnTo(to ?? field(form, 'back'));
   const [base, query = ''] = path.split('?');
   const params = new URLSearchParams(query);
   params.delete('notice');
@@ -26,99 +27,60 @@ function back(form: FormData, result: ActionResult, to?: string): never {
   redirect(`${base}?${params.toString()}`);
 }
 
-const PRIORITIES = ['high', 'medium', 'low'] as const;
-const PARTIES = ['investee', 'prudent', 'investor'] as const;
-const oneOf = <T extends string>(list: readonly T[], value: string, fallback: T): T =>
-  (list as readonly string[]).includes(value) ? (value as T) : fallback;
+/** The form's problem as an action result, or the parsed value to carry on with. */
+function refused<T>(parsed: Parsed<T>): parsed is { ok: false; error: FormErrorCode } {
+  return !parsed.ok;
+}
 
 export function formActions(portal: PortalId) {
   const data = async () => (await requireMember(portal)).data;
   return {
     async submitReport(form: FormData) {
-      back(form, await (await data()).submitReport(text(form, 'id')));
+      back(form, await (await data()).submitReport(field(form, 'id')));
     },
     async returnReport(form: FormData) {
-      back(form, await (await data()).returnReport(text(form, 'id'), text(form, 'remarks')));
+      const remarks = readRequiredText(form, 'remarks', 'remarks_required');
+      if (refused(remarks)) return back(form, remarks);
+      back(form, await (await data()).returnReport(field(form, 'id'), remarks.value));
     },
     async publishReport(form: FormData) {
-      back(form, await (await data()).publishReport(text(form, 'id'), text(form, 'issuesFound') === 'yes'));
+      back(form, await (await data()).publishReport(field(form, 'id'), field(form, 'issuesFound') === 'yes'));
     },
     async createReport(form: FormData) {
-      const result = await (await data()).createReport({
-        transactionId: text(form, 'transactionId'),
-        visitDate: text(form, 'visitDate'),
-        procuredVolume: Number(text(form, 'procuredVolume')),
-        stockOnHand: Number(text(form, 'stockOnHand')),
-        summary: text(form, 'summary'),
-      });
+      const input = readNewReport(form);
+      if (refused(input)) return back(form, input);
+      const result = await (await data()).createReport(input.value);
       back(form, result, result.ok && result.id ? `/reports/${result.id}` : undefined);
     },
     async acknowledgeAlert(form: FormData) {
-      back(form, await (await data()).acknowledgeAlert(text(form, 'id'), text(form, 'note')));
+      back(form, await (await data()).acknowledgeAlert(field(form, 'id'), field(form, 'note')));
     },
     async resolveAlert(form: FormData) {
-      back(form, await (await data()).resolveAlert(text(form, 'id'), text(form, 'note')));
+      const note = readRequiredText(form, 'note', 'note_required');
+      if (refused(note)) return back(form, note);
+      back(form, await (await data()).resolveAlert(field(form, 'id'), note.value));
     },
     async recordRepayment(form: FormData) {
-      back(
-        form,
-        await (await data()).recordRepayment(text(form, 'transactionId'), {
-          reference: text(form, 'reference'),
-          amountNaira: text(form, 'amount'),
-          receivedOn: text(form, 'receivedOn'),
-        }),
-      );
+      const input = readRepayment(form);
+      if (refused(input)) return back(form, input);
+      const { transactionId, ...repayment } = input.value;
+      back(form, await (await data()).recordRepayment(transactionId, repayment));
     },
     async addRecommendation(form: FormData) {
-      back(
-        form,
-        await (await data()).addRecommendation(text(form, 'transactionId'), {
-          title: text(form, 'title'),
-          detail: text(form, 'detail'),
-          priority: oneOf(PRIORITIES, text(form, 'priority'), 'medium'),
-          responsible: oneOf(PARTIES, text(form, 'responsible'), 'investee'),
-        }),
-      );
+      const input = readRecommendation(form);
+      if (refused(input)) return back(form, input);
+      const { transactionId, ...recommendation } = input.value;
+      back(form, await (await data()).addRecommendation(transactionId, recommendation));
     },
     async completeRecommendation(form: FormData) {
-      back(form, await (await data()).completeRecommendation(text(form, 'id')));
+      const note = readRequiredText(form, 'note', 'note_required');
+      if (refused(note)) return back(form, note);
+      back(form, await (await data()).completeRecommendation(field(form, 'id'), note.value));
     },
     async updateContact(form: FormData) {
-      back(form, await (await data()).updateContact({ email: text(form, 'email'), phone: text(form, 'phone'), address: text(form, 'address') }));
+      const input = readContact(form);
+      if (refused(input)) return back(form, input);
+      back(form, await (await data()).updateContact(input.value));
     },
   };
 }
-
-/** What each action's notice or error code means, in words. */
-export const ACTION_NOTICES: Record<string, string> = {
-  report_submitted: 'Submitted for verification. A verifier who did not work on it can now publish it.',
-  report_returned: 'Returned to its author with your remarks.',
-  report_published: 'Published. The investor and investee can now read it, and the alert rules have run.',
-  report_created: 'Saved as a draft. Only Prudent staff can see it.',
-  alert_acknowledged: 'Alert acknowledged.',
-  alert_resolved: 'Alert resolved.',
-  repayment_recorded: 'Repayment recorded. Outstanding principal and exposure are updated.',
-  recommendation_added: 'Recommendation recorded.',
-  recommendation_done: 'Recommendation marked done.',
-  contact_saved: 'Contact details saved.',
-};
-
-export const ACTION_ERRORS: Record<string, string> = {
-  maker_checker_required: 'You worked on this report, so you cannot verify it. Another verifier must publish or return it.',
-  forbidden: 'Your role cannot do that.',
-  not_found: 'That record no longer exists, or you cannot see it.',
-  report_not_draft: 'Only a draft can be submitted.',
-  report_not_submitted: 'Only a submitted report can be published or returned.',
-  remarks_required: 'Say what the author needs to change.',
-  alert_not_open: 'This alert has already been acknowledged.',
-  alert_already_resolved: 'This alert is already resolved.',
-  note_required: 'Add a note saying how it was resolved.',
-  transaction_closed: 'This transaction is closed; nothing new can be recorded under it.',
-  invalid_amount: 'Enter an amount in naira, for example 5,000,000.',
-  duplicate_reference: 'A repayment with that reference is already recorded.',
-  repayment_exceeds_outstanding: 'That is more than the outstanding principal.',
-  missing_fields: 'Fill in every required field.',
-  invalid_volume: 'Volumes must be zero or more.',
-  invalid_email: 'Enter a valid email address.',
-  already_done: 'Already marked done.',
-};

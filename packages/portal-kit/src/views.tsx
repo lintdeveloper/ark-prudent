@@ -28,7 +28,7 @@ import {
   type Tone,
 } from '@ark-prudent/ui';
 import type { ReactNode } from 'react';
-import { ACTION_ERRORS, ACTION_NOTICES } from './actions.js';
+import { ACTION_NOTICES, actionErrorMessage } from './action-messages.js';
 import type {
   ActivityView,
   AlertView,
@@ -110,7 +110,8 @@ function RowLink({ href, className, children }: { href: string; className?: stri
 export async function ActionMessages({ searchParams }: { searchParams: SearchParams }) {
   const q = await searchParams;
   const notice = pick(ACTION_NOTICES, one(q.notice));
-  const error = pick(ACTION_ERRORS, one(q.error));
+  const code = one(q.error);
+  const error = code ? actionErrorMessage(code) : undefined;
   return (
     <>
       {notice ? <Notice tone="success" title={notice} /> : null}
@@ -805,7 +806,7 @@ export function ReviewTrail({ report, full }: { report: ReportView; full: boolea
         </li>
       ))}
       {full && report.contributors.length > 0 ? (
-        <li className="border-t border-surface-faint pt-3 text-label-xs-normal text-surface-subtle">Worked on by {report.contributors.join(', ')}</li>
+        <li className="border-t border-surface-faint pt-3 text-label-xs-normal text-surface-subtle">Worked on by {report.contributors.map((c) => c.name).join(', ')}</li>
       ) : null}
       {!full ? <li className="text-label-xs-normal text-surface-subtle">A published report never changes. A correction is issued as a new revision.</li> : null}
     </ol>

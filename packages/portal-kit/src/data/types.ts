@@ -1,4 +1,4 @@
-import type { OrganizationType } from '@ark-prudent/contracts';
+import type { ErrorCode, OrganizationType } from '@ark-prudent/contracts';
 
 /**
  * What the portals' pages read and do, as view models. Pages depend on THIS, never on a transport:
@@ -75,6 +75,9 @@ export type TransactionDetail = TransactionSummary & {
   closed: { on: string; by: string; reason: string } | null;
 };
 
+/** A person as the API cites one: by id (what rules compare) and name (what people read). */
+export type PersonRef = { id: string; name: string };
+
 export type ReportStatus = 'draft' | 'submitted' | 'published' | 'superseded';
 
 export type EvidenceView = { id: string; name: string; type: string; sizeBytes: number; addedBy: string; addedOn: string };
@@ -92,7 +95,8 @@ export type ReportView = {
   summary: string;
   issuesFound: boolean | null;
   author: string;
-  contributors: string[];
+  /** Everyone who drafted, edited or submitted it: none of them may verify it (maker-checker). */
+  contributors: PersonRef[];
   submittedOn: string | null;
   publishedOn: string | null;
   publishedBy: string | null;
@@ -127,6 +131,8 @@ export type RecommendationView = {
   status: 'open' | 'done';
   recordedBy: string;
   recordedOn: string;
+  /** How it was confirmed, once done. */
+  closureNote: string | null;
 };
 
 export type MilestoneView = {
@@ -167,7 +173,16 @@ export type Portfolio = {
 };
 
 /** The result of an action: a notice CODE to show, or a refusal with the API's own error code. */
-export type ActionResult = { ok: true; notice: string } | { ok: false; error: string };
+/**
+ * Checks the portal makes on a form BEFORE asking the data source, the same for the sample book
+ * and the API. Everything a data source refuses is an API error code (`ErrorCode`, from the
+ * contracts' catalogue), so the portal never invents a state the API cannot report.
+ */
+export const FORM_ERROR_CODES = ['missing_fields', 'invalid_amount', 'invalid_volume', 'invalid_email', 'remarks_required', 'note_required'] as const;
+export type FormErrorCode = (typeof FORM_ERROR_CODES)[number];
+export type ActionError = ErrorCode | FormErrorCode;
+
+export type ActionResult = { ok: true; notice: string } | { ok: false; error: ActionError };
 
 export type Viewer = { userId: string; name: string; organizationId: string; type: OrganizationType; role: string };
 
@@ -193,8 +208,10 @@ export interface PortalData {
   createReport(input: { transactionId: string; visitDate: string; procuredVolume: number; stockOnHand: number; summary: string }): Promise<ActionResult & { id?: string }>;
   acknowledgeAlert(id: string, note: string): Promise<ActionResult>;
   resolveAlert(id: string, note: string): Promise<ActionResult>;
-  recordRepayment(transactionId: string, input: { reference: string; amountNaira: string; receivedOn: string }): Promise<ActionResult>;
+  /** `amount` is already parsed and positive, in kobo: the action validated the form. */
+  recordRepayment(transactionId: string, input: { reference: string; amount: Kobo; receivedOn: string }): Promise<ActionResult>;
   addRecommendation(transactionId: string, input: { title: string; detail: string; priority: 'high' | 'medium' | 'low'; responsible: 'investee' | 'prudent' | 'investor' }): Promise<ActionResult>;
-  completeRecommendation(id: string): Promise<ActionResult>;
+  /** `note` says how the action was confirmed; the API refuses an empty one. */
+  completeRecommendation(id: string, note: string): Promise<ActionResult>;
   updateContact(input: { email: string; phone: string; address: string }): Promise<ActionResult>;
 }

@@ -22,6 +22,10 @@ const PortalEnvSchema = z
     PORTAL_DATA: z.enum(['demo', 'api']).optional(),
   })
   .superRefine((env, ctx) => {
+    // Demo mode signs anyone in as any sample person with no password. A staging host may show it
+    // to a reviewer; production must never start that way.
+    if (env.APP_ENV === 'production' && env.PORTAL_DATA === 'demo')
+      ctx.addIssue({ code: 'custom', path: ['PORTAL_DATA'], message: 'cannot be demo in production: demo sign-in needs no password' });
     if (DEPLOYED.has(env.APP_ENV) && !env.PORTAL_DATA)
       ctx.addIssue({ code: 'custom', path: ['PORTAL_DATA'], message: 'is required in staging and production (demo or api)' });
     if (DEPLOYED.has(env.APP_ENV) && !env.PORTAL_SESSION_SECRET)

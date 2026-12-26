@@ -1,0 +1,55 @@
+import { ERROR_CATALOGUE } from '@ark-prudent/contracts';
+import type { ActionError } from './data/types.js';
+
+/**
+ * What an action's notice or error code says to a person. Pure data, so the pages can show it
+ * without depending on the actions themselves (which pull in redirects and the session).
+ */
+
+/** What each action's notice or error code means, in words. */
+export const ACTION_NOTICES: Record<string, string> = {
+  report_submitted: 'Submitted for verification. A verifier who did not work on it can now publish it.',
+  report_returned: 'Returned to its author with your remarks.',
+  report_published: 'Published. The investor and investee can now read it, and the alert rules have run.',
+  report_created: 'Saved as a draft. Only Prudent staff can see it.',
+  alert_acknowledged: 'Alert acknowledged.',
+  alert_resolved: 'Alert resolved.',
+  repayment_recorded: 'Repayment recorded. Outstanding principal and exposure are updated.',
+  recommendation_added: 'Recommendation recorded.',
+  recommendation_done: 'Recommendation marked done.',
+  contact_saved: 'Contact details saved.',
+};
+
+/**
+ * The portal's own wording for the refusals a person can meet on these pages. Any other API code
+ * falls back to the catalogue's message (actionErrorMessage), so a new API code is never shown as
+ * a bare identifier. Keys are typed: a code the API does not have cannot be added here.
+ */
+export const ACTION_ERRORS: Partial<Record<ActionError, string>> = {
+  maker_checker_required: 'You worked on this report, so you cannot verify it. Another verifier must publish or return it.',
+  forbidden: 'Your role cannot do that.',
+  not_found: 'That record no longer exists, or you cannot see it.',
+  report_not_editable: 'Only a draft can be changed or submitted.',
+  report_not_submitted: 'Only a submitted report can be published or returned.',
+  alert_not_open: 'This alert has already been acknowledged.',
+  alert_already_resolved: 'This alert is already resolved.',
+  transaction_closed: 'This transaction is closed; nothing new can be recorded under it.',
+  reference_taken: 'A repayment with that reference is already recorded.',
+  repayment_exceeds_outstanding: 'That is more than the outstanding principal.',
+  recommendation_not_open: 'This recommendation is already closed.',
+  validation_failed: 'Some fields need attention.',
+  // Checks the portal makes on the form itself.
+  missing_fields: 'Fill in every required field.',
+  invalid_amount: 'Enter an amount in naira, for example 5,000,000.',
+  invalid_volume: 'Volumes must be zero or more.',
+  invalid_email: 'Enter a valid email address.',
+  remarks_required: 'Say what the author needs to change.',
+  note_required: 'Add a note saying how it was resolved or confirmed.',
+};
+
+export function actionErrorMessage(code: string): string | undefined {
+  const own = (ACTION_ERRORS as Record<string, string | undefined>)[code];
+  if (own) return own;
+  return code in ERROR_CATALOGUE ? ERROR_CATALOGUE[code as keyof typeof ERROR_CATALOGUE].message : undefined;
+}
+

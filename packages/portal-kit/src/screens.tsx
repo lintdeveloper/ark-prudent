@@ -28,6 +28,7 @@ import { notFound } from 'next/navigation.js';
 import type { ReactNode } from 'react';
 import type { formActions } from './actions.js';
 import { CopyButton, PageCrumb } from './client.js';
+import { can, workedOn } from './permissions.js';
 import { DEMO_TODAY } from './data/demo.js';
 import type { AlertStatus as AlertStatusValue, ReportStatus as ReportStatusValue, TransactionDetail } from './data/types.js';
 import type { PortalId } from './portals.js';
@@ -236,7 +237,7 @@ export async function AdminOverview({ searchParams }: { searchParams: SearchPara
   const overdue = milestones.filter((m) => m.status === 'overdue');
   // An analyst's queue is what they still have to finish; anyone else's is what they may publish.
   const analyst = viewer.role === 'prudent_analyst';
-  const mine = analyst ? drafts : submitted.filter((r) => !r.contributors.includes(viewer.name));
+  const mine = analyst ? drafts : submitted.filter((r) => !workedOn(r, viewer));
   return (
     <>
       <PageHeading
@@ -244,7 +245,7 @@ export async function AdminOverview({ searchParams }: { searchParams: SearchPara
         title={`Welcome back, ${firstName(me.user.displayName)}`}
         description={`${roleLabel(me.role)} · ${formatDate(DEMO_TODAY)}`}
         actions={
-          viewer.role !== 'prudent_verifier' ? (
+          can(viewer, 'draftReport') ? (
             <ButtonLink href="/reports/new">
               <IconPlus size={16} />
               New report
@@ -343,7 +344,8 @@ export async function TransactionScreen({
   const asked = one(q.tab) ?? '';
   const tab: TxTab = (TX_TABS as readonly string[]).includes(asked) ? (asked as TxTab) : 'overview';
   const admin = portal === 'admin';
-  const canRecordRepayment = admin && viewer.role === 'prudent_admin' && tx.status === 'active' && Boolean(actions.recordRepayment);
+  const active = tx.status === 'active';
+  const canRecordRepayment = admin && can(viewer, 'recordRepayment') && active && Boolean(actions.recordRepayment);
   const base = `/transactions/${id}`;
   const back = tab === 'overview' ? base : `${base}?tab=${tab}`;
   const openAlerts = alerts.filter((a) => a.status !== 'resolved');
@@ -369,7 +371,7 @@ export async function TransactionScreen({
                   Record repayment
                 </ButtonLink>
               ) : null}
-              {viewer.role !== 'prudent_verifier' ? (
+              {can(viewer, 'draftReport') && active ? (
                 <ButtonLink href={`/reports/new?transactionId=${id}`}>
                   <IconPlus size={16} />
                   New report
@@ -426,20 +428,12 @@ export async function TransactionScreen({
                 <RecommendationList
                   items={recs}
                   action={
-                    admin && actions.completeRecommendation
-                      ? (r) => (
-                          <form action={actions.completeRecommendation}>
-                            <input type="hidden" name="id" value={r.id} />
-                            <input type="hidden" name="back" value={back} />
-                            <button type="submit" className="text-label-xs-medium text-surface-bold underline underline-offset-4 hover:text-brand-bold">
-                              Mark done
-                            </button>
-                          </form>
-                        )
+                    admin && can(viewer, 'completeRecommendation') && actions.completeRecommendation
+                      ? (r) => <CompleteRecommendation id={r.id} back={back} action={actions.completeRecommendation!} />
                       : undefined
                   }
                 />
-                {admin && actions.addRecommendation ? <AddRecommendation txId={id} back={back} action={actions.addRecommendation} /> : null}
+                {admin && can(viewer, 'addRecommendation') && active && actions.addRecommendation ? <AddRecommendation txId={id} back={back} action={actions.addRecommendation} /> : null}
               </Card>
             <Card title="Terms">
                 <TransactionFacts tx={tx} />
@@ -504,6 +498,23 @@ function RecordRepayment({ tx, back, action }: { tx: TransactionDetail; back: st
   );
 }
 
+/** "Mark done" asks how it was confirmed: the API records that note and refuses without one. */
+function CompleteRecommendation({ id, back, action }: { id: string; back: string; action: ActionFn }) {
+  return (
+    <details className="group">
+      <summary className="cursor-pointer list-none text-label-xs-medium text-surface-bold underline underline-offset-4 hover:text-brand-bold">Mark done</summary>
+      <form action={action} className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
+        <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="back" value={back} />
+        <TextField id={`note-${id}`} label="How was it confirmed?" name="note" required className="flex-1" />
+        <Button type="submit" size="sm">
+          Confirm
+        </Button>
+      </form>
+    </details>
+  );
+}
+
 function AddRecommendation({ txId, back, action }: { txId: string; back: string; action: ActionFn }) {
   return (
     <details className="border-t border-surface-faint">
@@ -556,7 +567,7 @@ export async function ReportsScreen({ portal, searchParams }: { portal: PortalId
             ) : (
               <ListCount n={items.length} word="report" />
             )}
-            {portal === 'admin' && viewer.role !== 'prudent_verifier' ? (
+            {portal === 'admin' && can(viewer, 'draftReport') ? (
               <ButtonLink href="/reports/new" size="sm" className="ml-auto">
                 <IconPlus size={16} />
                 New report
@@ -588,10 +599,10 @@ export async function ReportScreen({
   if (!report) notFound();
   const admin = portal === 'admin';
   const back = `/reports/${id}`;
-  const workedOnIt = report.contributors.includes(viewer.name);
+  const workedOnIt = workedOn(report, viewer);
 
   let decision: ReactNode = null;
-  if (admin && report.status === 'draft' && viewer.role !== 'prudent_verifier' && actions.submitReport) {
+  if (admin && report.status === 'draft' && can(viewer, 'submitReport') && actions.submitReport) {
     decision = (
       <Card title="Ready to submit?">
         <div className="flex flex-col gap-4">
@@ -607,7 +618,7 @@ export async function ReportScreen({
       </Card>
     );
   } else if (admin && report.status === 'submitted') {
-    if (viewer.role === 'prudent_analyst') {
+    if (!can(viewer, 'publishReport')) {
       decision = (
         <Card title="With the verifier">
           <p className="text-body-sm-normal text-surface-subtle">A verifier will publish it or send it back with remarks.</p>
@@ -708,7 +719,7 @@ export async function NewReportScreen({ searchParams, actions }: { searchParams:
       <PageHeading title="New monitoring report" description="A draft is seen by Prudent only, until a verifier who did not work on it publishes it." />
     </>
   );
-  if (viewer.role === 'prudent_verifier')
+  if (!can(viewer, 'draftReport'))
     return (
       <>
         {heading}

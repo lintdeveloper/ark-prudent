@@ -1,4 +1,4 @@
-import type { OrganizationType } from '@ark-prudent/contracts';
+import type { ErrorCode, OrganizationType } from '@ark-prudent/contracts';
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import type {
   MarketView,
   MilestoneView,
   OrganizationView,
+  PersonRef,
   PersonView,
   PortalData,
   RecommendationView,
@@ -22,6 +23,7 @@ import type {
   TransactionSummary,
   Viewer,
 } from './types.js';
+import { can, workedOn } from '../permissions.js';
 
 /**
  * The sample book, in memory. Capital, investors, investees, commodities, repayments and Alpha's
@@ -92,6 +94,8 @@ const P = {
   analyst: 'Prudent Analyst',
   verifier: 'Prudent Verifier',
 };
+/** A sample Prudent person as a report cites them; ids match the seed's `user-<key>`. */
+const who = (key: keyof typeof P): PersonRef => ({ id: `user-${key}`, name: P[key] });
 
 function evidence(id: string, name: string, type: string, sizeBytes: number, addedBy: string, addedOn: string): EvidenceView {
   return { id, name, type, sizeBytes, addedBy, addedOn };
@@ -135,41 +139,41 @@ function seed(): Store {
       ...base, id: 'rep-0001', reference: 'PMR-2026-0001', txId: 'tx-alpha-sesame', status: 'published',
       period: { from: '2026-10-01', to: '2026-11-25' }, visitDate: '2026-11-24', procuredVolume: 85, stockOnHand: 80,
       summary: 'Warehouse visit at Kano Road. 85 t of cleaned sesame procured against 100 t agreed; 80 t in stock, 5 t moved to the cleaning line. Two suppliers delayed deliveries after the harvest window closed early.',
-      issuesFound: true, author: P.analyst, contributors: [P.analyst], submittedOn: '2026-11-26', publishedOn: '2026-11-28', publishedBy: P.verifier,
+      issuesFound: true, author: P.analyst, contributors: [who('analyst')], submittedOn: '2026-11-26', publishedOn: '2026-11-28', publishedBy: P.verifier,
       evidence: [evidence('ev-1', 'warehouse-stock-count.pdf', 'application/pdf', 1_284_112, P.analyst, '2026-11-24'), evidence('ev-2', 'bay-3-photo.jpg', 'image/jpeg', 2_410_877, P.analyst, '2026-11-24')],
     },
     {
       ...base, id: 'rep-0002', reference: 'PMR-2026-0002', txId: 'tx-horizon-soybeans', status: 'published',
       period: { from: '2026-10-15', to: '2026-12-03' }, visitDate: '2026-12-02', procuredVolume: 96, stockOnHand: 94,
       summary: 'Makurdi aggregation centre. 96 t procured, 94 t bagged and stored; moisture readings within contract (below 13 %). Remaining 4 t contracted for delivery by 20 December.',
-      issuesFound: false, author: P.analyst, contributors: [P.analyst], submittedOn: '2026-12-03', publishedOn: '2026-12-05', publishedBy: P.verifier,
+      issuesFound: false, author: P.analyst, contributors: [who('analyst')], submittedOn: '2026-12-03', publishedOn: '2026-12-05', publishedBy: P.verifier,
       evidence: [evidence('ev-3', 'moisture-readings.pdf', 'application/pdf', 402_331, P.analyst, '2026-12-02')],
     },
     {
       ...base, id: 'rep-0003', reference: 'PMR-2026-0003', txId: 'tx-meridian-lithium', status: 'published',
       period: { from: '2026-09-01', to: '2026-11-22' }, visitDate: '2026-11-21', procuredVolume: 18.5, stockOnHand: 18.5,
       summary: 'Jos processing yard. 18.5 t of lithium ore concentrate procured and assayed; grade certificates on file. Security at the yard improved since the September visit.',
-      issuesFound: false, author: P.analyst, contributors: [P.analyst], submittedOn: '2026-11-22', publishedOn: '2026-11-25', publishedBy: P.verifier,
+      issuesFound: false, author: P.analyst, contributors: [who('analyst')], submittedOn: '2026-11-22', publishedOn: '2026-11-25', publishedBy: P.verifier,
       evidence: [evidence('ev-4', 'assay-certificate.pdf', 'application/pdf', 812_004, P.analyst, '2026-11-21')],
     },
     {
       ...base, id: 'rep-0004', reference: 'PMR-2026-0004', txId: 'tx-alpha-sesame', status: 'draft',
       period: { from: '2026-11-26', to: '2026-12-22' }, visitDate: '2026-12-22', procuredVolume: 92, stockOnHand: 88,
       summary: 'Follow-up visit. Delayed supplier delivered 7 t; procurement now 92 t. Stock count in progress.',
-      issuesFound: null, author: P.analyst, contributors: [P.analyst], submittedOn: null, publishedOn: null, publishedBy: null, evidence: [],
+      issuesFound: null, author: P.analyst, contributors: [who('analyst')], submittedOn: null, publishedOn: null, publishedBy: null, evidence: [],
     },
     {
       ...base, id: 'rep-0005', reference: 'PMR-2026-0005', txId: 'tx-horizon-soybeans', status: 'submitted',
       period: { from: '2026-12-04', to: '2026-12-21' }, visitDate: '2026-12-21', procuredVolume: 100, stockOnHand: 99,
       summary: 'Final procurement visit. All 100 t delivered; 99 t in store after 1 t sampling loss. Fumigation certificate obtained.',
-      issuesFound: null, author: P.analyst, contributors: [P.analyst], submittedOn: '2026-12-22', publishedOn: null, publishedBy: null,
+      issuesFound: null, author: P.analyst, contributors: [who('analyst')], submittedOn: '2026-12-22', publishedOn: null, publishedBy: null,
       evidence: [evidence('ev-5', 'fumigation-certificate.pdf', 'application/pdf', 220_918, P.analyst, '2026-12-21')],
     },
     {
       ...base, id: 'rep-0006', reference: 'PMR-2026-0006', txId: 'tx-meridian-lithium', status: 'submitted',
       period: { from: '2026-11-23', to: '2026-12-19' }, visitDate: '2026-12-18', procuredVolume: 19.2, stockOnHand: 19.2,
       summary: 'Second visit. 0.7 t added since the last report; assay pending for the new lot. The administrator attached the off-taker letter.',
-      issuesFound: null, author: P.analyst, contributors: [P.analyst, P.admin], submittedOn: '2026-12-20', publishedOn: null, publishedBy: null,
+      issuesFound: null, author: P.analyst, contributors: [who('analyst'), who('admin')], submittedOn: '2026-12-20', publishedOn: null, publishedBy: null,
       evidence: [evidence('ev-6', 'yard-photo.webp', 'image/webp', 1_022_331, P.analyst, '2026-12-18'), evidence('ev-7', 'offtaker-letter.pdf', 'application/pdf', 140_220, P.admin, '2026-12-19')],
     },
   ];
@@ -192,10 +196,10 @@ function seed(): Store {
     },
   ];
   const recommendations: Recommendation[] = [
-    { id: 'rec-1', txId: 'tx-alpha-sesame', title: 'Contract a second supplier for the remaining 15 t', detail: 'Both delayed suppliers are in the same district; add one outside Kano to reduce concentration.', priority: 'high', responsible: 'investee', status: 'open', recordedBy: P.analyst, recordedOn: '2026-11-28' },
-    { id: 'rec-2', txId: 'tx-alpha-sesame', title: 'Weekly stock counts until procurement completes', detail: 'Send a signed stock count every Friday until 100 t is reached.', priority: 'medium', responsible: 'investee', status: 'open', recordedBy: P.analyst, recordedOn: '2026-11-28' },
-    { id: 'rec-3', txId: 'tx-horizon-soybeans', title: 'Insure stock in store against fire and theft', detail: 'Policy should name the investor as loss payee.', priority: 'medium', responsible: 'investee', status: 'done', recordedBy: P.analyst, recordedOn: '2026-10-30' },
-    { id: 'rec-4', txId: 'tx-meridian-lithium', title: 'Agree a price source for lithium valuation', detail: 'The monthly series lags; agree a second source with the investor.', priority: 'low', responsible: 'prudent', status: 'open', recordedBy: P.analyst, recordedOn: '2026-12-16' },
+    { id: 'rec-1', txId: 'tx-alpha-sesame', title: 'Contract a second supplier for the remaining 15 t', detail: 'Both delayed suppliers are in the same district; add one outside Kano to reduce concentration.', priority: 'high', responsible: 'investee', status: 'open', recordedBy: P.analyst, recordedOn: '2026-11-28', closureNote: null },
+    { id: 'rec-2', txId: 'tx-alpha-sesame', title: 'Weekly stock counts until procurement completes', detail: 'Send a signed stock count every Friday until 100 t is reached.', priority: 'medium', responsible: 'investee', status: 'open', recordedBy: P.analyst, recordedOn: '2026-11-28', closureNote: null },
+    { id: 'rec-3', txId: 'tx-horizon-soybeans', title: 'Insure stock in store against fire and theft', detail: 'Policy should name the investor as loss payee.', priority: 'medium', responsible: 'investee', status: 'done', recordedBy: P.analyst, recordedOn: '2026-10-30', closureNote: 'Policy seen: names Investor A as loss payee.' },
+    { id: 'rec-4', txId: 'tx-meridian-lithium', title: 'Agree a price source for lithium valuation', detail: 'The monthly series lags; agree a second source with the investor.', priority: 'low', responsible: 'prudent', status: 'open', recordedBy: P.analyst, recordedOn: '2026-12-16', closureNote: null },
   ];
   const milestones: Milestone[] = [
     { id: 'ms-1', txId: 'tx-alpha-sesame', kind: 'procurement_volume', title: 'Procure 100 t of sesame', dueDate: '2026-12-31', target: 100, confirmed: null },
@@ -372,7 +376,7 @@ const canSee = (s: Store, v: Viewer, txId: string) => {
 /** Investors and investees see published and superseded reports only (ADR-026). */
 const reportVisible = (v: Viewer, r: Report) => isPrudent(v) || r.status === 'published' || r.status === 'superseded';
 
-function refuse(error: string): ActionResult {
+function refuse(error: ErrorCode): ActionResult {
   return { ok: false, error };
 }
 
@@ -381,12 +385,6 @@ function log(s: Store, v: Viewer, text: string, txId: string | null, internal = 
   s.activity.push({ id: `a${++s.seq}`, on: DEMO_TODAY, actor: v.name, text, txId, transaction: null, internal });
 }
 
-function parseNaira(input: string): Kobo | undefined {
-  const clean = input.replace(/[₦,\s]/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return undefined;
-  const [whole, frac = ''] = clean.split('.');
-  return (BigInt(whole!) * 100n + BigInt(frac.padEnd(2, '0'))).toString();
-}
 
 /** Publishing re-evaluates the shortfall rule in the same step, as the API does (ADR-027). */
 function evaluateShortfall(s: Store, report: Report) {
@@ -415,13 +413,14 @@ const ACTIONS = [
 
 /** The book as one person sees it. Every action that succeeds is written back to the shared file. */
 export function demoData(v: Viewer): PortalData {
-  const s = store();
-  const original = book(s, v);
-  const data = { ...original };
+  const data = book(store(), v);
   for (const name of ACTIONS) {
+    // Each action works on the book as it is NOW, not as it was when the page began: another
+    // portal may have written since, and acting on the older copy would overwrite that change.
     (data as unknown as Record<string, unknown>)[name] = async (...args: unknown[]) => {
-      const result = await (original[name] as (...a: unknown[]) => Promise<ActionResult>).call(original, ...args);
-      if (result.ok) save(s);
+      const fresh = store();
+      const result = await (book(fresh, v)[name] as (...a: unknown[]) => Promise<ActionResult>)(...args);
+      if (result.ok) save(fresh);
       return result;
     };
   }
@@ -541,22 +540,21 @@ function book(s: Store, v: Viewer): PortalData {
     async submitReport(id) {
       const r = s.reports.find((x) => x.id === id);
       if (!r || !isPrudent(v)) return refuse('not_found');
-      if (v.role === 'prudent_verifier') return refuse('forbidden');
-      if (r.status !== 'draft') return refuse('report_not_draft');
+      if (!can(v, 'submitReport')) return refuse('forbidden');
+      if (r.status !== 'draft') return refuse('report_not_editable');
       r.status = 'submitted';
       r.submittedOn = DEMO_TODAY;
       r.returnRemarks = null;
-      if (!r.contributors.includes(v.name)) r.contributors.push(v.name);
+      if (!workedOn(r, v)) r.contributors.push({ id: v.userId, name: v.name });
       log(s, v, `Submitted ${r.reference} for verification`, r.txId, true);
       return { ok: true, notice: 'report_submitted' };
     },
     async returnReport(id, remarks) {
       const r = s.reports.find((x) => x.id === id);
       if (!r || !isPrudent(v)) return refuse('not_found');
-      if (v.role === 'prudent_analyst') return refuse('forbidden');
+      if (!can(v, 'returnReport')) return refuse('forbidden');
       if (r.status !== 'submitted') return refuse('report_not_submitted');
-      if (r.contributors.includes(v.name)) return refuse('maker_checker_required');
-      if (!remarks.trim()) return refuse('remarks_required');
+      if (workedOn(r, v)) return refuse('maker_checker_required');
       r.status = 'draft';
       r.returnRemarks = remarks.trim();
       log(s, v, `Returned ${r.reference} to draft: ${remarks.trim()}`, r.txId, true);
@@ -565,9 +563,9 @@ function book(s: Store, v: Viewer): PortalData {
     async publishReport(id, issuesFound) {
       const r = s.reports.find((x) => x.id === id);
       if (!r || !isPrudent(v)) return refuse('not_found');
-      if (v.role === 'prudent_analyst') return refuse('forbidden');
+      if (!can(v, 'publishReport')) return refuse('forbidden');
       if (r.status !== 'submitted') return refuse('report_not_submitted');
-      if (r.contributors.includes(v.name)) return refuse('maker_checker_required');
+      if (workedOn(r, v)) return refuse('maker_checker_required');
       r.status = 'published';
       r.issuesFound = issuesFound;
       r.publishedOn = DEMO_TODAY;
@@ -579,16 +577,14 @@ function book(s: Store, v: Viewer): PortalData {
     async createReport(input) {
       const t = s.txs.find((x) => x.id === input.transactionId);
       if (!t || !isPrudent(v)) return refuse('not_found');
-      if (v.role === 'prudent_verifier') return refuse('forbidden');
+      if (!can(v, 'draftReport')) return refuse('forbidden');
       if (t.closed) return refuse('transaction_closed');
-      if (!input.summary.trim() || !input.visitDate) return refuse('missing_fields');
-      if (!(input.procuredVolume >= 0) || !(input.stockOnHand >= 0)) return refuse('invalid_volume');
       const n = s.reports.length + 1;
       const report: Report = {
         id: `rep-${String(++s.seq).padStart(4, '0')}`, reference: `PMR-2026-${String(n).padStart(4, '0')}`, revision: 1, txId: t.id, status: 'draft',
         period: { from: currentPublished(s, t.id)?.period.to ?? t.start, to: input.visitDate }, visitDate: input.visitDate,
         procuredVolume: input.procuredVolume, stockOnHand: input.stockOnHand, summary: input.summary.trim(), issuesFound: null,
-        author: v.name, contributors: [v.name], submittedOn: null, publishedOn: null, publishedBy: null, returnRemarks: null, supersedes: null, amendmentReason: null, evidence: [],
+        author: v.name, contributors: [{ id: v.userId, name: v.name }], submittedOn: null, publishedOn: null, publishedBy: null, returnRemarks: null, supersedes: null, amendmentReason: null, evidence: [],
       };
       s.reports.push(report);
       log(s, v, `Drafted ${report.reference}`, t.id, true);
@@ -597,6 +593,7 @@ function book(s: Store, v: Viewer): PortalData {
     async acknowledgeAlert(id, note) {
       const a = s.alerts.find((x) => x.id === id);
       if (!a || !isPrudent(v)) return refuse('not_found');
+      if (!can(v, 'acknowledgeAlert')) return refuse('forbidden');
       if (a.status !== 'open') return refuse('alert_not_open');
       a.status = 'acknowledged';
       a.acknowledged = { by: v.name, on: DEMO_TODAY, note: note.trim() };
@@ -606,8 +603,8 @@ function book(s: Store, v: Viewer): PortalData {
     async resolveAlert(id, note) {
       const a = s.alerts.find((x) => x.id === id);
       if (!a || !isPrudent(v)) return refuse('not_found');
+      if (!can(v, 'resolveAlert')) return refuse('forbidden');
       if (a.status === 'resolved') return refuse('alert_already_resolved');
-      if (!note.trim()) return refuse('note_required');
       a.status = 'resolved';
       a.resolved = { by: v.name, on: DEMO_TODAY, note: note.trim() };
       log(s, v, `Resolved alert: ${a.title.toLowerCase()}`, a.txId);
@@ -616,12 +613,10 @@ function book(s: Store, v: Viewer): PortalData {
     async recordRepayment(transactionId, input) {
       const t = s.txs.find((x) => x.id === transactionId);
       if (!t || !isPrudent(v)) return refuse('not_found');
-      if (v.role !== 'prudent_admin') return refuse('forbidden');
+      if (!can(v, 'recordRepayment')) return refuse('forbidden');
       if (t.closed) return refuse('transaction_closed');
-      const amount = parseNaira(input.amountNaira);
-      if (!amount || BigInt(amount) <= 0n) return refuse('invalid_amount');
-      if (!input.reference.trim() || !input.receivedOn) return refuse('missing_fields');
-      if (s.repayments.some((r) => r.txId === t.id && r.reference === input.reference.trim())) return refuse('duplicate_reference');
+      const amount = input.amount;
+      if (s.repayments.some((r) => r.txId === t.id && r.reference === input.reference.trim())) return refuse('reference_taken');
       if (BigInt(amount) > BigInt(sub(t.capital, repaid(s, t.id)))) return refuse('repayment_exceeds_outstanding');
       s.repayments.push({ id: `rp-${++s.seq}`, txId: t.id, reference: input.reference.trim(), amount, receivedOn: input.receivedOn, kind: 'repayment', reverses: null, reversedBy: null, recordedBy: v.name });
       log(s, v, `Recorded repayment ${input.reference.trim()}: ₦${(Number(amount) / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`, t.id);
@@ -630,23 +625,24 @@ function book(s: Store, v: Viewer): PortalData {
     async addRecommendation(transactionId, input) {
       const t = s.txs.find((x) => x.id === transactionId);
       if (!t || !isPrudent(v)) return refuse('not_found');
-      if (!input.title.trim()) return refuse('missing_fields');
-      s.recommendations.push({ id: `rec-${++s.seq}`, txId: t.id, title: input.title.trim(), detail: input.detail.trim(), priority: input.priority, responsible: input.responsible, status: 'open', recordedBy: v.name, recordedOn: DEMO_TODAY });
+      if (!can(v, 'addRecommendation')) return refuse('forbidden');
+      if (t.closed) return refuse('transaction_closed');
+      s.recommendations.push({ id: `rec-${++s.seq}`, txId: t.id, title: input.title.trim(), detail: input.detail.trim(), priority: input.priority, responsible: input.responsible, status: 'open', recordedBy: v.name, recordedOn: DEMO_TODAY, closureNote: null });
       log(s, v, `Recorded recommendation: ${input.title.trim()}`, t.id);
       return { ok: true, notice: 'recommendation_added' };
     },
-    async completeRecommendation(id) {
+    async completeRecommendation(id, note) {
       const r = s.recommendations.find((x) => x.id === id);
       if (!r || !isPrudent(v)) return refuse('not_found');
-      if (r.status === 'done') return refuse('already_done');
+      if (!can(v, 'completeRecommendation')) return refuse('forbidden');
+      if (r.status === 'done') return refuse('recommendation_not_open');
       r.status = 'done';
+      r.closureNote = note.trim();
       log(s, v, `Marked done: ${r.title}`, r.txId);
       return { ok: true, notice: 'recommendation_done' };
     },
     async updateContact(input) {
       const org = s.orgs.find((o) => o.id === v.organizationId)!;
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email.trim())) return refuse('invalid_email');
-      if (!input.phone.trim() || !input.address.trim()) return refuse('missing_fields');
       org.contact = { email: input.email.trim(), phone: input.phone.trim(), address: input.address.trim() };
       log(s, v, `${org.name} updated its contact details`, null);
       return { ok: true, notice: 'contact_saved' };

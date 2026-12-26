@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { can, workedOn, type Permission } from './permissions.js';
+
+const prudent = (role: string) => ({ type: 'prudent' as const, role });
+const ROLES = ['prudent_admin', 'prudent_analyst', 'prudent_verifier'] as const;
+
+/**
+ * The API's guards, row by row (apps/prudent-platform: each command handler's require* call).
+ * A change to this table is a change to who may do what: it must match a change in the API.
+ */
+const EXPECTED: Record<Permission, readonly (typeof ROLES)[number][]> = {
+  draftReport: ['prudent_admin', 'prudent_analyst'],
+  submitReport: ['prudent_admin', 'prudent_analyst'],
+  publishReport: ['prudent_admin', 'prudent_verifier'],
+  returnReport: ['prudent_admin', 'prudent_verifier'],
+  acknowledgeAlert: ['prudent_admin', 'prudent_analyst', 'prudent_verifier'],
+  resolveAlert: ['prudent_admin', 'prudent_analyst', 'prudent_verifier'],
+  recordRepayment: ['prudent_admin', 'prudent_analyst'],
+  addRecommendation: ['prudent_admin', 'prudent_analyst'],
+  completeRecommendation: ['prudent_admin', 'prudent_analyst'],
+};
+
+describe('can', () => {
+  for (const [permission, allowed] of Object.entries(EXPECTED) as [Permission, readonly string[]][]) {
+    it.each(ROLES)(`${permission}: %s`, (role) => expect(can(prudent(role), permission)).toBe(allowed.includes(role)));
+  }
+
+  it('never lets an investor or investee act, whatever their role string says', () => {
+    for (const permission of Object.keys(EXPECTED) as Permission[]) {
+      expect(can({ type: 'investor', role: 'prudent_admin' }, permission)).toBe(false);
+      expect(can({ type: 'investee', role: 'investee' }, permission)).toBe(false);
+    }
+  });
+});
+
+describe('workedOn (maker-checker)', () => {
+  const report = { contributors: [{ id: 'user-analyst', name: 'Prudent Analyst' }] };
+  const sameName = { contributors: [{ id: 'user-analyst', name: 'Same Name' }] };
+  it('matches by id', () => expect(workedOn(report, { userId: 'user-analyst' })).toBe(true));
+  it('does not match someone else who happens to share the name', () =>
+    expect(workedOn(sameName, { userId: 'user-verifier' })).toBe(false));
+});
