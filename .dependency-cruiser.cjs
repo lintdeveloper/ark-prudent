@@ -17,6 +17,25 @@ module.exports = {
       to: { circular: true },
     },
     {
+      name: 'no-orphans',
+      severity: 'error',
+      comment:
+        'Nothing imports it and it imports nothing: dead code, or an entry point nobody wired up. Delete it, or use it.',
+      from: {
+        orphan: true,
+        pathNot: [
+          '\\.(spec|test|e2e\\.spec)\\.tsx?$',
+          '\\.d\\.ts$',
+          '(^|/)\\.[^/]+\\.(c|m)?js$',
+          '\\.config\\.(c|m)?(js|ts)$',
+          '(^|/)(main|index)\\.ts$',
+          '^apps/[^/]+/app/',
+          '^apps/[^/]+/(proxy|instrumentation)\\.ts$',
+        ],
+      },
+      to: {},
+    },
+    {
       name: 'backend-not-frontend',
       severity: 'error',
       comment: 'The backend and its packages must never depend on frontend packages or React/Next.',

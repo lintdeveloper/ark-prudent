@@ -15,7 +15,9 @@ import base from '@ark-prudent/eslint-config/react-library';
  *   shell/    the signed-in frame and the sign-in pages
  *
  * Server-only modules also carry `import 'server-only'`, so a client import of one fails the Next
- * build as well. These rules catch it earlier, in the editor, and say why.
+ * build as well. These rules catch it earlier, in the editor, and say why. Cycles and dead modules
+ * are whole-graph checks no per-file rule can make: `pnpm boundaries` (.dependency-cruiser.cjs at
+ * the repo root) holds those, for every package.
  *
  * Flat config applies the LAST block that sets a rule, so each file must fall in one zone; the pure
  * modules come last because they sit inside data/, auth/ and actions/ and need the stricter rule.
@@ -28,7 +30,10 @@ const SERVER_SIDE = rule(
   `${up}(server/|data/demo/|auth/(handlers|session-seal|proxy)\\.js|actions/form-actions\\.js)`,
   'Server-side code (session, data source, handlers, server actions). Take what you need as props.',
 );
-const UI = rule(`${up}(screens|views|shell|client)/`, 'UI code. A lower layer never imports what is built on it.');
+const UI = rule(
+  `${up}(screens|views|shell|client)/`,
+  'UI code. A lower layer never imports what is built on it.',
+);
 
 const zone = (files, ...patterns) => ({
   files,
@@ -37,7 +42,10 @@ const zone = (files, ...patterns) => ({
 
 export default [
   ...base,
-  zone(['src/lib/**'], rule('^\\.\\./', 'lib/ is the bottom layer: it imports nothing else from the package.')),
+  zone(
+    ['src/lib/**'],
+    rule('^\\.\\./', 'lib/ is the bottom layer: it imports nothing else from the package.'),
+  ),
   zone(
     ['src/client/**'],
     rule(`${up}(?!lib/)`, "A 'use client' module ships to the browser: it may import lib/ only."),
@@ -52,14 +60,25 @@ export default [
     ),
   ),
   zone(['src/auth/**', 'src/server/**', 'src/actions/**'], UI),
-  zone(['src/views/**'], SERVER_SIDE, rule(`${up}(screens|shell)/`, 'Views are composed by screens, never the reverse.')),
+  zone(
+    ['src/views/**'],
+    SERVER_SIDE,
+    rule(`${up}(screens|shell)/`, 'Views are composed by screens, never the reverse.'),
+  ),
   zone(
     ['src/screens/**'],
-    rule(`${up}data/demo/`, 'Screens read through the member’s data source (server/member), never the sample book.'),
+    rule(
+      `${up}data/demo/`,
+      'Screens read through the member’s data source (server/member), never the sample book.',
+    ),
     rule(`${up}auth/(handlers|session-seal|proxy)\\.js`, 'Screens resolve the member through server/member.'),
-    rule(`${up}actions/form-actions\\.js`, 'Screens receive server actions as props; import their type only.', {
-      allowTypeImports: true,
-    }),
+    rule(
+      `${up}actions/form-actions\\.js`,
+      'Screens receive server actions as props; import their type only.',
+      {
+        allowTypeImports: true,
+      },
+    ),
     rule(`${up}shell/`, 'The shell wraps screens; screens do not import it.'),
   ),
   zone(['src/shell/**'], rule(`${up}screens/`, 'The shell wraps screens; it does not import them.')),
