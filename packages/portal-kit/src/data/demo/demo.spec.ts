@@ -117,8 +117,8 @@ describe('refusals, with the API’s codes', () => {
         await v.createReport({
           transactionId: 'tx-alpha-sesame',
           visitDate: '2026-12-20',
-          procuredVolume: 1,
-          stockOnHand: 1,
+          siteLocation: 'Kano warehouse',
+          verifiedVolume: 1,
           summary: 'x',
         }),
       ),
@@ -211,8 +211,8 @@ describe('refusals, with the API’s codes', () => {
         await admin.createReport({
           transactionId: 'tx-alpha-sesame',
           visitDate: '2026-12-20',
-          procuredVolume: 1,
-          stockOnHand: 1,
+          siteLocation: 'Kano warehouse',
+          verifiedVolume: 1,
           summary: 'x',
         }),
       ),
@@ -279,8 +279,8 @@ describe('the latest verified figures', () => {
     const created = await as('analyst').createReport({
       transactionId: 'tx-horizon-soybeans',
       visitDate: '2026-12-26',
-      procuredVolume: 777,
-      stockOnHand: 700,
+      siteLocation: 'Kano warehouse',
+      verifiedVolume: 777,
       summary: 'Second visit today.',
     });
     expect(created.ok).toBe(true);
@@ -290,7 +290,7 @@ describe('the latest verified figures', () => {
 
     const verified = (await as('admin').transaction('tx-horizon-soybeans'))!.verified!;
     expect(verified.report.id).toBe(fresh.id);
-    expect(verified.procuredVolume).toBe(777);
+    expect(verified.verifiedVolume).toBe(777);
   });
 });
 
@@ -373,5 +373,66 @@ describe('several portals writing one book', () => {
       receivedOn: '2026-12-20',
     });
     expect(r.ok).toBe(true);
+  });
+});
+
+describe('a book saved in another shape', () => {
+  it('is replaced by a fresh seed instead of being read as this one', async () => {
+    // A book written before reports followed the API: no version, a report with the old fields.
+    const path = process.env.PORTAL_DEMO_BOOK!;
+    as('admin');
+    const old = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown> & {
+      reports: Record<string, unknown>[];
+    };
+    delete old.version;
+    old.reports = old.reports.map(({ visitDates: _v, siteLocation: _s, ...r }) => ({
+      ...r,
+      visitDate: '2026-11-24',
+    }));
+    writeFileSync(path, JSON.stringify(old));
+    const later = new Date(Date.now() + 5_000);
+    utimesSync(path, later, later);
+
+    const reports = await as('admin').reports();
+    expect(reports.length).toBeGreaterThan(0);
+    for (const r of reports) expect(Array.isArray(r.visitDates), r.reference).toBe(true);
+    expect((JSON.parse(readFileSync(path, 'utf8')) as { version?: number }).version).toBe(2);
+  });
+});
+
+describe('an alert back within threshold, as the API (RiskAlert.observe)', () => {
+  it('clears when a report comes back within it, stops counting as open, and reopens on a new breach', async () => {
+    const openOnAlpha = async () =>
+      (await as('admin').transactions()).find((t) => t.id === 'tx-alpha-sesame')!.openAlerts;
+    expect(await openOnAlpha()).toBe(1);
+
+    // rep-0004: 92 t of 100 t, 8 % short against a 10 % threshold.
+    expect((await as('analyst').submitReport('rep-0004')).ok).toBe(true);
+    expect((await as('verifier').publishReport('rep-0004', false)).ok).toBe(true);
+    const cleared = (await as('admin').alerts({ transactionId: 'tx-alpha-sesame' })).find(
+      (a) => a.rule === 'procurement_shortfall',
+    )!;
+    expect(cleared.status).toBe('cleared');
+    expect(await openOnAlpha()).toBe(0);
+    // Cleared is not closed: Prudent may still resolve it.
+    expect((await as('admin').resolveAlert(cleared.id, 'Back on volume')).ok).toBe(true);
+  });
+
+  it('reopens a cleared alert when a later report breaches again', async () => {
+    expect((await as('analyst').submitReport('rep-0004')).ok).toBe(true);
+    expect((await as('verifier').publishReport('rep-0004', false)).ok).toBe(true);
+    const created = await as('analyst').createReport({
+      transactionId: 'tx-alpha-sesame',
+      visitDate: '2026-12-26',
+      siteLocation: 'Kano warehouse',
+      verifiedVolume: 70,
+      summary: 'Stock sold before procurement finished.',
+    });
+    expect((await as('analyst').submitReport(created.id!)).ok).toBe(true);
+    expect((await as('verifier').publishReport(created.id!, true)).ok).toBe(true);
+    const alerts = (await as('admin').alerts({ transactionId: 'tx-alpha-sesame' })).filter(
+      (a) => a.rule === 'procurement_shortfall',
+    );
+    expect(alerts.map((a) => a.status)).toEqual(['open']);
   });
 });

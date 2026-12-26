@@ -1,0 +1,380 @@
+import type {
+  ActivityEntry,
+  Membership,
+  Milestone,
+  MonitoringReport,
+  OrganizationProfile,
+  Recommendation,
+  Repayment,
+  RiskAlert,
+  Transaction,
+  TransactionMarket,
+} from '@ark-prudent/contracts';
+export { needsAttention } from '../types.js';
+import type {
+  ActivityView,
+  AlertView,
+  MarketView,
+  MilestoneView,
+  OrganizationView,
+  PersonView,
+  RecommendationView,
+  RepaymentView,
+  ReportView,
+  TransactionDetail,
+  TransactionSummary,
+} from '../types.js';
+
+/**
+ * The contracts, mapped onto the portal's view models. Pure functions: everything a page shows in
+ * `api` mode passes through here, so this is where a wrong field would be wrong, and where the
+ * tests look. Nothing here invents a value the API did not send.
+ */
+
+/** A timestamp's calendar date, as the pages show it. */
+export const day = (at: string) => at.slice(0, 10);
+
+/** Basis points to a percentage with one decimal, as the pages write it. */
+export const pct = (bps: number) => Math.round(bps / 10) / 10;
+
+const num = (decimal: string) => Number(decimal);
+
+const naira = (kobo: string) =>
+  `₦${(Number(BigInt(kobo)) / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
+
+export type TxRef = { id: string; reference: string; commodity: string; investee: string };
+
+export const txRef = (t: Transaction): TxRef => ({
+  id: t.id,
+  reference: t.reference,
+  commodity: t.commodity,
+  investee: t.investee.name,
+});
+
+export function transactionSummary(t: Transaction, openAlerts: number): TransactionSummary {
+  return {
+    id: t.id,
+    reference: t.reference,
+    commodity: t.commodity,
+    investee: t.investee,
+    investor: t.investor,
+    currency: 'NGN',
+    capitalDeployed: t.capitalDeployed,
+    principalRepaid: t.principalRepaid,
+    outstandingPrincipal: t.outstandingPrincipal,
+    startDate: t.startDate,
+    maturityDate: t.maturityDate,
+    status: t.status,
+    openAlerts,
+  };
+}
+
+export function repaymentView(r: Repayment): RepaymentView {
+  return {
+    id: r.id,
+    reference: r.reference,
+    amount: r.amount,
+    receivedOn: r.receivedOn,
+    kind: r.kind,
+    reverses: r.reverses?.repaymentId ?? null,
+    reversedBy: r.reversedBy?.reference ?? null,
+  };
+}
+
+export function transactionDetail(
+  t: Transaction,
+  openAlerts: number,
+  repayments: Repayment[],
+): TransactionDetail {
+  const v = t.verified;
+  return {
+    ...transactionSummary(t, openAlerts),
+    expectedVolume: num(t.expectedVolume),
+    unit: t.unit,
+    procurementPrice: t.procurementPrice,
+    projectedSalePrice: t.projectedSalePrice,
+    shortfallThresholdPct: pct(t.deviationThresholdBps),
+    verified: v
+      ? {
+          report: { id: v.report.id, reference: v.report.reference, publishedOn: day(v.publishedAt) },
+          verifiedVolume: num(v.verifiedVolume),
+          // The API's deviation is signed (over-procurement is negative); the panel shows a shortfall.
+          procurementShortfallPct: Math.max(0, pct(v.shortfallBps)),
+        }
+      : null,
+    repayments: repayments.map(repaymentView),
+    closed: t.closed ? { on: day(t.closed.at), by: t.closed.by.name, reason: t.closed.reason } : null,
+  };
+}
+
+/**
+ * The remarks a draft was last returned with, while it is still a draft: once it is submitted again
+ * the remarks have been answered, as the sample book clears them.
+ */
+const openReturn = (r: MonitoringReport) =>
+  r.status === 'draft' && r.returns.length > 0 ? r.returns[r.returns.length - 1]!.remarks : null;
+
+export function reportView(r: MonitoringReport, tx: TxRef, supersedes: string | null): ReportView {
+  const h = r.history;
+  return {
+    id: r.id,
+    reference: r.reference,
+    revision: r.revision,
+    transaction: tx,
+    status: r.status,
+    period: { from: r.periodStart, to: r.periodEnd },
+    visitDates: r.visitDates,
+    siteLocation: r.siteLocation,
+    verifiedVolume: r.verifiedVolume === null ? null : num(r.verifiedVolume),
+    summary: r.summary,
+    issuesFound: h.issuesFound,
+    author: h.createdBy.name,
+    draftedOn: day(h.createdAt),
+    contributors: r.contributors,
+    submittedOn: h.submittedAt ? day(h.submittedAt) : null,
+    publishedOn: h.publishedAt ? day(h.publishedAt) : null,
+    publishedBy: h.publishedBy?.name ?? null,
+    returnRemarks: openReturn(r),
+    supersedes,
+    amendmentReason: r.amendmentReason,
+    evidence: r.evidence.map((e) => ({
+      id: e.id,
+      name: e.fileName,
+      type: e.contentType,
+      sizeBytes: e.size,
+      addedBy: e.uploadedBy.name,
+      addedOn: day(e.uploadedAt),
+    })),
+  };
+}
+
+/** What one observation says, in the words the sample book uses. */
+function observationText(a: RiskAlert, o: RiskAlert['observations'][number]): string {
+  const short = Math.max(0, pct(o.deviationBps));
+  const within = o.severity === null ? ' Now within the threshold.' : '';
+  return `${num(o.verifiedVolume)} ${a.unit} procured of ${num(o.expectedVolume)} ${a.unit} agreed — ${short} % short against a ${pct(o.thresholdBps)} % threshold.${within}`;
+}
+
+/**
+ * What a rule without volume observations saw. Only procurement_shortfall carries observations; the
+ * scheduled rules carry their latest reading (`market`, `milestone`) and leave `detail` null, so the
+ * reading is the text. A manual alert is its own detail.
+ */
+function readingText(a: RiskAlert): AlertView['observations'] {
+  const on = day(a.updatedAt);
+  if (a.rule === 'adverse_price' && a.market) {
+    const m = a.market;
+    return [
+      {
+        on,
+        detail: `${naira(m.perUnit)} / ${a.unit} for ${monthOf(m.period)}: ${pct(m.priceVsProjectedBps)} % against the projected sale price, ${pct(m.priceVsProcurementBps)} % against the procurement price.`,
+        report: null,
+      },
+    ];
+  }
+  if (a.rule === 'milestone_overdue' && a.milestone) {
+    const m = a.milestone;
+    return [{ on, detail: `${m.title}: due ${m.dueDate}, ${m.daysOverdue} days overdue.`, report: null }];
+  }
+  return a.detail ? [{ on: day(a.raisedAt), detail: a.detail, report: null }] : [];
+}
+
+export function alertView(a: RiskAlert, tx: TxRef): AlertView {
+  const observations =
+    a.observations.length > 0
+      ? a.observations.map((o) => ({
+          on: day(o.observedAt),
+          detail: observationText(a, o),
+          report: o.report.reference,
+        }))
+      : readingText(a);
+  return {
+    id: a.id,
+    transaction: tx,
+    rule: a.rule,
+    title: a.title,
+    severity: a.severity,
+    status: a.status,
+    raisedOn: day(a.raisedAt),
+    observations,
+    acknowledged: a.acknowledged
+      ? { by: a.acknowledged.by.name, on: day(a.acknowledged.at), note: a.acknowledged.note }
+      : null,
+    resolved: a.resolved ? { by: a.resolved.by.name, on: day(a.resolved.at), note: a.resolved.reason } : null,
+  };
+}
+
+export function recommendationView(r: Recommendation, reference: string): RecommendationView {
+  return {
+    id: r.id,
+    transaction: { id: r.transactionId, reference },
+    title: r.title,
+    detail: r.action,
+    priority: r.priority,
+    responsible: r.responsibleParty,
+    dueDate: r.dueDate,
+    status: r.status,
+    recordedBy: r.createdBy.name,
+    recordedOn: day(r.createdAt),
+    closureNote: r.closed?.note ?? null,
+  };
+}
+
+function milestoneLabels(m: Milestone): { target: string; progress: string } {
+  const p = m.progress;
+  if (m.kind === 'procurement') {
+    const unit = m.target.unit ?? 't';
+    return {
+      target: `${num(m.target.volume ?? '0')} ${unit}`,
+      progress: `${num(p.actual ?? '0')} ${unit} verified`,
+    };
+  }
+  if (m.kind === 'repayment')
+    return {
+      target: naira(m.target.amount ?? '0'),
+      progress: `${naira(p.actual ?? '0')} repaid`,
+    };
+  return {
+    target: 'Confirmed by Prudent',
+    progress: m.confirmed
+      ? `Confirmed by Prudent on ${day(m.confirmed.at)}`
+      : m.cancelled
+        ? `Cancelled: ${m.cancelled.reason}`
+        : 'Awaiting Prudent’s confirmation',
+  };
+}
+
+export function milestoneView(m: Milestone): MilestoneView {
+  return {
+    id: m.id,
+    transaction: m.transaction,
+    kind: m.kind,
+    title: m.title,
+    dueDate: m.dueDate,
+    ...milestoneLabels(m),
+    progressPct: Math.min(100, Math.max(0, Math.round((m.progress.progressBps ?? 0) / 100))),
+    status: m.status,
+    daysToDue: m.daysToDue,
+  };
+}
+
+/** The month a monthly observation is for, as the pages name it ("December 2026"). */
+const monthOf = (isoDate: string) =>
+  new Date(`${isoDate}T00:00:00Z`).toLocaleDateString('en-GB', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+/** `undefined` when the API has no price for it: the card then says so instead of guessing one. */
+export function marketView(m: TransactionMarket): MarketView | undefined {
+  const price = m.price;
+  if (!price) return undefined;
+  const c = price.conversion;
+  return {
+    commodity: m.commodity,
+    pricePerTonne: price.perUnit,
+    currency: 'NGN',
+    sourcePrice: c
+      ? `${c.sourceCurrency} ${num(c.sourceValue).toLocaleString('en-NG')} / ${m.unit} at ₦${num(c.rate).toLocaleString('en-NG')} / ${c.sourceCurrency}`
+      : 'Quoted in naira',
+    source: price.source.name,
+    sourceUrl: price.source.url,
+    period: monthOf(price.observation.period),
+    fetchedOn: day(price.observation.retrievedAt),
+    freshness: price.freshness.status,
+    verifiedValue: m.markToMarket,
+    coverPct: m.coverRatioBps === null ? null : Math.round(m.coverRatioBps / 100),
+  };
+}
+
+const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+
+/** What an audit entry says, in a sentence. Unknown kinds still read, as their own name. */
+export function activityText(e: ActivityEntry): string {
+  const d = e.details;
+  const ref = str(d.reference);
+  const amount = str(d.amount);
+  const title = str(d.title);
+  switch (e.type) {
+    case 'transaction.created':
+      return `Opened the transaction${ref ? ` ${ref}` : ''}`;
+    case 'transaction.amended':
+      return 'Amended the terms';
+    case 'transaction.closed':
+      return 'Closed the transaction';
+    case 'repayment.recorded':
+      return `Recorded repayment${ref ? ` ${ref}` : ''}${amount ? `: ${naira(amount)}` : ''}`;
+    case 'repayment.reversed':
+      return `Reversed repayment${str(d.repaymentReference) ? ` ${str(d.repaymentReference)}` : ''}`;
+    case 'monitoring_report.drafted':
+      return `Drafted ${ref ?? 'a monitoring report'}`;
+    case 'monitoring_report.submitted':
+      return `Submitted ${ref ?? 'a monitoring report'} for verification`;
+    case 'monitoring_report.returned':
+      return `Returned ${ref ?? 'a monitoring report'} to draft`;
+    case 'monitoring_report.published':
+      return `Published ${ref ?? 'a monitoring report'}`;
+    case 'monitoring_report.superseded':
+      return `Superseded ${ref ?? 'a monitoring report'}`;
+    case 'alert.raised':
+      return `Raised alert${title ? `: ${title}` : ''}`;
+    case 'alert.observed':
+      return 'Updated an alert from a new report';
+    case 'alert.acknowledged':
+      return 'Acknowledged an alert';
+    case 'alert.cleared':
+      return 'An alert came back within threshold';
+    case 'alert.reopened':
+      return 'An alert reopened';
+    case 'alert.resolved':
+      return 'Resolved an alert';
+    case 'recommendation.recorded':
+      return `Recorded recommendation${title ? `: ${title}` : ''}`;
+    case 'recommendation.answered':
+      return 'Answered a recommendation';
+    case 'recommendation.closed':
+      return 'Marked a recommendation done';
+    case 'milestone.set':
+      return `Set milestone${title ? `: ${title}` : ''}`;
+    case 'milestone.achieved':
+      return 'Confirmed a milestone';
+    default:
+      return e.type.replace(/[._]/g, ' ');
+  }
+}
+
+export function activityView(e: ActivityEntry, transactionReference: string): ActivityView {
+  return {
+    id: e.id,
+    on: day(e.at),
+    actor: e.by?.name ?? 'System',
+    text: activityText(e),
+    transaction: transactionReference,
+  };
+}
+
+export function organizationView(o: OrganizationProfile): OrganizationView {
+  return {
+    id: o.id,
+    type: o.type,
+    name: o.name,
+    status: o.status,
+    cacNumber: o.registration?.number ?? null,
+    verified: o.verification
+      ? { by: o.verification.by.name, on: day(o.verification.at), reference: o.verification.reference }
+      : null,
+    contact: { email: o.contact.email ?? '', phone: o.contact.phone ?? '', address: o.address ?? '' },
+  };
+}
+
+export function personView(m: Membership, organizationId: string): PersonView {
+  return {
+    id: m.userId,
+    name: m.displayName,
+    email: m.email ?? '',
+    organizationId,
+    role: m.role,
+    status: m.status,
+  };
+}

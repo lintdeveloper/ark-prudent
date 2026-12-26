@@ -10,13 +10,13 @@ export function TransactionFacts({ tx }: { tx: TransactionDetail }) {
       items={[
         { label: 'Investor', value: tx.investor.name },
         { label: 'Investee', value: tx.investee.name },
-        { label: 'Agreement', value: <Ref>{tx.agreementReference}</Ref> },
-        { label: 'Commodity', value: `${tx.commodity}, ${tx.expectedVolume} t` },
+        { label: 'Reference', value: <Ref>{tx.reference}</Ref> },
+        { label: 'Commodity', value: `${tx.commodity}, ${tx.expectedVolume} ${tx.unit}` },
         {
           label: 'Procurement price',
           value: (
             <>
-              <MoneyText amount={tx.procurementPrice} currency={tx.currency} size="sm" /> / t
+              <MoneyText amount={tx.procurementPrice} currency={tx.currency} size="sm" /> / {tx.unit}
             </>
           ),
         },
@@ -24,7 +24,7 @@ export function TransactionFacts({ tx }: { tx: TransactionDetail }) {
           label: 'Projected sale price',
           value: (
             <>
-              <MoneyText amount={tx.projectedSalePrice} currency={tx.currency} size="sm" /> / t
+              <MoneyText amount={tx.projectedSalePrice} currency={tx.currency} size="sm" /> / {tx.unit}
             </>
           ),
         },
@@ -51,7 +51,7 @@ export function VerifiedCard({ tx }: { tx: TransactionDetail }) {
       </Card>
     );
   const over = v.procurementShortfallPct > tx.shortfallThresholdPct;
-  const pct = Math.round((v.procuredVolume / tx.expectedVolume) * 100);
+  const pct = Math.round((v.verifiedVolume / tx.expectedVolume) * 100);
   return (
     <Card
       title="Verified on site"
@@ -65,15 +65,14 @@ export function VerifiedCard({ tx }: { tx: TransactionDetail }) {
       <div className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between gap-4">
           <span className="text-amount-lg text-surface-bold tabular-nums">
-            {v.procuredVolume} t{' '}
+            {v.verifiedVolume} {tx.unit}{' '}
             <span className="text-label-base-normal text-surface-subtle">
-              of {tx.expectedVolume} t procured
+              of {tx.expectedVolume} {tx.unit} procured
             </span>
           </span>
         </div>
         <ProgressBar pct={pct} tone={over ? 'negative' : 'success'} label="Procured against agreed volume" />
-        <div className="flex flex-wrap justify-between gap-2 text-body-sm-normal text-surface-subtle">
-          <span>{v.stockOnHand} t in store</span>
+        <div className="flex flex-wrap justify-end gap-2 text-body-sm-normal text-surface-subtle">
           <span className={over ? 'text-negative-bold' : undefined}>
             {v.procurementShortfallPct === 0 ? 'On volume' : `${v.procurementShortfallPct} % behind`}
             {over ? `, past the ${tx.shortfallThresholdPct} % threshold` : ''}
@@ -91,7 +90,8 @@ export function MarketCard({ market }: { market: MarketView | undefined }) {
         <p className="text-body-sm-normal text-surface-subtle">No price series for this commodity.</p>
       </Card>
     );
-  const thin = market.coverPct < 100;
+  const cover = market.coverPct;
+  const thin = cover !== null && cover < 100;
   return (
     <Card
       title="Market value"
@@ -104,19 +104,33 @@ export function MarketCard({ market }: { market: MarketView | undefined }) {
       }
     >
       <div className="flex flex-col gap-3">
-        <span className="text-amount-lg text-surface-bold tabular-nums">
-          {market.coverPct} %{' '}
-          <span className="text-label-base-normal text-surface-subtle">cover of what is outstanding</span>
-        </span>
-        <ProgressBar
-          pct={Math.min(100, market.coverPct)}
-          tone={thin ? 'warning' : 'success'}
-          label="Stock value against outstanding principal"
-        />
+        {cover === null || market.verifiedValue === null ? (
+          <p className="text-body-sm-normal text-surface-subtle">
+            Cover appears once a published report verifies a volume.
+          </p>
+        ) : (
+          <>
+            <span className="text-amount-lg text-surface-bold tabular-nums">
+              {cover} %{' '}
+              <span className="text-label-base-normal text-surface-subtle">cover of what is outstanding</span>
+            </span>
+            <ProgressBar
+              pct={Math.min(100, cover)}
+              tone={thin ? 'warning' : 'success'}
+              label="Verified volume at today's price against outstanding principal"
+            />
+          </>
+        )}
         <div className="flex flex-wrap justify-between gap-2 text-body-sm-normal text-surface-subtle">
           <span>
-            Stock worth <MoneyText amount={market.stockValue} currency={market.currency} size="sm" compact />{' '}
-            at <MoneyText amount={market.pricePerTonne} currency={market.currency} size="sm" compact /> / t
+            {market.verifiedValue !== null && (
+              <>
+                Verified volume worth{' '}
+                <MoneyText amount={market.verifiedValue} currency={market.currency} size="sm" compact />{' '}
+                at{' '}
+              </>
+            )}
+            <MoneyText amount={market.pricePerTonne} currency={market.currency} size="sm" compact /> / t
           </span>
           <a
             href={market.sourceUrl}

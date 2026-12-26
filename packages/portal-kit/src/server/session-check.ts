@@ -2,6 +2,7 @@ import 'server-only';
 import { PrudentApiError } from '@ark-prudent/api-client';
 import type { Me } from '@ark-prudent/contracts';
 import { apiAs } from './api.js';
+import { apiData } from '../data/api/source.js';
 import type { PortalEnv } from './env.js';
 import { PORTALS, type PortalId } from '../lib/portals.js';
 import type { SessionPayload } from '../auth/session-seal.js';
@@ -42,20 +43,6 @@ function demoMember(env: PortalEnv, portal: PortalId, token: string): Outcome {
   return { member: { me, viewer, data: demoData(viewer), env } };
 }
 
-/**
- * Not wired yet: the API data source arrives in the integration session. It fails on first USE, not
- * on construction, so a session can still be classified (who, which portal) in `api` mode.
- */
-function apiData(): PortalData {
-  return new Proxy({} as PortalData, {
-    get() {
-      throw new Error(
-        'PORTAL_DATA=api: the API data source is wired in the integration session; run with PORTAL_DATA=demo.',
-      );
-    },
-  });
-}
-
 export type Outcome = { member: Member } | { go: string };
 
 /** Where an unusable session is sent. The GET handlers behind these act only when it is true. */
@@ -94,7 +81,7 @@ export async function checkMember(
       type: me.organization.type,
       role: me.role,
     };
-    return { member: { me, viewer, data: apiData(), env } };
+    return { member: { me, viewer, data: apiData(api, viewer), env } };
   } catch (error) {
     if (error instanceof PrudentApiError && error.status === 401) return { go: `${EXPIRED}${query}` };
     if (error instanceof PrudentApiError && error.status === 403 && error.code === 'membership_inactive')

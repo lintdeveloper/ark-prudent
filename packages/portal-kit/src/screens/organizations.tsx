@@ -124,13 +124,10 @@ export async function OrganizationScreen({
                   required
                 />
                 <TextField label="Phone" name="phone" defaultValue={org.contact.phone} required />
-                <TextField
-                  label="Address"
-                  name="address"
-                  defaultValue={org.contact.address}
-                  required
-                  className="sm:col-span-2"
-                />
+                <p className="text-body-sm-normal text-surface-subtle sm:col-span-2">
+                  Address: {org.contact.address || 'not recorded'}. Prudent changes a registered address, with
+                  a reason; ask your Prudent contact.
+                </p>
                 <div className="sm:col-span-2">
                   <Button type="submit">Save contact details</Button>
                 </div>

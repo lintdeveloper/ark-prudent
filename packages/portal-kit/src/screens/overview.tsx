@@ -14,6 +14,7 @@ import {
 import { can, workedOn } from '../auth/permissions.js';
 import { DEMO_TODAY } from '../lib/today.js';
 import { roleLabel } from '../lib/roles.js';
+import { needsAttention } from '../data/types.js';
 import { requireMember } from '../server/member.js';
 import { formatDate, type SearchParams } from '../views/format.js';
 import { ActivityList, AlertList, MilestoneList, RecommendationList, ReportList } from '../views/lists.js';
@@ -26,13 +27,14 @@ export async function InvestorOverview({ searchParams }: { searchParams: SearchP
   const [p, txs, alerts, activity, milestones, published] = await Promise.all([
     data.portfolio(),
     data.transactions(),
-    data.alerts({ status: 'open' }),
+    data.alerts(),
     data.activity({ limit: 6 }),
     data.milestones(),
     data.reports({ status: 'published' }),
   ]);
   const overdue = milestones.filter((m) => m.status === 'overdue');
-  const attention = alerts.length + overdue.length;
+  const open = alerts.filter(needsAttention);
+  const attention = open.length + overdue.length;
   const latest = published[0];
   return (
     <>
@@ -53,8 +55,8 @@ export async function InvestorOverview({ searchParams }: { searchParams: SearchP
             icon={IconWarning}
             tone="warning"
             label="Open alerts"
-            value={alerts.length}
-            detail={alerts.length ? 'Prudent is on it' : 'nothing open'}
+            value={open.length}
+            detail={open.length ? 'Prudent is on it' : 'nothing open'}
           />
           <AttentionTile
             href="#needs-attention"
@@ -69,7 +71,7 @@ export async function InvestorOverview({ searchParams }: { searchParams: SearchP
             tone="brand"
             label="Verified reports"
             value={published.length}
-            detail={latest ? `latest ${formatDate(latest.publishedOn ?? latest.visitDate)}` : undefined}
+            detail={latest ? `latest ${formatDate(latest.publishedOn ?? latest.draftedOn)}` : undefined}
           />
         </div>
       </div>
@@ -79,9 +81,9 @@ export async function InvestorOverview({ searchParams }: { searchParams: SearchP
             <AlertList items={[]} empty="No open alerts and no late milestones." />
           ) : (
             <>
-              {alerts.length > 0 ? <AlertList items={alerts} linked={false} /> : null}
+              {open.length > 0 ? <AlertList items={open} linked={false} /> : null}
               {overdue.length > 0 ? (
-                <div className={cx(alerts.length > 0 && 'border-t border-surface-faint')}>
+                <div className={cx(open.length > 0 && 'border-t border-surface-faint')}>
                   <MilestoneList items={overdue} />
                 </div>
               ) : null}
@@ -211,7 +213,7 @@ export async function AdminOverview({ searchParams }: { searchParams: SearchPara
     data.milestones(),
     data.activity({ limit: 6 }),
   ]);
-  const open = alerts.filter((a) => a.status !== 'resolved');
+  const open = alerts.filter(needsAttention);
   const unacknowledged = open.filter((a) => a.status === 'open').length;
   const overdue = milestones.filter((m) => m.status === 'overdue');
   // An analyst's queue is what they still have to finish; anyone else's is what they may publish.

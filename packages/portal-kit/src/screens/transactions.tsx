@@ -17,7 +17,7 @@ import { notFound } from 'next/navigation.js';
 import { can } from '../auth/permissions.js';
 import { CopyButton, PageCrumb } from '../client/index.js';
 import { DEMO_TODAY } from '../lib/today.js';
-import type { TransactionDetail } from '../data/types.js';
+import { needsAttention, type TransactionDetail } from '../data/types.js';
 import type { PortalId } from '../lib/portals.js';
 import { requireMember } from '../server/member.js';
 import { formatDate, one, type SearchParams } from '../views/format.js';
@@ -88,7 +88,7 @@ export async function TransactionScreen({
     admin && can(viewer, 'recordRepayment') && active && Boolean(actions.recordRepayment);
   const base = `/transactions/${id}`;
   const back = tab === 'overview' ? base : `${base}?tab=${tab}`;
-  const openAlerts = alerts.filter((a) => a.status !== 'resolved');
+  const openAlerts = alerts.filter(needsAttention);
   const counterparty =
     portal === 'investor'
       ? tx.investee.name
@@ -148,7 +148,7 @@ export async function TransactionScreen({
             },
             {
               label: 'Verified procured',
-              value: tx.verified ? `${tx.verified.procuredVolume} t` : '—',
+              value: tx.verified ? `${tx.verified.verifiedVolume} ${tx.unit}` : '—',
               detail: tx.verified ? `of ${tx.expectedVolume} t agreed` : 'No report published yet',
             },
           ]}
@@ -314,8 +314,8 @@ export function AddRecommendation({ txId, back, action }: { txId: string; back: 
         <input type="hidden" name="transactionId" value={txId} />
         <input type="hidden" name="back" value={back} />
         <TextField label="Recommendation" name="title" required />
-        <TextAreaField label="Detail" name="detail" rows={3} />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <TextAreaField label="Detail" name="detail" rows={3} required />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <SelectField
             label="Priority"
             name="priority"
@@ -336,6 +336,7 @@ export function AddRecommendation({ txId, back, action }: { txId: string; back: 
               { value: 'investor', label: 'The investor' },
             ]}
           />
+          <TextField label="Due (required for the investee)" name="dueDate" type="date" />
         </div>
         <div>
           <Button type="submit">Record recommendation</Button>

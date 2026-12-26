@@ -52,26 +52,22 @@ export function readRepayment(
 export function readNewReport(form: FormData): Parsed<{
   transactionId: string;
   visitDate: string;
-  procuredVolume: number;
-  stockOnHand: number;
+  siteLocation: string;
+  verifiedVolume: number;
   summary: string;
 }> {
   const summary = field(form, 'summary').trim();
+  const siteLocation = field(form, 'siteLocation').trim();
   const visitDate = field(form, 'visitDate');
-  if (!summary || !isIsoDate(visitDate)) return fail('missing_fields');
-  const volume = (name: string) => {
-    const raw = field(form, name).trim();
-    const n = raw === '' ? NaN : Number(raw);
-    return Number.isFinite(n) && n >= 0 ? n : undefined;
-  };
-  const procuredVolume = volume('procuredVolume');
-  const stockOnHand = volume('stockOnHand');
-  if (procuredVolume === undefined || stockOnHand === undefined) return fail('invalid_volume');
+  if (!summary || !siteLocation || !isIsoDate(visitDate)) return fail('missing_fields');
+  const raw = field(form, 'verifiedVolume').trim();
+  const verifiedVolume = raw === '' ? NaN : Number(raw);
+  if (!Number.isFinite(verifiedVolume) || verifiedVolume < 0) return fail('invalid_volume');
   return okay({
     transactionId: field(form, 'transactionId'),
     visitDate,
-    procuredVolume,
-    stockOnHand,
+    siteLocation,
+    verifiedVolume,
     summary,
   });
 }
@@ -87,13 +83,12 @@ export function readRequiredText(
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-export function readContact(form: FormData): Parsed<{ email: string; phone: string; address: string }> {
+export function readContact(form: FormData): Parsed<{ email: string; phone: string }> {
   const email = field(form, 'email').trim();
   const phone = field(form, 'phone').trim();
-  const address = field(form, 'address').trim();
   if (!EMAIL.test(email)) return fail('invalid_email');
-  if (!phone || !address) return fail('missing_fields');
-  return okay({ email, phone, address });
+  if (!phone) return fail('missing_fields');
+  return okay({ email, phone });
 }
 
 const PRIORITIES = ['high', 'medium', 'low'] as const;
@@ -107,17 +102,25 @@ export function readRecommendation(form: FormData): Parsed<{
   detail: string;
   priority: (typeof PRIORITIES)[number];
   responsible: (typeof PARTIES)[number];
+  dueDate?: string;
 }> {
   const title = field(form, 'title').trim();
+  // The API refuses an empty action, so the form does too, before asking.
+  const detail = field(form, 'detail').trim();
   // A value outside the list is a crafted post, not a slip: refuse it rather than guess.
   const priority = oneOf(PRIORITIES, field(form, 'priority'));
   const responsible = oneOf(PARTIES, field(form, 'responsible'));
-  if (!title || !priority || !responsible) return fail('missing_fields');
+  if (!title || !detail || !priority || !responsible) return fail('missing_fields');
+  const due = field(form, 'dueDate').trim();
+  if (due && !isIsoDate(due)) return fail('missing_fields');
+  // The API's rule (CreateRecommendationRequestSchema): an action for the investee needs a due date.
+  if (responsible === 'investee' && !due) return fail('due_date_required');
   return okay({
     transactionId: field(form, 'transactionId'),
     title,
-    detail: field(form, 'detail').trim(),
+    detail,
     priority,
     responsible,
+    ...(due ? { dueDate: due } : {}),
   });
 }

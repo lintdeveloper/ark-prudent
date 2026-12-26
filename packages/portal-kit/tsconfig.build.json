@@ -1,4 +1,9 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["${configDir}/dist", "${configDir}/src/**/*.spec.ts", "${configDir}/src/**/*.spec.tsx"]
+  "exclude": [
+    "${configDir}/dist",
+    "${configDir}/src/**/*.spec.ts",
+    "${configDir}/src/**/*.spec.tsx",
+    "${configDir}/src/**/*.spec-data.ts"
+  ]
 }

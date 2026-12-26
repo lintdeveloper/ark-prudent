@@ -67,11 +67,19 @@ export type Milestone = {
   confirmed: string | null;
 };
 
-export type Market = Omit<MarketView, 'stockValue' | 'coverPct'> & { txId: string };
+export type Market = Omit<MarketView, 'verifiedValue' | 'coverPct'> & { txId: string };
 
 export type Activity = ActivityView & { txId: string | null; internal?: boolean };
 
+/**
+ * The shape of the saved book. Bump it whenever Store, or any record in it, changes shape: a book
+ * saved in another shape is replaced by a fresh seed rather than read as this one (a page reading
+ * a field the old file lacks fails with a 500, as `visitDates` did when reports followed the API).
+ */
+export const BOOK_VERSION = 2;
+
 export type Store = {
+  version: number;
   orgs: Org[];
   people: Person[];
   txs: Tx[];

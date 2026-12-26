@@ -12,7 +12,7 @@ import type {
   Store,
   Tx,
 } from './model.js';
-import { naira } from './model.js';
+import { naira, BOOK_VERSION } from './model.js';
 
 export const P = {
   admin: 'Prudent Administrator',
@@ -177,7 +177,6 @@ export function seed(): Store {
       kind: 'repayment',
       reverses: null,
       reversedBy: null,
-      recordedBy: P.admin,
     },
     {
       id: 'rp-meridian-001',
@@ -188,7 +187,6 @@ export function seed(): Store {
       kind: 'repayment',
       reverses: null,
       reversedBy: null,
-      recordedBy: P.admin,
     },
   ];
   const base = { revision: 1, returnRemarks: null, supersedes: null, amendmentReason: null };
@@ -200,9 +198,10 @@ export function seed(): Store {
       txId: 'tx-alpha-sesame',
       status: 'published',
       period: { from: '2026-10-01', to: '2026-11-25' },
-      visitDate: '2026-11-24',
-      procuredVolume: 85,
-      stockOnHand: 80,
+      visitDates: ['2026-11-24'],
+      draftedOn: '2026-11-24',
+      siteLocation: 'Alpha Commodities warehouse, Kano',
+      verifiedVolume: 85,
       summary:
         'Warehouse visit at Kano Road. 85 t of cleaned sesame procured against 100 t agreed; 80 t in stock, 5 t moved to the cleaning line. Two suppliers delayed deliveries after the harvest window closed early.',
       issuesFound: true,
@@ -223,9 +222,10 @@ export function seed(): Store {
       txId: 'tx-horizon-soybeans',
       status: 'published',
       period: { from: '2026-10-15', to: '2026-12-03' },
-      visitDate: '2026-12-02',
-      procuredVolume: 96,
-      stockOnHand: 94,
+      visitDates: ['2026-12-02'],
+      draftedOn: '2026-12-02',
+      siteLocation: 'Horizon Trading store, Kaduna',
+      verifiedVolume: 96,
       summary:
         'Makurdi aggregation centre. 96 t procured, 94 t bagged and stored; moisture readings within contract (below 13 %). Remaining 4 t contracted for delivery by 20 December.',
       issuesFound: false,
@@ -245,9 +245,10 @@ export function seed(): Store {
       txId: 'tx-meridian-lithium',
       status: 'published',
       period: { from: '2026-09-01', to: '2026-11-22' },
-      visitDate: '2026-11-21',
-      procuredVolume: 18.5,
-      stockOnHand: 18.5,
+      visitDates: ['2026-11-21'],
+      draftedOn: '2026-11-21',
+      siteLocation: 'Meridian Minerals stockyard, Nasarawa',
+      verifiedVolume: 18.5,
       summary:
         'Jos processing yard. 18.5 t of lithium ore concentrate procured and assayed; grade certificates on file. Security at the yard improved since the September visit.',
       issuesFound: false,
@@ -267,9 +268,10 @@ export function seed(): Store {
       txId: 'tx-alpha-sesame',
       status: 'draft',
       period: { from: '2026-11-26', to: '2026-12-22' },
-      visitDate: '2026-12-22',
-      procuredVolume: 92,
-      stockOnHand: 88,
+      visitDates: ['2026-12-22'],
+      draftedOn: '2026-12-22',
+      siteLocation: 'Alpha Commodities warehouse, Kano',
+      verifiedVolume: 92,
       summary:
         'Follow-up visit. Delayed supplier delivered 7 t; procurement now 92 t. Stock count in progress.',
       issuesFound: null,
@@ -287,9 +289,10 @@ export function seed(): Store {
       txId: 'tx-horizon-soybeans',
       status: 'submitted',
       period: { from: '2026-12-04', to: '2026-12-21' },
-      visitDate: '2026-12-21',
-      procuredVolume: 100,
-      stockOnHand: 99,
+      visitDates: ['2026-12-21'],
+      draftedOn: '2026-12-21',
+      siteLocation: 'Horizon Trading store, Kaduna',
+      verifiedVolume: 100,
       summary:
         'Final procurement visit. All 100 t delivered; 99 t in store after 1 t sampling loss. Fumigation certificate obtained.',
       issuesFound: null,
@@ -309,9 +312,10 @@ export function seed(): Store {
       txId: 'tx-meridian-lithium',
       status: 'submitted',
       period: { from: '2026-11-23', to: '2026-12-19' },
-      visitDate: '2026-12-18',
-      procuredVolume: 19.2,
-      stockOnHand: 19.2,
+      visitDates: ['2026-12-18'],
+      draftedOn: '2026-12-18',
+      siteLocation: 'Meridian Minerals stockyard, Nasarawa',
+      verifiedVolume: 19.2,
       summary:
         'Second visit. 0.7 t added since the last report; assay pending for the new lot. The administrator attached the off-taker letter.',
       issuesFound: null,
@@ -348,7 +352,7 @@ export function seed(): Store {
     {
       id: 'al-2',
       txId: 'tx-meridian-lithium',
-      rule: 'price_stale',
+      rule: 'manual',
       title: 'Lithium price older than its series allows',
       severity: 'medium',
       status: 'acknowledged',
@@ -395,6 +399,7 @@ export function seed(): Store {
         'Both delayed suppliers are in the same district; add one outside Kano to reduce concentration.',
       priority: 'high',
       responsible: 'investee',
+      dueDate: '2027-01-15',
       status: 'open',
       recordedBy: P.analyst,
       recordedOn: '2026-11-28',
@@ -407,6 +412,7 @@ export function seed(): Store {
       detail: 'Send a signed stock count every Friday until 100 t is reached.',
       priority: 'medium',
       responsible: 'investee',
+      dueDate: '2027-01-31',
       status: 'open',
       recordedBy: P.analyst,
       recordedOn: '2026-11-28',
@@ -419,6 +425,7 @@ export function seed(): Store {
       detail: 'Policy should name the investor as loss payee.',
       priority: 'medium',
       responsible: 'investee',
+      dueDate: '2026-11-30',
       status: 'done',
       recordedBy: P.analyst,
       recordedOn: '2026-10-30',
@@ -431,6 +438,7 @@ export function seed(): Store {
       detail: 'The monthly series lags; agree a second source with the investor.',
       priority: 'low',
       responsible: 'prudent',
+      dueDate: null,
       status: 'open',
       recordedBy: P.analyst,
       recordedOn: '2026-12-16',
@@ -441,7 +449,7 @@ export function seed(): Store {
     {
       id: 'ms-1',
       txId: 'tx-alpha-sesame',
-      kind: 'procurement_volume',
+      kind: 'procurement',
       title: 'Procure 100 t of sesame',
       dueDate: '2026-12-31',
       target: 100,
@@ -450,7 +458,7 @@ export function seed(): Store {
     {
       id: 'ms-2',
       txId: 'tx-alpha-sesame',
-      kind: 'principal_repayment',
+      kind: 'repayment',
       title: 'Repay ₦50m of principal',
       dueDate: '2027-01-31',
       target: 50_000_000,
@@ -468,7 +476,7 @@ export function seed(): Store {
     {
       id: 'ms-4',
       txId: 'tx-horizon-soybeans',
-      kind: 'procurement_volume',
+      kind: 'procurement',
       title: 'Procure 100 t of soybeans',
       dueDate: '2026-12-20',
       target: 100,
@@ -477,7 +485,7 @@ export function seed(): Store {
     {
       id: 'ms-5',
       txId: 'tx-horizon-soybeans',
-      kind: 'principal_repayment',
+      kind: 'repayment',
       title: 'Repay ₦25m of principal',
       dueDate: '2027-02-28',
       target: 25_000_000,
@@ -486,7 +494,7 @@ export function seed(): Store {
     {
       id: 'ms-6',
       txId: 'tx-meridian-lithium',
-      kind: 'procurement_volume',
+      kind: 'procurement',
       title: 'Procure 18 t of ore concentrate',
       dueDate: '2026-11-30',
       target: 18,
@@ -495,7 +503,7 @@ export function seed(): Store {
     {
       id: 'ms-7',
       txId: 'tx-meridian-lithium',
-      kind: 'principal_repayment',
+      kind: 'repayment',
       title: 'Repay ₦30m of principal',
       dueDate: '2027-03-31',
       target: 30_000_000,
@@ -634,6 +642,7 @@ export function seed(): Store {
     milestones,
     market,
     activity,
+    version: BOOK_VERSION,
     seq: 100,
   };
 }

@@ -1,17 +1,18 @@
 import 'server-only';
 import type { ErrorCode } from '@ark-prudent/contracts';
 import { can, workedOn } from '../../auth/permissions.js';
-import type {
-  ActionResult,
-  AlertStatus,
-  Kobo,
-  MilestoneView,
-  PortalData,
-  ReportStatus,
-  ReportView,
-  TransactionDetail,
-  TransactionSummary,
-  Viewer,
+import {
+  needsAttention,
+  type ActionResult,
+  type AlertStatus,
+  type Kobo,
+  type MilestoneView,
+  type PortalData,
+  type ReportStatus,
+  type ReportView,
+  type TransactionDetail,
+  type TransactionSummary,
+  type Viewer,
 } from '../types.js';
 import type { Milestone, Report, Store, Tx } from './model.js';
 import { add, days, naira, sub } from './model.js';
@@ -67,7 +68,8 @@ export function summary(s: Store, t: Tx): TransactionSummary {
     startDate: t.start,
     maturityDate: t.maturity,
     status: t.closed ? 'closed' : 'active',
-    openAlerts: s.alerts.filter((a) => a.txId === t.id && a.status !== 'resolved').length,
+    // Needing attention: open or acknowledged. Cleared ones are back within threshold.
+    openAlerts: s.alerts.filter((a) => a.txId === t.id && needsAttention(a)).length,
   };
 }
 
@@ -80,11 +82,11 @@ export function milestoneView(s: Store, m: Milestone): MilestoneView {
   let progress: number;
   let progressLabel: string;
   let targetLabel: string;
-  if (m.kind === 'procurement_volume') {
-    progress = currentPublished(s, t.id)?.procuredVolume ?? 0;
+  if (m.kind === 'procurement') {
+    progress = currentPublished(s, t.id)?.verifiedVolume ?? 0;
     progressLabel = `${progress} t verified`;
     targetLabel = `${m.target} t`;
-  } else if (m.kind === 'principal_repayment') {
+  } else if (m.kind === 'repayment') {
     progress = Number(BigInt(repaid(s, t.id)) / 100n);
     progressLabel = `₦${progress.toLocaleString('en-NG')} repaid`;
     targetLabel = `₦${m.target.toLocaleString('en-NG')}`;
@@ -145,14 +147,19 @@ export function log(s: Store, v: Viewer, text: string, txId: string | null, inte
 /** Publishing re-evaluates the shortfall rule in the same step, as the API does (ADR-027). */
 export function evaluateShortfall(s: Store, report: Report) {
   const t = s.txs.find((x) => x.id === report.txId)!;
-  const pct = shortfallPct(t, report.procuredVolume);
+  if (report.verifiedVolume === null) return; // a visit that measured nothing says nothing about it
+  const pct = shortfallPct(t, report.verifiedVolume);
   const open = s.alerts.find(
     (a) => a.txId === t.id && a.rule === 'procurement_shortfall' && a.status !== 'resolved',
   );
-  const detail = `${report.procuredVolume} t procured of ${t.expectedVolume} t agreed — ${pct} % short against a ${t.thresholdPct} % threshold.`;
+  const detail = `${report.verifiedVolume} t procured of ${t.expectedVolume} t agreed — ${pct} % short against a ${t.thresholdPct} % threshold.`;
+  // As the API's RiskAlert.observe: a breach reopens a cleared alert; back within the threshold
+  // clears it (it may still be resolved); acknowledgement is only ever from `open`.
   if (pct > t.thresholdPct) {
-    if (open) open.observations.push({ on: DEMO_TODAY, detail, report: report.reference });
-    else {
+    if (open) {
+      open.observations.push({ on: DEMO_TODAY, detail, report: report.reference });
+      if (open.status === 'cleared') open.status = 'open';
+    } else {
       s.alerts.push({
         id: `al-${++s.seq}`,
         txId: t.id,
@@ -180,6 +187,7 @@ export function evaluateShortfall(s: Store, report: Report) {
       detail: `${detail} Now within the threshold.`,
       report: report.reference,
     });
+    open.status = 'cleared';
   }
 }
 
@@ -245,20 +253,19 @@ export function book(s: Store, v: Viewer): PortalData {
       const pub = currentPublished(s, id);
       return {
         ...summary(s, t),
-        agreementReference: t.agreement,
         expectedVolume: t.expectedVolume,
         unit: 'tonne',
         procurementPrice: t.procurementPrice,
         projectedSalePrice: t.projectedSalePrice,
         shortfallThresholdPct: t.thresholdPct,
-        verified: pub
-          ? {
-              report: { id: pub.id, reference: pub.reference, publishedOn: pub.publishedOn! },
-              procuredVolume: pub.procuredVolume,
-              stockOnHand: pub.stockOnHand,
-              procurementShortfallPct: shortfallPct(t, pub.procuredVolume),
-            }
-          : null,
+        verified:
+          pub && pub.verifiedVolume !== null
+            ? {
+                report: { id: pub.id, reference: pub.reference, publishedOn: pub.publishedOn! },
+                verifiedVolume: pub.verifiedVolume,
+                procurementShortfallPct: shortfallPct(t, pub.verifiedVolume),
+              }
+            : null,
         repayments: s.repayments
           .filter((r) => r.txId === id)
           .sort((a, b) => b.receivedOn.localeCompare(a.receivedOn)),
@@ -309,12 +316,14 @@ export function book(s: Store, v: Viewer): PortalData {
       const m = s.market.find((x) => x.txId === transactionId);
       if (!m || !canSee(s, v, transactionId)) return undefined;
       const t = s.txs.find((x) => x.id === transactionId)!;
-      const stock = currentPublished(s, t.id)?.stockOnHand ?? 0;
-      const stockValue = naira((Number(m.pricePerTonne) / 100) * stock);
+      // As the API (TransactionMarket): the VERIFIED volume at today's price, against what is owed.
+      const volume = currentPublished(s, t.id)?.verifiedVolume ?? null;
+      if (volume === null) return { ...m, verifiedValue: null, coverPct: null };
+      const verifiedValue = naira((Number(m.pricePerTonne) / 100) * volume);
       const outstanding = sub(t.capital, repaid(s, t.id));
       const coverPct =
-        BigInt(outstanding) > 0n ? Math.round((Number(stockValue) / Number(outstanding)) * 100) : 0;
-      return { ...m, stockValue, coverPct };
+        BigInt(outstanding) > 0n ? Math.round((Number(verifiedValue) / Number(outstanding)) * 100) : null;
+      return { ...m, verifiedValue, coverPct };
     },
     async activity(filter = {}) {
       return s.activity
@@ -391,9 +400,10 @@ export function book(s: Store, v: Viewer): PortalData {
         txId: t.id,
         status: 'draft',
         period: { from: currentPublished(s, t.id)?.period.to ?? t.start, to: input.visitDate },
-        visitDate: input.visitDate,
-        procuredVolume: input.procuredVolume,
-        stockOnHand: input.stockOnHand,
+        visitDates: [input.visitDate],
+        draftedOn: DEMO_TODAY,
+        siteLocation: input.siteLocation.trim(),
+        verifiedVolume: input.verifiedVolume,
         summary: input.summary.trim(),
         issuesFound: null,
         author: v.name,
@@ -455,7 +465,6 @@ export function book(s: Store, v: Viewer): PortalData {
         kind: 'repayment',
         reverses: null,
         reversedBy: null,
-        recordedBy: v.name,
       });
       log(
         s,
@@ -477,6 +486,7 @@ export function book(s: Store, v: Viewer): PortalData {
         detail: input.detail.trim(),
         priority: input.priority,
         responsible: input.responsible,
+        dueDate: input.dueDate ?? null,
         status: 'open',
         recordedBy: v.name,
         recordedOn: DEMO_TODAY,
@@ -489,7 +499,7 @@ export function book(s: Store, v: Viewer): PortalData {
       const r = s.recommendations.find((x) => x.id === id);
       if (!r || !isPrudent(v)) return refuse('not_found');
       if (!can(v, 'completeRecommendation')) return refuse('forbidden');
-      if (r.status === 'done') return refuse('recommendation_not_open');
+      if (r.status !== 'open') return refuse('recommendation_not_open');
       r.status = 'done';
       r.closureNote = note.trim();
       log(s, v, `Marked done: ${r.title}`, r.txId);
@@ -497,7 +507,8 @@ export function book(s: Store, v: Viewer): PortalData {
     },
     async updateContact(input) {
       const org = s.orgs.find((o) => o.id === v.organizationId)!;
-      org.contact = { email: input.email.trim(), phone: input.phone.trim(), address: input.address.trim() };
+      // The address is not the organisation's to change here: in the API it is a Prudent edit, with a reason.
+      org.contact = { ...org.contact, email: input.email.trim(), phone: input.phone.trim() };
       log(s, v, `${org.name} updated its contact details`, null);
       return { ok: true, notice: 'contact_saved' };
     },

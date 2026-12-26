@@ -2,8 +2,9 @@ import type { ErrorCode, OrganizationType } from '@ark-prudent/contracts';
 
 /**
  * What the portals' pages read and do, as view models. Pages depend on THIS, never on a transport:
- * today the source is the in-memory sample book (`demo`), and wiring the API is a second source
- * that maps the contracts onto these same shapes — no page changes.
+ * two sources implement it, the sample book (`demo`) and the Prudent API (`api`). The API is the
+ * authority (ADR-018), so these shapes follow the contracts: a field the API cannot supply does not
+ * exist here, however convenient the sample book would find it.
  *
  * Money is an integer string in kobo, as the API sends it; dates are ISO strings.
  */
@@ -37,7 +38,6 @@ export type RepaymentView = {
   kind: 'repayment' | 'reversal';
   reverses: string | null;
   reversedBy: string | null;
-  recordedBy: string;
 };
 
 export type TransactionSummary = {
@@ -56,17 +56,16 @@ export type TransactionSummary = {
   openAlerts: number;
 };
 
+/** From the latest published report (ADR-027): the volume Prudent verified, against what was expected. */
 export type VerifiedMetrics = {
   report: { id: string; reference: string; publishedOn: string };
-  procuredVolume: number;
-  stockOnHand: number;
+  verifiedVolume: number;
   procurementShortfallPct: number;
 } | null;
 
 export type TransactionDetail = TransactionSummary & {
-  agreementReference: string;
   expectedVolume: number;
-  unit: 'tonne';
+  unit: string;
   procurementPrice: Kobo;
   projectedSalePrice: Kobo;
   shortfallThresholdPct: number;
@@ -96,12 +95,14 @@ export type ReportView = {
   transaction: { id: string; reference: string; commodity: string; investee: string };
   status: ReportStatus;
   period: { from: string; to: string };
-  visitDate: string;
-  procuredVolume: number;
-  stockOnHand: number;
+  visitDates: string[];
+  siteLocation: string;
+  /** The procurement Prudent verified, in the transaction's unit; null when the visit did not measure it. */
+  verifiedVolume: number | null;
   summary: string;
   issuesFound: boolean | null;
   author: string;
+  draftedOn: string;
   /** Everyone who drafted, edited or submitted it: none of them may verify it (maker-checker). */
   contributors: PersonRef[];
   submittedOn: string | null;
@@ -113,18 +114,26 @@ export type ReportView = {
   evidence: EvidenceView[];
 };
 
-export type AlertStatus = 'open' | 'acknowledged' | 'resolved';
+/** `cleared`: a later report brought the reading back within threshold; it may still be resolved. */
+export type AlertStatus = 'open' | 'acknowledged' | 'cleared' | 'resolved';
+
+/**
+ * An alert still needing attention: open or acknowledged. A cleared one is back within threshold
+ * and a resolved one is closed, so neither is counted as open anywhere: badges, lists, the book.
+ */
+export const needsAttention = (a: { status: AlertStatus }) =>
+  a.status === 'open' || a.status === 'acknowledged';
 
 export type AlertView = {
   id: string;
   transaction: { id: string; reference: string; commodity: string; investee: string };
-  rule: 'procurement_shortfall' | 'repayment_overdue' | 'price_stale';
+  rule: 'procurement_shortfall' | 'adverse_price' | 'milestone_overdue' | 'manual';
   title: string;
-  severity: 'high' | 'medium' | 'low';
+  severity: 'high' | 'medium';
   status: AlertStatus;
   raisedOn: string;
   observations: { on: string; detail: string; report: string | null }[];
-  acknowledged: { by: string; on: string; note: string } | null;
+  acknowledged: { by: string; on: string; note: string | null } | null;
   resolved: { by: string; on: string; note: string } | null;
 };
 
@@ -135,7 +144,9 @@ export type RecommendationView = {
   detail: string;
   priority: 'high' | 'medium' | 'low';
   responsible: 'investee' | 'prudent' | 'investor';
-  status: 'open' | 'done';
+  /** Required when the investee is responsible: the API refuses an investee action without one. */
+  dueDate: string | null;
+  status: 'open' | 'done' | 'withdrawn';
   recordedBy: string;
   recordedOn: string;
   /** How it was confirmed, once done. */
@@ -145,7 +156,7 @@ export type RecommendationView = {
 export type MilestoneView = {
   id: string;
   transaction: { id: string; reference: string };
-  kind: 'procurement_volume' | 'principal_repayment' | 'activity';
+  kind: 'procurement' | 'repayment' | 'activity';
   title: string;
   dueDate: string;
   target: string;
@@ -165,8 +176,10 @@ export type MarketView = {
   period: string;
   fetchedOn: string;
   freshness: 'current' | 'stale';
-  stockValue: Kobo;
-  coverPct: number;
+  /** The verified volume at today's price; null until a report verifies a volume. */
+  verifiedValue: Kobo | null;
+  /** That value against the outstanding principal (100 = fully covered); null with no value. */
+  coverPct: number | null;
 };
 
 export type ActivityView = {
@@ -198,6 +211,7 @@ export const FORM_ERROR_CODES = [
   'invalid_email',
   'remarks_required',
   'note_required',
+  'due_date_required',
 ] as const;
 export type FormErrorCode = (typeof FORM_ERROR_CODES)[number];
 export type ActionError = ErrorCode | FormErrorCode;
@@ -234,8 +248,8 @@ export interface PortalData {
   createReport(input: {
     transactionId: string;
     visitDate: string;
-    procuredVolume: number;
-    stockOnHand: number;
+    siteLocation: string;
+    verifiedVolume: number;
     summary: string;
   }): Promise<ActionResult & { id?: string }>;
   acknowledgeAlert(id: string, note: string): Promise<ActionResult>;
@@ -252,9 +266,12 @@ export interface PortalData {
       detail: string;
       priority: 'high' | 'medium' | 'low';
       responsible: 'investee' | 'prudent' | 'investor';
+      /** Required for an investee action (the form checks it first). */
+      dueDate?: string;
     },
   ): Promise<ActionResult>;
   /** `note` says how the action was confirmed; the API refuses an empty one. */
   completeRecommendation(id: string, note: string): Promise<ActionResult>;
-  updateContact(input: { email: string; phone: string; address: string }): Promise<ActionResult>;
+  /** The organisation's own contact details. The address is Prudent's to change, with a reason. */
+  updateContact(input: { email: string; phone: string }): Promise<ActionResult>;
 }

@@ -43,6 +43,7 @@ export const ACTION_ERRORS: Partial<Record<ActionError, string>> = {
   missing_fields: 'Fill in every required field.',
   invalid_amount: 'Enter an amount in naira, for example 5,000,000.',
   invalid_volume: 'Volumes must be zero or more.',
+  due_date_required: 'An action for the investee needs a due date.',
   invalid_email: 'Enter a valid email address.',
   remarks_required: 'Say what the author needs to change.',
   note_required: 'Add a note saying how it was resolved or confirmed.',
