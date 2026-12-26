@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API side built in S1/session-6; portal screens not built yet
+**Status:** Accepted — API side built in S1/session-6; portals built in S1/session-22 (not merged) on the sample book (§4)
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -55,6 +55,27 @@ After sign-in, and on each page load, the portal calls `GET /v1/me`:
 | `/sign-out` (POST) | Revokes the session at the API, then clears the cookie                                     |
 
 The admin portal also has **Team and invitations**: invite, list pending, resend and revoke.
+
+### 4. Sample-book mode (`PORTAL_DATA=demo`), until the API data source is wired
+
+Added in S1/session-22, so the screens could be tried before integration.
+
+- **What it is.** The pages read an in-memory sample book instead of the API, and sign-in offers the
+  sample people of the portal's own type **with no password**. The session cookie is sealed exactly
+  as in §1 and holds `demo:<person>` in place of an API token.
+- **Where it may run.** It is the default in development and test. Staging must choose a mode
+  explicitly. Production refuses it at start-up (`portalEnv`), because anyone could sign in as anyone.
+- **The two modes never mix.** A demo session is refused by a portal in `api` mode, and an API session
+  by one in `demo` mode; either way the result is `/auth/expired` (end-to-end test: "never accepts a
+  demo session in api mode").
+- **It refuses what the API refuses.** Roles, maker-checker by person, closed transactions and the
+  error codes mirror the API (`portal-kit/src/auth/permissions.ts` cites the handler behind each row),
+  so the screens behave the same when the data source changes.
+- **One book for the three portals.** It is a JSON file (`PORTAL_DEMO_BOOK`), so an action in one
+  portal shows in the others. Each action re-reads the file first, so it never overwrites another
+  portal's write.
+- **Not built:** the `api` data source for pages. In `api` mode today, sign-in and the session are
+  real (end-to-end tested), but no page renders yet.
 
 ## Resources (API)
 

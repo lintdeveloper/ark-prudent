@@ -23,7 +23,7 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-015](ADR-015-typescript-6-0-not-7.md)                               | TypeScript 6.0 (not 7)                                                                                              | Accepted — applied in S1/session-1                                                                                                                                             |
 | [ADR-016](ADR-016-configuration.md)                                      | Configuration                                                                                                       | Accepted — built in S1/session-1; amended by ADR-037                                                                                                                           |
 | [ADR-017](ADR-017-observability.md)                                      | Observability                                                                                                       | Proposed — logs and correlation built in S1/session-1; tracing and metrics are not built; the telemetry backend requires approval                                              |
-| [ADR-018](ADR-018-portal-authentication-and-session-model.md)            | Portal authentication, invitations and the session model                                                            | Accepted — API side built in S1/session-6; portal screens not built yet                                                                                                        |
+| [ADR-018](ADR-018-portal-authentication-and-session-model.md)            | Portal authentication, invitations and the session model                                                            | Accepted — API side built in S1/session-6; portals built in S1/session-22 (not merged) on the sample book (§4)                                                                 |
 | [ADR-019](ADR-019-hosting-targets.md)                                    | Hosting targets                                                                                                     | Requires approval — Dockerfiles exist for all five apps; ADR-037 states what any host must provide                                                                             |
 | [ADR-020](ADR-020-product-scope-prudent-monitoring.md)                   | Product scope is Prudent Monitoring, as defined by the Ark assessment                                               | Accepted — resolved in S1/session-4                                                                                                                                            |
 | [ADR-021](ADR-021-proof-over-assertion.md)                               | Engineering practices: proof over assertion                                                                         | Accepted — applied since S1/session-1                                                                                                                                          |
@@ -48,6 +48,10 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 
 Newest first; one line per change of status.
 
+- 2026-12-26 · S1/session-22 · ADR-018 portal side built (not merged): the three portals on a shared
+  portal-kit, sign-in and the sealed session per §1–§3, and a new §4 sample-book mode (no password,
+  default in development and test, refused in production, never mixed with API sessions) that serves the
+  screens until the API data source is wired. Page data in `api` mode is the open item.
 - 2026-12-26 · S1/session-21.1 · ADR-036 and ADR-037 status corrected: merged to develop in PR #18,
   not deployed.
 - 2026-12-25 · S1/session-21 · ADR-036 Accepted and built (not merged): role `prudent_auth` alone
