@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoPassword, formatDemoCredentials, seedRefusal } from './demo-credentials';
+import { demoPassword, formatDemoCredentials, parseDemoCredentials, seedRefusal } from './demo-credentials';
 
 describe('demoPassword', () => {
   it('is four groups of six from an alphabet without look-alikes', () => {
@@ -47,6 +47,45 @@ describe('formatDemoCredentials', () => {
     );
     expect(text).toContain('portal   = investee\n');
     expect(text.startsWith('# Demo credentials. Never commit')).toBe(true);
+  });
+});
+
+describe('parseDemoCredentials', () => {
+  const creds = [
+    {
+      key: 'prudent-admin',
+      name: 'Admin',
+      email: 'a@x.ng',
+      role: 'admin',
+      portal: 'admin',
+      password: 'AAAA-BBBB',
+    },
+    {
+      key: 'investor-a',
+      name: 'Investor A',
+      email: 'b@x.ng',
+      role: 'investor',
+      portal: 'investor',
+      password: 'CCCC-DDDD',
+    },
+  ] as const;
+
+  it('reads back every password formatDemoCredentials wrote, by account key', () => {
+    const text = formatDemoCredentials(creds, { admin: 'https://admin.example' });
+    expect([...parseDemoCredentials(text)]).toEqual([
+      ['prudent-admin', 'AAAA-BBBB'],
+      ['investor-a', 'CCCC-DDDD'],
+    ]);
+  });
+
+  it('refuses a file with no accounts, or an account without a password', () => {
+    expect(() => parseDemoCredentials('# nothing here\n')).toThrow('lists no accounts');
+    expect(() =>
+      parseDemoCredentials('[prudent-admin]\nemail = a@x.ng\n[investor-a]\npassword = x\n'),
+    ).toThrow('[prudent-admin] has no password');
+    expect(() => parseDemoCredentials('[investor-a]\nemail = b@x.ng\n')).toThrow(
+      '[investor-a] has no password',
+    );
   });
 });
 

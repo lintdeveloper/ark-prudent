@@ -1,0 +1,165 @@
+# The whole system on ONE host, behind an existing Traefik that terminates TLS (ADR-019 is still
+# open; this is the demo deployment for the assessment, not a production topology). Everything
+# but the four public routes stays on private networks; PostgreSQL publishes no port at all.
+#
+#   DOMAIN=arkprudent.duckdns.org PROXY_NETWORK=coolify docker compose up -d
+#
+# Images are built on the host first (README.md). Secrets live in ./secrets, written by
+# generate-secrets.sh on this host and never committed.
+name: ark-prudent
+
+x-app: &app
+  restart: unless-stopped
+  security_opt: ['no-new-privileges:true']
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '3' }
+
+services:
+  postgres:
+    image: postgres:17.7-alpine@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2
+    restart: unless-stopped
+    env_file: secrets/postgres.env
+    # The server key must belong to the postgres user with mode 0600; a bind mount keeps the host's
+    # owner, so it is copied into place before the server starts.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        install -o postgres -g postgres -m 0600 /run/tls/server.key /var/lib/postgresql/server.key &&
+        install -o postgres -g postgres -m 0644 /run/tls/server.crt /var/lib/postgresql/server.crt &&
+        exec docker-entrypoint.sh postgres -c ssl=on
+        -c ssl_cert_file=/var/lib/postgresql/server.crt -c ssl_key_file=/var/lib/postgresql/server.key
+        -c ssl_min_protocol_version=TLSv1.2
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres-bootstrap.sh:/docker-entrypoint-initdb.d/10-bootstrap.sh:ro
+      - ./secrets/tls/server.key:/run/tls/server.key:ro
+      - ./secrets/tls/server.crt:/run/tls/server.crt:ro
+    # Unique names: the proxy network is shared with other stacks, and a bare `postgres` or `api`
+    # could resolve to one of theirs.
+    networks:
+      data: { aliases: [ark-prudent-postgres] }
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d ark_prudent']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # One-off jobs (migrations, the demo seed, credentials, history): `docker compose run --rm tools ...`.
+  tools:
+    image: ark-prudent/tools
+    profiles: [tools]
+    env_file: secrets/tools.env
+    volumes:
+      - ./secrets/tls/ca.crt:/run/postgres-ca/ca.crt:ro
+      - ./secrets/out:/out
+    networks: [data, internal]
+    depends_on: { postgres: { condition: service_healthy } }
+
+  api:
+    <<: *app
+    image: ark-prudent/prudent-platform
+    env_file: secrets/api.env
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./secrets/tls/ca.crt:/run/postgres-ca/ca.crt:ro
+    networks:
+      data: {}
+      internal: { aliases: [ark-prudent-api] }
+      proxy: {}
+    depends_on: { postgres: { condition: service_healthy } }
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: ${PROXY_NETWORK:?}
+      traefik.http.routers.arkprudent-api.rule: Host(`api.${DOMAIN:?}`)
+      traefik.http.routers.arkprudent-api.entrypoints: https
+      traefik.http.routers.arkprudent-api.tls.certresolver: letsencrypt
+      traefik.http.routers.arkprudent-api.middlewares: arkprudent-hsts
+      traefik.http.routers.arkprudent-api-http.rule: Host(`api.${DOMAIN:?}`)
+      traefik.http.routers.arkprudent-api-http.entrypoints: http
+      traefik.http.routers.arkprudent-api-http.middlewares: arkprudent-https
+      traefik.http.services.arkprudent-api.loadbalancer.server.port: '3100'
+      # HSTS at the edge (ADR-037), without includeSubDomains: the parent domain is not ours.
+      traefik.http.middlewares.arkprudent-hsts.headers.stsSeconds: '31536000'
+      traefik.http.middlewares.arkprudent-https.redirectscheme.scheme: https
+      traefik.http.middlewares.arkprudent-https.redirectscheme.permanent: 'true'
+
+  worker:
+    <<: *app
+    image: ark-prudent/prudent-worker
+    env_file: secrets/worker.env
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./secrets/tls/ca.crt:/run/postgres-ca/ca.crt:ro
+    # `data` to reach PostgreSQL; `egress` for market prices, mail and nothing inbound.
+    networks: [data, egress]
+    depends_on: { postgres: { condition: service_healthy } }
+
+  admin:
+    <<: *app
+    image: ark-prudent/prudent-admin-portal
+    env_file: secrets/admin.env
+    networks: [internal, proxy]
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: ${PROXY_NETWORK:?}
+      traefik.http.routers.arkprudent-admin.rule: Host(`admin.${DOMAIN:?}`)
+      traefik.http.routers.arkprudent-admin.entrypoints: https
+      traefik.http.routers.arkprudent-admin.tls.certresolver: letsencrypt
+      traefik.http.routers.arkprudent-admin.middlewares: arkprudent-hsts
+      traefik.http.routers.arkprudent-admin-http.rule: Host(`admin.${DOMAIN:?}`)
+      traefik.http.routers.arkprudent-admin-http.entrypoints: http
+      traefik.http.routers.arkprudent-admin-http.middlewares: arkprudent-https
+      traefik.http.services.arkprudent-admin.loadbalancer.server.port: '3000'
+
+  investor:
+    <<: *app
+    image: ark-prudent/investor-portal
+    env_file: secrets/investor.env
+    networks: [internal, proxy]
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: ${PROXY_NETWORK:?}
+      traefik.http.routers.arkprudent-investor.rule: Host(`investor.${DOMAIN:?}`)
+      traefik.http.routers.arkprudent-investor.entrypoints: https
+      traefik.http.routers.arkprudent-investor.tls.certresolver: letsencrypt
+      traefik.http.routers.arkprudent-investor.middlewares: arkprudent-hsts
+      traefik.http.routers.arkprudent-investor-http.rule: Host(`investor.${DOMAIN:?}`)
+      traefik.http.routers.arkprudent-investor-http.entrypoints: http
+      traefik.http.routers.arkprudent-investor-http.middlewares: arkprudent-https
+      traefik.http.services.arkprudent-investor.loadbalancer.server.port: '3000'
+
+  investee:
+    <<: *app
+    image: ark-prudent/investee-portal
+    env_file: secrets/investee.env
+    networks: [internal, proxy]
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: ${PROXY_NETWORK:?}
+      traefik.http.routers.arkprudent-investee.rule: Host(`investee.${DOMAIN:?}`)
+      traefik.http.routers.arkprudent-investee.entrypoints: https
+      traefik.http.routers.arkprudent-investee.tls.certresolver: letsencrypt
+      traefik.http.routers.arkprudent-investee.middlewares: arkprudent-hsts
+      traefik.http.routers.arkprudent-investee-http.rule: Host(`investee.${DOMAIN:?}`)
+      traefik.http.routers.arkprudent-investee-http.entrypoints: http
+      traefik.http.routers.arkprudent-investee-http.middlewares: arkprudent-https
+      traefik.http.services.arkprudent-investee.loadbalancer.server.port: '3000'
+
+networks:
+  # PostgreSQL and the processes that hold a database credential. No internet.
+  data: { internal: true }
+  # Portals to the API. No internet.
+  internal: { internal: true }
+  # The worker's way out (market data, SMTP).
+  egress: {}
+  # The existing reverse proxy's network.
+  proxy:
+    name: ${PROXY_NETWORK:?}
+    external: true
+
+volumes:
+  postgres-data:

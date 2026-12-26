@@ -131,6 +131,34 @@ export function formatDemoCredentials(
 }
 
 /**
+ * Reads a file `formatDemoCredentials` wrote back into a password per account key, so the sample
+ * history can sign each demo account in on a deployed database, where no shared password exists.
+ * Refuses a file with no accounts, or an account block without a password, rather than returning
+ * a partial map that fails later on a sign-in nobody can explain.
+ */
+export function parseDemoCredentials(text: string): Map<string, string> {
+  const passwords = new Map<string, string>();
+  let key: string | undefined;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    const block = /^\[([a-z0-9-]+)\]$/.exec(line);
+    if (block) {
+      if (key !== undefined) throw new Error(`demo credentials: [${key}] has no password`);
+      key = block[1];
+      continue;
+    }
+    const field = /^password\s*=\s*(\S+)$/.exec(line);
+    if (field && key !== undefined) {
+      passwords.set(key, field[1]!);
+      key = undefined;
+    }
+  }
+  if (key !== undefined) throw new Error(`demo credentials: [${key}] has no password`);
+  if (passwords.size === 0) throw new Error('demo credentials: the file lists no accounts');
+  return passwords;
+}
+
+/**
  * Whether `pnpm db:seed` may run (ARK-32). Development and test seed freely. Anything else is a
  * deployed database, seeded only for a demo tenant on purpose (`--deployed-demo`) and never with
  * the shared SEED_PASSWORD: its accounts are created unable to sign in until

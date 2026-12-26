@@ -1,0 +1,13 @@
+# The one-off jobs of a deployment, as an image: migrations (as the schema owner), the deployed
+# demo seed, demo credentials and the demo history. Never a long-running service.
+#   docker build -f infrastructure/docker/Dockerfile.tools -t ark-prudent/tools .
+ARG NODE_IMAGE=node:24-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
+
+FROM ${NODE_IMAGE}
+RUN corepack enable
+WORKDIR /repo
+COPY . .
+RUN pnpm install --frozen-lockfile \
+  && pnpm turbo run build --filter=@ark-prudent/database... --filter=@ark-prudent/sample-history...
+USER node
+CMD ["sh", "-c", "echo 'run a job: see infrastructure/deployment/single-host/README.md'"]
