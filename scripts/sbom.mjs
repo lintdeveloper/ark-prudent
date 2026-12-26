@@ -13,6 +13,14 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/**
+ * The commit an SBOM describes. On a pull request GITHUB_SHA is GitHub's temporary merge commit,
+ * which no branch contains, so the workflow passes the PR's head commit as SBOM_COMMIT.
+ */
+export function sbomCommit(env, gitHead) {
+  return env.SBOM_COMMIT || env.GITHUB_SHA || gitHead();
+}
+
 /** The npm purl of a package name: `@scope/name` becomes `%40scope/name`. */
 export const purlName = (name) => `pkg:npm/${name.replace(/^@/, '%40')}`;
 
@@ -82,9 +90,9 @@ function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const out = resolve(root, process.argv[2] ?? 'sbom'); // an absolute path stays absolute
   mkdirSync(out, { recursive: true });
-  const commit =
-    process.env.GITHUB_SHA ??
-    execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const commit = sbomCommit(process.env, () =>
+    execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+  );
   const problems = [];
   const workspace = new Map();
   for (const group of ['apps', 'packages', 'tools'])

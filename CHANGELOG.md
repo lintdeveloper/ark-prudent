@@ -6,6 +6,20 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-39: container image scanning
+
+- **CI scans every image.** A new `image-scan` job in the supply-chain workflow builds each of the five
+  images and scans it with Trivy (digest-pinned), failing on a HIGH or CRITICAL advisory that has a fix.
+  It runs on every pull request and in the weekly scheduled run.
+- **The images were clean of our own code but not of what they were built on.** The first scan found 56
+  fixable HIGH or CRITICAL advisories per image: 27 in the base image's Debian packages (perl-base, glibc,
+  zlib, util-linux, PAM and others), cleared by moving the base image pin to the current
+  `node:24-bookworm-slim` (Node 24.24.0); and 29 in the npm, corepack and yarn bundled with Node (tar,
+  undici, brace-expansion and others), which the runtime never runs and now deletes. Every image scans at
+  zero.
+- **A pull request's SBOM records the pushed commit**, not the temporary merge commit GitHub builds,
+  which no branch contains.
+
 ### S1/session-40: the demo deployment (ARK-30)
 
 - **Added: a single-host deployment** (`infrastructure/deployment/single-host`). It runs the API,

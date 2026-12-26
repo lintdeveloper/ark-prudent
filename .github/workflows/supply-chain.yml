@@ -42,10 +42,45 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      # On a pull request github.sha is a temporary merge commit no branch contains; name and stamp
+      # the SBOM with the commit that was actually pushed.
       - run: pnpm sbom:build
+        env:
+          SBOM_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/upload-artifact@v4
         with:
-          name: sbom-${{ github.sha }}
+          name: sbom-${{ github.event.pull_request.head.sha || github.sha }}
           path: sbom/*.cdx.json
           if-no-files-found: error
           retention-days: 90
+
+  # The images, not just the lockfile: deps:audit sees our dependencies, never the base image's Debian
+  # packages or the npm, corepack and yarn bundled with Node. Fails on a HIGH or CRITICAL advisory that
+  # HAS a fix (an unfixed one cannot be acted on and would only teach people to ignore the job).
+  # Trivy runs from its own digest-pinned image; the scheduled run catches advisories published after
+  # the image was built.
+  image-scan:
+    name: Container image scan (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: prudent-platform, dockerfile: Dockerfile.backend }
+          - { app: prudent-worker, dockerfile: Dockerfile.backend }
+          - { app: prudent-admin-portal, dockerfile: Dockerfile.portal }
+          - { app: investor-portal, dockerfile: Dockerfile.portal }
+          - { app: investee-portal, dockerfile: Dockerfile.portal }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: >-
+          docker build -f infrastructure/docker/${{ matrix.dockerfile }}
+          --build-arg APP=${{ matrix.app }} -t scan/${{ matrix.app }} .
+      - name: Scan with Trivy (fails on fixable HIGH or CRITICAL)
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+          --format table scan/${{ matrix.app }}
