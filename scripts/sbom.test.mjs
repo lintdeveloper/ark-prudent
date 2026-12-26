@@ -1,7 +1,7 @@
 // node --test — how sbom.mjs finishes and checks each app's CycloneDX document (ARK-42).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { finishSbom, purlName, shippedDependencies } from './sbom.mjs';
+import { finishSbom, purlName, sbomCommit, shippedDependencies } from './sbom.mjs';
 
 const workspace = new Map([
   [
@@ -63,6 +63,13 @@ test('fails a dependency graph with an edge to nothing', () => {
 test('fails something that is not a CycloneDX document', () => {
   assert.match(finishSbom({}, pkg, 'x').issues[0], /not a CycloneDX document/);
   assert.match(finishSbom(bom(), { name: 'a' }, 'x').issues[0], /lists no components/);
+});
+
+test("records a pull request's head commit, not GitHub's temporary merge commit", () => {
+  const head = () => 'local-head';
+  assert.equal(sbomCommit({ SBOM_COMMIT: 'pr-head', GITHUB_SHA: 'merge-ref' }, head), 'pr-head');
+  assert.equal(sbomCommit({ SBOM_COMMIT: '', GITHUB_SHA: 'push-sha' }, head), 'push-sha');
+  assert.equal(sbomCommit({}, head), 'local-head');
 });
 
 test('encodes a scoped name the way purls do', () => {

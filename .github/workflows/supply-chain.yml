@@ -42,10 +42,14 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      # On a pull request github.sha is a temporary merge commit no branch contains; name and stamp
+      # the SBOM with the commit that was actually pushed.
       - run: pnpm sbom:build
+        env:
+          SBOM_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/upload-artifact@v4
         with:
-          name: sbom-${{ github.sha }}
+          name: sbom-${{ github.event.pull_request.head.sha || github.sha }}
           path: sbom/*.cdx.json
           if-no-files-found: error
           retention-days: 90
