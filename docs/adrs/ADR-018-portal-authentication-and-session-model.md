@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28 (#80); transactions complete S1/session-29; not deployed
+**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28 (#80); transactions complete S1/session-29 (#81); organisations and team S1/session-30; not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -62,7 +62,10 @@ After sign-in, and on each page load, the portal calls `GET /v1/me`:
 | `/reset?token=…`   | Set a new password. `Referrer-Policy: no-referrer`                                         |
 | `/sign-out` (POST) | Revokes the session at the API, then clears the cookie                                     |
 
-The admin portal also has **Team and invitations**: invite, list pending, resend and revoke.
+The admin portal also has **Team and invitations** (`/team`, built in S1/session-30; this line
+described it before it existed): Prudent's own people, and for an administrator the invite form
+and every invitation by status, with resend and revoke. Each organisation's page invites to that
+organisation, in the one role its type can hold.
 
 ### 4. Sample-book mode — retired in S1/session-25
 
@@ -153,9 +156,21 @@ api-client, as the signed-in person (their session token, the portal key, their 
   shows a closed transaction's date, closer and reason. The API's field refusals on a change of
   terms (a maturity before a repayment, a report period or a milestone; a start after a milestone; a
   capital below what is repaid) are mapped to what to look for, since only a code reaches the page.
-- **Not built (deferred by design for the assessment):** in the portals — organisation and
-  membership administration beyond invitations (S1/session-30), and the book-wide market exposure
-  and audit trail (S1/session-31). The API has all of them; only the screens are missing.
+- **Organisations and team (S1/session-30):** an analyst or administrator records an investor or
+  investee (`/organizations/new`: legal and trading name, CAC registration type and number, tax ID,
+  contact, and an investee's commodities; a similar name is refused until "a different company" is
+  ticked), edits its profile with a reason (`/organizations/:id/edit`; only the changed fields are
+  sent, an emptied field is cleared) and records the register check with its reference. An
+  administrator suspends, reactivates or archives it with a reason (Prudent's own organisation
+  always stays active), invites its people, and on each member changes the role (Prudent's
+  organisation only, since investors and investees hold one role) or suspends, reactivates or ends
+  the membership with a reason — never their own, which the page does not offer and the API
+  refuses. A suspended member's next request is refused and their sessions end (ADR-032). `/team`
+  is Prudent's people and every invitation, filtered by status, with resend (a new link) and
+  revoke. The analyst sees the people and the profile but no administrator controls; the API's
+  guards are the arbiter.
+- **Not built (deferred by design for the assessment):** in the portals — the book-wide market
+  exposure and audit trail (S1/session-31). The API has them; only the screens are missing.
 - **Cost:** the activity feed reads each visible transaction's history (the API keeps it per
   transaction, oldest first) and merges it; fine for the assessment's book, a feed endpoint if the
   book grows.

@@ -312,9 +312,19 @@ function formsWith(html: string, field: string): PageForm[] {
   const forms: PageForm[] = [];
   for (const [, body] of html.matchAll(/<form[^>]*>([\s\S]*?)<\/form>/g)) {
     const fields: Record<string, string> = {};
-    for (const [tag] of body!.matchAll(/<(?:input|select)\b[^>]*>/g)) {
+    // A select posts its selected option, or its first, as a browser does.
+    for (const [, attrs, options] of body!.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
+      const name = /\bname="([^"]+)"/.exec(attrs!)?.[1];
+      if (!name) continue;
+      const all = [...options!.matchAll(/<option\b([^>]*)>/g)].map(([, o]) => o!);
+      const chosen = all.find((o) => /\bselected\b/.test(o)) ?? all[0];
+      add(fields, name, /\bvalue="([^"]*)"/.exec(chosen ?? '')?.[1]?.replace(/&amp;/g, '&') ?? '');
+    }
+    for (const [tag] of body!.matchAll(/<input\b[^>]*>/g)) {
       const name = /\bname="([^"]+)"/.exec(tag)?.[1];
       if (!name) continue;
+      // An unchecked checkbox or radio posts nothing, as in a browser.
+      if (/\btype="(?:checkbox|radio)"/.test(tag) && !/\bchecked\b/.test(tag)) continue;
       add(
         fields,
         name.replace(/&amp;/g, '&'),
@@ -1559,5 +1569,302 @@ describe('transactions complete: opened, repaid and reversed, corrected, closed,
       (await change({ kind: 'correction', reason: 'late', threshold: '20' })).searchParams.get('error'),
     ).toBe('transaction_closed');
     expect((await tx()).deviationThresholdBps).toBe(1500);
+  });
+});
+
+describe('organisations and people: recorded, verified, invited, joined and suspended, across the portals', () => {
+  const ADMIN = 3227;
+  const INVESTOR = 3228;
+  const INVESTEE = 3229;
+  const admin = `http://127.0.0.1:${ADMIN}`;
+  const investee = `http://127.0.0.1:${INVESTEE}`;
+  let portals: Started[] = [];
+  const RUN = randomUUID().slice(0, 6).toUpperCase();
+  const ORG = `Kano Grains ${RUN}`;
+  const CAC = String(1_000_000 + Math.floor(Math.random() * 8_999_999));
+  const BOLA = `bola.${RUN.toLowerCase()}@e2e.test`;
+
+  beforeAll(async () => {
+    portals = [
+      startPortal('prudent-admin-portal', ADMIN),
+      startPortal('investor-portal', INVESTOR),
+      startPortal('investee-portal', INVESTEE),
+    ];
+    await Promise.all([
+      waitFor(httpOk(`${admin}/api/health`), 'prudent-admin-portal'),
+      waitFor(httpOk(`http://127.0.0.1:${INVESTOR}/api/health`), 'investor-portal'),
+      waitFor(httpOk(`${investee}/api/health`), 'investee-portal'),
+    ]);
+  });
+  afterAll(async () => {
+    await Promise.all(portals.map((p) => p.stop()));
+  });
+
+  const as = async (origin: string, user: Person) => sessionCookie(await signIn(origin, user))!;
+  const page = async (origin: string, cookie: string, path: string) => {
+    const res = await fetch(`${origin}${path}`, { headers: { cookie }, redirect: 'manual' });
+    return { status: res.status, html: await res.text(), location: res.headers.get('location') };
+  };
+  const post = async (cookie: string, path: string, form: PageForm, values: Record<string, string> = {}) => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(form.fields))
+      if (!(k in values)) for (const one of Array.isArray(v) ? v : [v]) body.append(k, one);
+    for (const [k, v] of Object.entries(values)) body.append(k, v);
+    const res = await fetch(`${admin}${path}`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { cookie, origin: admin },
+      body,
+    });
+    expect(res.status, `POST ${path}`).toBe(303);
+    return new URL(res.headers.get('location')!, admin);
+  };
+  const form = async (
+    cookie: string,
+    path: string,
+    field: string,
+    pick: (f: PageForm) => boolean = () => true,
+  ) => {
+    const found = formsWith((await page(admin, cookie, path)).html, field).find(pick);
+    expect(found, `a form with ${field} on ${path}`).toBeDefined();
+    return found!;
+  };
+  const org = () => owner.organization.findFirstOrThrow({ where: { tenantId: T, name: ORG } });
+  const invitations = (email: string) =>
+    owner.invitation.findMany({ where: { tenantId: T, email }, orderBy: { createdAt: 'asc' } });
+  /** No worker runs here, so the emailed link is still in its outbox payload. */
+  const tokenFor = async (email: string) => {
+    const rows = await owner.$queryRaw<{ link: string }[]>`
+      SELECT envelope->'payload'->>'link' AS link FROM outbox_events
+       WHERE event_type = 'invitation.email_requested' AND envelope->'payload'->>'to' = ${email}
+       ORDER BY created_at DESC LIMIT 1`;
+    return new URL(rows[0]!.link).searchParams.get('token')!;
+  };
+
+  it('#74: records and verifies an investee, invites a person who joins and signs in, and a suspension refuses their next request', async () => {
+    const analyst = await as(admin, 'prudent-analyst');
+    const prudentAdmin = await as(admin, 'prudent-admin');
+
+    // 1. Recorded: the form refuses what the API refuses and writes nothing.
+    const newForm = await form(analyst, '/organizations/new', 'registrationNumber');
+    const fields = {
+      type: 'investee',
+      name: ORG,
+      registrationType: 'RC',
+      registrationNumber: CAC,
+      address: '4 Bompai Road, Kano',
+      commodities: 'Maize, sorghum',
+    };
+    for (const [values, error] of [
+      [{ registrationType: '', registrationNumber: '' }, 'registration_invalid'],
+      [{ registrationNumber: '123456789' }, 'registration_invalid'],
+      [{ email: 'not-an-email' }, 'invalid_email'],
+    ] as const)
+      expect(
+        (await post(analyst, '/organizations/new', newForm, { ...fields, ...values })).searchParams.get(
+          'error',
+        ),
+      ).toBe(error);
+    expect(await owner.organization.count({ where: { tenantId: T, name: ORG } })).toBe(0);
+    // Earlier runs left organisations with similar names, so this first one is ticked as different.
+    const created = await post(analyst, '/organizations/new', newForm, {
+      ...fields,
+      confirmDuplicate: 'yes',
+    });
+    expect(created.searchParams.get('notice')).toBe('organization_recorded');
+    const id = (await org()).id;
+    expect(created.pathname).toBe(`/organizations/${id}`);
+    expect(await org()).toMatchObject({
+      type: 'investee',
+      status: 'active',
+      registrationType: 'RC',
+      registrationNumber: CAC,
+      commodities: ['Maize', 'sorghum'],
+    });
+    // A near-identical name is held back until it is ticked as a different company.
+    const twin = `${ORG} Limited`;
+    const otherCac = String(Number(CAC) + 1);
+    expect(newForm.fields.confirmDuplicate).toBeUndefined();
+    expect(
+      (
+        await post(analyst, '/organizations/new', newForm, {
+          ...fields,
+          name: twin,
+          registrationNumber: otherCac,
+        })
+      ).searchParams.get('error'),
+    ).toBe('organization_possible_duplicate');
+    expect(await owner.organization.count({ where: { tenantId: T, name: twin } })).toBe(0);
+    // The same registration again is refused.
+    expect(
+      (
+        await post(analyst, '/organizations/new', newForm, {
+          ...fields,
+          name: `${ORG} Two`,
+          confirmDuplicate: 'yes',
+        })
+      ).searchParams.get('error'),
+    ).toBe('registration_taken');
+
+    // 2. Edited with a reason (only the change is sent), then checked against the register.
+    const editPath = `/organizations/${id}/edit`;
+    const edit = await form(analyst, editPath, 'was.name');
+    expect((await post(analyst, editPath, edit, { reason: 'No change' })).searchParams.get('error')).toBe(
+      'nothing_changed',
+    );
+    expect(
+      (await post(analyst, editPath, edit, { tradingName: 'KG', reason: 'Trades as KG' })).searchParams.get(
+        'notice',
+      ),
+    ).toBe('organization_updated');
+    expect(await org()).toMatchObject({ tradingName: 'KG', name: ORG, registrationNumber: CAC });
+    const orgPath = `/organizations/${id}`;
+    const verify = await form(analyst, orgPath, 'reference');
+    expect(
+      (await post(analyst, orgPath, verify, { reference: `CAC-SEARCH-${RUN}` })).searchParams.get('notice'),
+    ).toBe('organization_verified');
+    expect((await org()).verificationReference).toBe(`CAC-SEARCH-${RUN}`);
+
+    // 3. Only an administrator invites: the analyst sees no form, and a crafted one is refused.
+    expect(
+      formsWith((await page(admin, analyst, orgPath)).html, 'email').filter((f) => 'role' in f.fields),
+    ).toHaveLength(0);
+    const inviteForm = await form(prudentAdmin, orgPath, 'role', (f) => f.fields.organizationId === id);
+    expect(inviteForm.fields.role).toBe('investee');
+    const bola = { name: 'Bola Adeyemi', email: BOLA };
+    expect((await post(analyst, orgPath, inviteForm, bola)).searchParams.get('error')).toBe('forbidden');
+    expect(await invitations(BOLA)).toHaveLength(0);
+    expect((await post(prudentAdmin, orgPath, inviteForm, bola)).searchParams.get('notice')).toBe(
+      'invitation_sent',
+    );
+    expect(await invitations(BOLA)).toMatchObject([
+      { status: 'pending', role: 'investee', organizationId: id },
+    ]);
+    expect((await post(prudentAdmin, orgPath, inviteForm, bola)).searchParams.get('error')).toBe(
+      'invitation_pending',
+    );
+
+    // 4. Bola accepts through the investee portal's invite page and is signed in to her organisation.
+    const token = await tokenFor(BOLA);
+    expect((await fetch(`${investee}/invite?token=${encodeURIComponent(token)}`)).status).toBe(200);
+    const password = `${RUN_PASSWORD}-bola`;
+    const accepted = await fetch(`${investee}/auth/accept-invite`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { origin: investee },
+      body: new URLSearchParams({ token, password, confirm: password }),
+    });
+    expect(accepted.headers.get('location')).toBe('/');
+    const bolaCookie = sessionCookie(accepted)!;
+    expect(bolaCookie).toBeDefined();
+    const home = await page(investee, bolaCookie, '/organization');
+    expect(home.status).toBe(200);
+    expect(home.html).toContain(ORG);
+    expect((await invitations(BOLA))[0]).toMatchObject({ status: 'accepted' });
+    const membership = await owner.organizationMembership.findFirstOrThrow({
+      where: { tenantId: T, organizationId: id },
+    });
+    expect(membership).toMatchObject({ role: 'investee', status: 'active' });
+
+    // 5. Suspended by an administrator (not the analyst, and never yourself), with a reason.
+    const memberForm = await form(
+      prudentAdmin,
+      orgPath,
+      'to',
+      (f) => f.fields.membershipId === membership.id,
+    );
+    const suspend = { to: 'suspend', reason: 'Left the company' };
+    expect((await post(analyst, orgPath, memberForm, suspend)).searchParams.get('error')).toBe('forbidden');
+    const own = await owner.organizationMembership.findFirstOrThrow({
+      where: { tenantId: T, userId: sampleUserId(T, 'prudent-admin') },
+    });
+    expect(
+      formsWith((await page(admin, prudentAdmin, '/team')).html, 'membershipId').filter(
+        (f) => f.fields.membershipId === own.id,
+      ),
+    ).toHaveLength(0);
+    expect(
+      (await post(prudentAdmin, '/team', memberForm, { ...suspend, membershipId: own.id })).searchParams.get(
+        'error',
+      ),
+    ).toBe('membership_self_change');
+    expect((await post(prudentAdmin, orgPath, memberForm, suspend)).searchParams.get('notice')).toBe(
+      'membership_suspended',
+    );
+    expect(
+      await owner.organizationMembership.findUniqueOrThrow({ where: { id: membership.id } }),
+    ).toMatchObject({
+      status: 'suspended',
+      statusReason: 'Left the company',
+    });
+
+    // 6. Her next request is refused, and so is a fresh sign-in.
+    const next = await page(investee, bolaCookie, '/organization');
+    expect(next.status).toBe(307);
+    expect(new URL(next.location!, investee).pathname).toMatch(/^\/auth\/(expired|suspended)$/);
+    const again = await signInForm(investee, { email: BOLA, password });
+    expect(sessionCookie(again)).toBeUndefined();
+
+    // 7. Organisation status: an administrator archives it once nothing it is party to is owed; then read-only.
+    const statusForm = await form(prudentAdmin, orgPath, 'to', (f) => f.fields.id === id);
+    expect(
+      (await post(analyst, orgPath, statusForm, { to: 'archive', reason: 'Wound up' })).searchParams.get(
+        'error',
+      ),
+    ).toBe('forbidden');
+    expect(
+      (await post(prudentAdmin, orgPath, statusForm, { to: 'archive', reason: 'Wound up' })).searchParams.get(
+        'notice',
+      ),
+    ).toBe('organization_archived_now');
+    expect((await org()).status).toBe('archived');
+    expect((await page(admin, prudentAdmin, orgPath)).html).not.toContain(`${orgPath}/edit`);
+    expect(
+      (await post(analyst, editPath, edit, { tradingName: 'KG2', reason: 'late' })).searchParams.get('error'),
+    ).toBe('organization_archived');
+  });
+
+  it('the Team page: Prudent staff, invitations resent and revoked, for an administrator only', async () => {
+    const analyst = await as(admin, 'prudent-analyst');
+    const prudentAdmin = await as(admin, 'prudent-admin');
+    const email = `tunde.${RUN.toLowerCase()}@e2e.test`;
+
+    const asAnalyst = await page(admin, analyst, '/team');
+    expect(asAnalyst.status).toBe(200);
+    expect(asAnalyst.html).toContain('Prudent Analyst');
+    expect(formsWith(asAnalyst.html, 'email')).toHaveLength(0);
+
+    // The member forms carry a role too; the invitation is the one with an email.
+    const invite = await form(prudentAdmin, '/team', 'role', (f) => 'email' in f.fields);
+    expect(
+      (
+        await post(prudentAdmin, '/team', invite, { name: 'Tunde', email, role: 'prudent_verifier' })
+      ).searchParams.get('notice'),
+    ).toBe('invitation_sent');
+    expect(await invitations(email)).toMatchObject([{ status: 'pending', role: 'prudent_verifier' }]);
+    const first = await tokenFor(email);
+
+    const pending = '/team?status=pending';
+    const row = (await invitations(email))[0]!.id;
+    // Each open invitation has two forms carrying its id, Resend then Revoke.
+    const [resend] = formsWith((await page(admin, prudentAdmin, pending)).html, 'id').filter(
+      (f) => f.fields.id === row,
+    );
+    expect(resend).toBeDefined();
+    expect((await post(prudentAdmin, pending, resend!)).searchParams.get('notice')).toBe('invitation_resent');
+    expect(await tokenFor(email)).not.toBe(first);
+    const revoke = formsWith((await page(admin, prudentAdmin, pending)).html, 'id').filter(
+      (f) => f.fields.id === row,
+    );
+    expect(revoke).toHaveLength(2);
+    expect((await post(prudentAdmin, pending, revoke[1]!)).searchParams.get('notice')).toBe(
+      'invitation_revoked',
+    );
+    expect((await invitations(email))[0]).toMatchObject({ status: 'revoked' });
+    // From a page kept open: revoking again is refused.
+    expect((await post(prudentAdmin, pending, revoke[1]!)).searchParams.get('error')).toBe(
+      'invitation_not_pending',
+    );
+    expect((await page(admin, prudentAdmin, '/team?status=revoked')).html).toContain(email);
   });
 });
