@@ -31,7 +31,7 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-023](ADR-023-organizations-memberships-and-record-level-access.md)  | Organizations, memberships and record-level access inside a tenant                                                  | Accepted — built in S1/session-5, amended in S1/session-7, accepted by the owner in S1/session-9; merged to develop, not deployed yet; amended by ADR-032, ADR-033 and ADR-036 |
 | [ADR-024](ADR-024-api-response-envelope-and-money-on-the-wire.md)        | API response envelope, errors and money on the wire                                                                 | Accepted — built in S1/session-6; not deployed yet                                                                                                                             |
 | [ADR-025](ADR-025-tactical-domain-model.md)                              | Value objects, aggregates and repositories where the business rules live                                            | Accepted — built in S1/session-8 for transactions, repayments, invitations and membership; merged to develop, not deployed yet; amended by ADR-029 (§5 and §10)                |
-| [ADR-026](ADR-026-monitoring-reports-evidence-and-four-eyes.md)          | Monitoring reports are reviewed by a second person, never changed once published, and backed by hashed evidence     | Accepted — built in S1/session-10 and merged to develop (PR #5); not deployed yet; amended by ADR-032                                                                          |
+| [ADR-026](ADR-026-monitoring-reports-evidence-and-four-eyes.md)          | Monitoring reports are reviewed by a second person, never changed once published, and backed by hashed evidence     | Accepted — built in S1/session-10 and merged to develop (PR #5); not deployed yet; amended by ADR-032; `contributors` in the response (S1/session-23, PR #65)                  |
 | [ADR-027](ADR-027-risk-alerts-and-recommendations.md)                    | Risk alerts raised by published reports and resolved by a person; recommendations name who acts and by when         | Accepted — built in S1/session-11 and merged to develop (PR #6); not deployed yet; amended by ADR-032                                                                          |
 | [ADR-028](ADR-028-commodity-prices-sources-freshness-and-valuation.md)   | Commodity prices from named public sources, origin and freshness on every value, valuation of verified stock        | Accepted — built in S1/session-12 and merged to develop (PR #7); not deployed yet                                                                                              |
 | [ADR-029](ADR-029-use-case-handlers-and-the-http-layer.md)               | One handler per use case, called by a thin HTTP layer, in four layers per module                                    | Accepted — built in S1/session-13 and merged to develop (PR #8); not deployed yet                                                                                              |
@@ -48,10 +48,13 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 
 Newest first; one line per change of status.
 
+- 2026-12-26 · S1/session-23 · ADR-026 extended (merged in PR #65): `MonitoringReport.contributors`, the
+  people maker-checker is enforced on, in the order they first contributed; Prudent-only like `returns`.
+  Lets the portals hide "Publish" from a contributor instead of relying on `maker_checker_required`.
 - 2026-12-26 · S1/session-22 · ADR-018 portal side built (not merged): the three portals on a shared
   portal-kit, sign-in and the sealed session per §1–§3, and a new §4 sample-book mode (no password,
-  default in development and test, refused in production, never mixed with API sessions) that serves the
-  screens until the API data source is wired. Page data in `api` mode is the open item.
+  development and test only, never mixed with API sessions) that serves the screens until the API data
+  source is wired. Page data in `api` mode is the open item.
 - 2026-12-26 · S1/session-21.1 · ADR-036 and ADR-037 status corrected: merged to develop in PR #18,
   not deployed.
 - 2026-12-25 · S1/session-21 · ADR-036 Accepted and built (not merged): role `prudent_auth` alone

@@ -5,6 +5,7 @@ import {
   type SampleUserKey,
   createDatabaseClient,
   sampleTransactionId,
+  sampleUserId,
   seedSampleData,
 } from '@ark-prudent/database';
 import { type Started, httpOk, startProcess, waitFor } from './processes';
@@ -170,6 +171,16 @@ describe('the Alpha monitoring visit, from draft to the investor', () => {
     const own = await post('prudent-admin', `/v1/reports/${r.id}/publish`, { issuesFound: true });
     expect([own.status, own.body.code]).toEqual([403, 'maker_checker_required']);
 
+    // The report names everyone who prepared it, so a portal can withhold "Publish" from them
+    // before they try: the analyst who drafted, evidenced and submitted it, then the admin who
+    // edited it, in that order. The verifier who returned it reviewed it and is not one of them.
+    const prepared = report((await call('prudent-verifier', `/v1/reports/${r.id}`)).body);
+    expect(prepared.contributors.map((c) => c.id)).toEqual([
+      sampleUserId(T1, 'prudent-analyst'),
+      sampleUserId(T1, 'prudent-admin'),
+    ]);
+    expect(prepared.contributors.every((c) => c.name.length > 0)).toBe(true);
+
     // Published by the verifier, who attests that the review found issues.
     const pub = await post('prudent-verifier', `/v1/reports/${r.id}/publish`, { issuesFound: true });
     expect(pub.status).toBe(200);
@@ -199,6 +210,7 @@ describe('the Alpha monitoring visit, from draft to the investor', () => {
     expect(report(seen.body)).toMatchObject({
       status: 'published',
       returns: [],
+      contributors: [],
       evidence: [{ id: evidence!.id }],
     });
     const file = await client.raw(T1, 'investor-a', `/v1/reports/${r.id}/evidence/${evidence!.id}/content`);
