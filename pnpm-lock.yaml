@@ -671,6 +671,9 @@ importers:
       '@ark-prudent/market-data':
         specifier: workspace:*
         version: link:../../packages/market-data
+      '@ark-prudent/sample-history':
+        specifier: workspace:*
+        version: link:../../tools/sample-history
       '@ark-prudent/typescript-config':
         specifier: workspace:*
         version: link:../../packages/typescript-config
@@ -719,6 +722,40 @@ importers:
       dotenv:
         specifier: 18.0.10
         version: 18.0.10
+      eslint:
+        specifier: 10.17.0
+        version: 10.17.0(jiti@2.7.0)
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.5)(vite@8.4.5(@types/node@24.19.5)(jiti@2.7.0))
+
+  tools/sample-history:
+    dependencies:
+      '@ark-prudent/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
+      '@ark-prudent/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@ark-prudent/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      dotenv:
+        specifier: 18.0.10
+        version: 18.0.10
+    devDependencies:
+      '@ark-prudent/eslint-config':
+        specifier: workspace:*
+        version: link:../../packages/eslint-config
+      '@ark-prudent/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
       eslint:
         specifier: 10.17.0
         version: 10.17.0(jiti@2.7.0)

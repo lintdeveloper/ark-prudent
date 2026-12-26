@@ -32,7 +32,7 @@ export function refusal(error: unknown): ActionResult {
   throw error;
 }
 
-/** A read of something the viewer cannot see, or that is not there, is `undefined`, as in the sample book. */
+/** A read of something the viewer cannot see, or that is not there, is `undefined`: the page shows not-found. */
 async function orMissing<T>(read: Promise<T>): Promise<T | undefined> {
   try {
     return await read;
@@ -248,7 +248,7 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
     },
     async createReport(input) {
       // The period runs from the end of the last published report (or the start of the transaction)
-      // to this visit, as the sample book draws it.
+      // to this visit.
       const published = await collect((cursor) =>
         api.reports.list({
           transactionId: input.transactionId,

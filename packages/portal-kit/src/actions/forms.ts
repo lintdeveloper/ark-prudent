@@ -1,9 +1,9 @@
 import type { FormErrorCode, Kobo } from '../data/types.js';
 
 /**
- * Reading a submitted form into what a data source accepts. A server action is a public endpoint
- * (anyone can POST to it, whatever the page offered), so every field is checked HERE, the same way
- * for the sample book and for the API. Pure: no Next, no I/O, so it is unit-tested directly.
+ * Reading a submitted form into what the API accepts. A server action is a public endpoint (anyone
+ * can POST to it, whatever the page offered), so every field is checked HERE before the API is
+ * asked. Pure: no Next, no I/O, so it is unit-tested directly.
  *
  * Each reader returns the parsed input, or the code of the first problem.
  */

@@ -1,4 +1,4 @@
-import { IconInfo, IconMenu } from './icons.js';
+import { IconMenu } from './icons.js';
 import type { ReactNode } from 'react';
 import { Logo } from './layout.js';
 import { EnvironmentBadge } from './status.js';
@@ -70,7 +70,6 @@ export function AuthHeading({ title, description }: { title: ReactNode; descript
  *   inner width — so nothing moves sideways while the width animates; only the words fade.
  * - The top bar carries the collapse toggle, the page's place (a title, and a crumb on a record),
  *   and the environment.
- * - A sample-data strip runs across the very top while the portal shows the sample book.
  *
  * The collapsed state is a `data-sidebar` attribute on the root, styled through the `rail:` variant
  * (theme.css), so the server renders the right width first time from a cookie and the client toggle
@@ -79,7 +78,6 @@ export function AuthHeading({ title, description }: { title: ReactNode; descript
 export function AppShell({
   portalName,
   environment,
-  sampleData = false,
   collapsed = false,
   sidebarToggle,
   title,
@@ -89,8 +87,6 @@ export function AppShell({
 }: {
   portalName: string;
   environment: string;
-  /** True when the portal shows the sample book, not the API's data. */
-  sampleData?: boolean;
   /** Render the sidebar as an icon rail. */
   collapsed?: boolean;
   /** The control that collapses and expands the sidebar. */
@@ -108,12 +104,6 @@ export function AppShell({
       data-sidebar={collapsed ? 'collapsed' : 'expanded'}
       className="flex min-h-screen flex-col bg-cream-faint md:h-screen"
     >
-      {sampleData ? (
-        <p className="flex shrink-0 items-center justify-center gap-2 bg-info-bold px-4 py-2 text-center text-label-sm-medium text-static-white">
-          <IconInfo size={16} weight="fill" aria-hidden />
-          You are viewing a sample book. Changes are shared by all three portals and are not real.
-        </p>
-      ) : null}
       <div className="flex min-h-0 flex-1">
         <aside className="relative z-20 hidden w-60 shrink-0 flex-col px-2.5 transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex rail:w-14">
           <div className="shrink-0 overflow-hidden pt-3 pb-3">

@@ -18,7 +18,7 @@ import { notFound } from 'next/navigation.js';
 import type { ReactNode } from 'react';
 import { can, workedOn } from '../auth/permissions.js';
 import { CopyButton, PageCrumb } from '../client/index.js';
-import { DEMO_TODAY } from '../lib/today.js';
+import { today } from '../lib/today.js';
 import type { ReportStatus as ReportStatusValue } from '../data/types.js';
 import type { PortalId } from '../lib/portals.js';
 import { requireMember } from '../server/member.js';
@@ -284,7 +284,7 @@ export async function NewReportScreen({
               }))}
             />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <TextField label="Site visit" name="visitDate" type="date" defaultValue={DEMO_TODAY} required />
+              <TextField label="Site visit" name="visitDate" type="date" defaultValue={today()} required />
               <TextField label="Site" name="siteLocation" required />
               <TextField
                 label="Verified procurement (t)"

@@ -18,24 +18,11 @@ const PortalEnvSchema = z
     PORTAL_SESSION_SECRET: z.string().min(32).optional(),
     /** One of the API's PORTAL_KEYS, so the API rate-limits each end user rather than this server. */
     PORTAL_KEY: z.string().min(32).optional(),
-    /**
-     * Where the pages' data comes from. `demo`: the sample book, with sample accounts and no
-     * password, so the screens can be tried before the API is wired. `api`: the Prudent API.
-     * Defaults to `demo` in development and test and to `api` everywhere else, where demo is refused.
-     */
-    PORTAL_DATA: z.enum(['demo', 'api']).optional(),
   })
   .superRefine((env, ctx) => {
     // Developer-only behaviour is gated by the ALLOWLIST (AGENTS.md): `!== 'production'` would also
-    // admit staging. Demo mode signs anyone in as any sample person with no password, so a reachable
-    // host never runs it; a reviewer-facing deployment uses `api` with real accounts.
+    // admit staging.
     if (isDeveloperEnvironment(env.APP_ENV)) return;
-    if (env.PORTAL_DATA === 'demo')
-      ctx.addIssue({
-        code: 'custom',
-        path: ['PORTAL_DATA'],
-        message: 'can be demo only in development and test: demo sign-in needs no password',
-      });
     if (!env.PORTAL_SESSION_SECRET)
       ctx.addIssue({
         code: 'custom',
@@ -53,9 +40,8 @@ const PortalEnvSchema = z
 /** Development and test only (the schema refuses its absence anywhere else). Never a secret. */
 const LOCAL_SESSION_SECRET = 'local-development-only-portal-session-secret';
 
-export type PortalEnv = Omit<z.infer<typeof PortalEnvSchema>, 'PORTAL_SESSION_SECRET' | 'PORTAL_DATA'> & {
+export type PortalEnv = Omit<z.infer<typeof PortalEnvSchema>, 'PORTAL_SESSION_SECRET'> & {
   PORTAL_SESSION_SECRET: string;
-  PORTAL_DATA: 'demo' | 'api';
 };
 
 /** Read at REQUEST time (pages are dynamic), so one build artefact can be promoted between environments. */
@@ -64,7 +50,6 @@ export function portalEnv(source: NodeJS.ProcessEnv = process.env): PortalEnv {
   return {
     ...env,
     PORTAL_SESSION_SECRET: env.PORTAL_SESSION_SECRET ?? LOCAL_SESSION_SECRET,
-    PORTAL_DATA: env.PORTAL_DATA ?? (isDeveloperEnvironment(env.APP_ENV) ? 'demo' : 'api'),
   };
 }
 

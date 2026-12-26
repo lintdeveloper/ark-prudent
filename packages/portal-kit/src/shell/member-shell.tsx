@@ -80,7 +80,6 @@ export async function MemberShell({
     <AppShell
       portalName={PORTALS[portal].name}
       environment={env.APP_ENV}
-      sampleData={env.PORTAL_DATA === 'demo'}
       collapsed={collapsed}
       sidebarToggle={<SidebarToggle collapsed={collapsed} />}
       title={<ShellTitle items={nav.flatMap((s) => s.items.map(({ href, label }) => ({ href, label })))} />}

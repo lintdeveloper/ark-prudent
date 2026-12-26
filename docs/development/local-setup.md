@@ -116,15 +116,13 @@ A portal started without the API still loads, and shows the platform as unreacha
 
 ### `apps/<portal>/.env.local`
 
-| Variable                  | Required                         | Notes                                                                                                                                                                                                 |
-| ------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`                 | **yes**                          | Shown as a badge in every environment except production                                                                                                                                               |
-| `PRUDENT_API_URL`         | **yes**                          | Server-side only; never exposed to the browser                                                                                                                                                        |
-| `PORTAL_DATA`             | no                               | `demo` (sample book, sample people, no password) in development and test; `api` everywhere else, which refuses `demo` (ADR-018 §4); `api` reads and acts through the API as the signed-in person (§5) |
-| `PORTAL_DEMO_BOOK`        | no                               | The sample book's JSON file, shared by the three portals. Default `<tmpdir>/ark-prudent-demo-book.json`; delete it to start over                                                                      |
-| `PORTAL_SESSION_SECRET`   | **outside development and test** | Seals this portal's session cookie; its own value per portal, ≥ 32 characters (`openssl rand -base64 48`)                                                                                             |
-| `PORTAL_KEY`              | **outside development and test** | One of the API's `PORTAL_KEYS`, so the API rate-limits each end user rather than the portal server                                                                                                    |
-| `NEXT_TELEMETRY_DISABLED` | recommended                      | `1`                                                                                                                                                                                                   |
+| Variable                  | Required                         | Notes                                                                                                     |
+| ------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                 | **yes**                          | Shown as a badge in every environment except production                                                   |
+| `PRUDENT_API_URL`         | **yes**                          | Server-side only; never exposed to the browser                                                            |
+| `PORTAL_SESSION_SECRET`   | **outside development and test** | Seals this portal's session cookie; its own value per portal, ≥ 32 characters (`openssl rand -base64 48`) |
+| `PORTAL_KEY`              | **outside development and test** | One of the API's `PORTAL_KEYS`, so the API rate-limits each end user rather than the portal server        |
+| `NEXT_TELEMETRY_DISABLED` | recommended                      | `1`                                                                                                       |
 
 A configuration error stops the process at boot and names the **key** and the rule it broke. It never prints the value, because these files hold credentials.
 
@@ -135,7 +133,14 @@ Accounts exist only through invitations or the seed; there is no sign-up and no 
 ```bash
 # root .env: SEED_PASSWORD (≥ 12 characters, never committed); SEED_EMAIL_DOMAIN is optional
 pnpm db:seed     # development/test only; idempotent; loads the assessment's book and eight logins
+pnpm db:story    # with the API running: their monitoring history, written through the API (ADR-018 §4)
 ```
+
+`db:story` signs in as the seeded people and drafts, returns, publishes and amends reports, raises
+and acknowledges alerts, and records recommendations and milestones, so every portal has something
+in every state to open. It reads what is there before each step, so running it again changes
+nothing, and a run that stopped halfway finishes the history. It talks to `PRUDENT_API_URL`
+(default `http://localhost:3100`).
 
 | Sign-in email (`SEED_EMAIL_DOMAIN`, default `demo.arkprudent.app`) | Role                                                   | Organization                                          |
 | ------------------------------------------------------------------ | ------------------------------------------------------ | ----------------------------------------------------- |

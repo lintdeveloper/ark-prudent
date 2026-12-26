@@ -109,7 +109,7 @@ export function transactionDetail(
 
 /**
  * The remarks a draft was last returned with, while it is still a draft: once it is submitted again
- * the remarks have been answered, as the sample book clears them.
+ * the remarks have been answered.
  */
 const openReturn = (r: MonitoringReport) =>
   r.status === 'draft' && r.returns.length > 0 ? r.returns[r.returns.length - 1]!.remarks : null;
@@ -148,7 +148,7 @@ export function reportView(r: MonitoringReport, tx: TxRef, supersedes: string | 
   };
 }
 
-/** What one observation says, in the words the sample book uses. */
+/** What one observation says, in a sentence a person reads. */
 function observationText(a: RiskAlert, o: RiskAlert['observations'][number]): string {
   const short = Math.max(0, pct(o.deviationBps));
   const within = o.severity === null ? ' Now within the threshold.' : '';

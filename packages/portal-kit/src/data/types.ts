@@ -1,10 +1,9 @@
 import type { ErrorCode, OrganizationType } from '@ark-prudent/contracts';
 
 /**
- * What the portals' pages read and do, as view models. Pages depend on THIS, never on a transport:
- * two sources implement it, the sample book (`demo`) and the Prudent API (`api`). The API is the
- * authority (ADR-018), so these shapes follow the contracts: a field the API cannot supply does not
- * exist here, however convenient the sample book would find it.
+ * What the portals' pages read and do, as view models. Pages depend on THIS, never on a transport;
+ * the Prudent API implements it (`data/api/`, ADR-018 §5). The shapes follow the contracts: a
+ * field the API cannot supply does not exist here.
  *
  * Money is an integer string in kobo, as the API sends it; dates are ISO strings.
  */
@@ -198,11 +197,10 @@ export type Portfolio = {
   currency: 'NGN';
 };
 
-/** The result of an action: a notice CODE to show, or a refusal with the API's own error code. */
 /**
- * Checks the portal makes on a form BEFORE asking the data source, the same for the sample book
- * and the API. Everything a data source refuses is an API error code (`ErrorCode`, from the
- * contracts' catalogue), so the portal never invents a state the API cannot report.
+ * Checks the portal makes on a form BEFORE asking the API. Everything the API refuses is one of its
+ * own error codes (`ErrorCode`, from the contracts' catalogue), so the portal never invents a state
+ * the API cannot report.
  */
 export const FORM_ERROR_CODES = [
   'missing_fields',
@@ -216,6 +214,7 @@ export const FORM_ERROR_CODES = [
 export type FormErrorCode = (typeof FORM_ERROR_CODES)[number];
 export type ActionError = ErrorCode | FormErrorCode;
 
+/** The result of an action: a notice CODE to show, or a refusal with the API's own error code. */
 export type ActionResult = { ok: true; notice: string } | { ok: false; error: ActionError };
 
 export type Viewer = {
