@@ -1,6 +1,6 @@
 # ADR-033: A transaction closes when nothing is owed or open, and its investor keeps reading it
 
-**Status:** Accepted — built in S1/session-17 and merged to develop (PR #13); hardened in S1/session-17.1; not deployed yet; amended by ADR-034
+**Status:** Accepted — built in S1/session-17 and merged to develop (PR #13); hardened in S1/session-17.1; portal screens (close, the closed state, access) S1/session-29; not deployed yet; amended by ADR-034
 **Date:** 2026-12-25 · **Session:** S1/session-17
 **Supersedes / amends:** amends ADR-023 (a grant records HOW it ended, and an investor whose grant
 ended by closure keeps read-only sight); resolves gap 1 of ADR-032's "Remaining backend gaps"

@@ -16,8 +16,10 @@ import type {
   Viewer,
 } from '../types.js';
 import {
+  accessGrantView,
   activityView,
   alertView,
+  amendmentView,
   marketView,
   milestoneView,
   needsAttention,
@@ -62,6 +64,25 @@ export function milestoneRefusal(error: unknown): ActionResult {
     if (ruled.has('reportId')) return { ok: false, error: 'report_not_citable' };
     // The aggregate's "Nothing would change." (milestone.aggregate.ts, revise).
     if (ruled.has('title')) return { ok: false, error: 'nothing_changed' };
+  }
+  return refusal(error);
+}
+
+/**
+ * A transaction write refused by a rule on a named field. The API's message names the specific
+ * record in the way (a milestone, a repayment, a report period), but only a CODE travels back to the
+ * page, so each field maps to a message that says what kind of thing to look for.
+ */
+export function transactionRefusal(error: unknown): ActionResult {
+  if (error instanceof PrudentApiError && error.code === 'validation_failed') {
+    const ruled = new Set(
+      (error.error?.fields ?? []).filter((f) => f.code === 'invalid_value').map((f) => f.field),
+    );
+    if (ruled.has('changes')) return { ok: false, error: 'nothing_changed' };
+    if (ruled.has('maturityDate')) return { ok: false, error: 'maturity_before_start' };
+    if (ruled.has('changes.maturityDate')) return { ok: false, error: 'maturity_conflict' };
+    if (ruled.has('changes.startDate')) return { ok: false, error: 'start_conflict' };
+    if (ruled.has('changes.capitalDeployed')) return { ok: false, error: 'capital_conflict' };
   }
   return refusal(error);
 }
@@ -453,6 +474,43 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
       return api.alerts
         .resolve(id, note)
         .then(() => ({ ok: true as const, notice: 'alert_resolved' }), refusal);
+    },
+    async accessGrants(transactionId) {
+      const grants = await collect((cursor) =>
+        api.transactions.accessGrants(transactionId, { perPage: MAX_PER_PAGE, cursor }),
+      );
+      return grants.map(accessGrantView);
+    },
+    async amendments(transactionId) {
+      const list = await collect((cursor) =>
+        api.transactions.amendments(transactionId, { perPage: MAX_PER_PAGE, cursor }),
+      );
+      return list.map(amendmentView);
+    },
+    async createTransaction(input) {
+      return api.transactions
+        .create({ ...input, currency: 'NGN' })
+        .then((t) => ({ ok: true as const, notice: 'transaction_opened', id: t.id }), transactionRefusal);
+    },
+    async amendTransaction(id, input) {
+      return api.transactions.amend(id, input).then(
+        () => ({
+          ok: true as const,
+          notice: input.kind === 'correction' ? 'transaction_corrected' : 'transaction_amended',
+        }),
+        transactionRefusal,
+      );
+    },
+    async closeTransaction(id, reason) {
+      return api.transactions
+        .close(id, { reason })
+        .then(() => ({ ok: true as const, notice: 'transaction_closed' }), refusal);
+    },
+    async reverseRepayment(transactionId, repaymentId, input) {
+      // A replay (same reference) answers as the first reversal did.
+      return api.transactions.repayments
+        .reverse(transactionId, repaymentId, input)
+        .then(() => ({ ok: true as const, notice: 'repayment_reversed' }), refusal);
     },
     async recordRepayment(transactionId, input) {
       // A replay (same reference, amount and date) answers as the first recording did.

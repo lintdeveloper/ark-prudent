@@ -90,3 +90,19 @@ export async function confirmMilestone(form: FormData) {
 export async function cancelMilestone(form: FormData) {
   return kit.cancelMilestone(form);
 }
+
+export async function createTransaction(form: FormData) {
+  return kit.createTransaction(form);
+}
+
+export async function amendTransaction(form: FormData) {
+  return kit.amendTransaction(form);
+}
+
+export async function closeTransaction(form: FormData) {
+  return kit.closeTransaction(form);
+}
+
+export async function reverseRepayment(form: FormData) {
+  return kit.reverseRepayment(form);
+}

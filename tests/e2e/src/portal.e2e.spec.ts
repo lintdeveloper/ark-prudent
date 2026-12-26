@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createDatabaseClient,
+  sampleOrgId,
   sampleTransactionId,
   sampleUserEmail,
   sampleUserId,
@@ -1318,5 +1319,245 @@ describe('milestones: set, revised, met by a published report, confirmed and fin
       ).searchParams.get('error'),
     ).toBe('milestone_not_open');
     expect(await milestone(aid)).toMatchObject({ status: 'achieved', cancelledAt: null });
+  });
+});
+
+describe('transactions complete: opened, repaid and reversed, corrected, closed, across the portals', () => {
+  const ADMIN = 3224;
+  const INVESTOR = 3225;
+  const INVESTEE = 3226;
+  const admin = `http://127.0.0.1:${ADMIN}`;
+  const investor = `http://127.0.0.1:${INVESTOR}`;
+  const investee = `http://127.0.0.1:${INVESTEE}`;
+  let portals: Started[] = [];
+  // A transaction of its own, opened here, so no other scenario's records stand in its way.
+  const REF = `TX-E2E-MAIZE-${randomUUID().slice(0, 6).toUpperCase()}`;
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+  beforeAll(async () => {
+    portals = [
+      startPortal('prudent-admin-portal', ADMIN),
+      startPortal('investor-portal', INVESTOR),
+      startPortal('investee-portal', INVESTEE),
+    ];
+    await Promise.all([
+      waitFor(httpOk(`${admin}/api/health`), 'prudent-admin-portal'),
+      waitFor(httpOk(`${investor}/api/health`), 'investor-portal'),
+      waitFor(httpOk(`${investee}/api/health`), 'investee-portal'),
+    ]);
+  });
+  afterAll(async () => {
+    await Promise.all(portals.map((p) => p.stop()));
+  });
+
+  const as = async (origin: string, user: Person) => sessionCookie(await signIn(origin, user))!;
+  const page = async (origin: string, cookie: string, path: string) => {
+    const res = await fetch(`${origin}${path}`, { headers: { cookie }, redirect: 'manual' });
+    return { status: res.status, html: await res.text() };
+  };
+  const post = async (cookie: string, path: string, form: PageForm, values: Record<string, string> = {}) => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(form.fields))
+      if (!(k in values)) for (const one of Array.isArray(v) ? v : [v]) body.append(k, one);
+    for (const [k, v] of Object.entries(values)) body.append(k, v);
+    const res = await fetch(`${admin}${path}`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { cookie, origin: admin },
+      body,
+    });
+    expect(res.status, `POST ${path}`).toBe(303);
+    return new URL(res.headers.get('location')!, admin);
+  };
+  const form = async (cookie: string, path: string, field: string) => {
+    const found = formsWith((await page(admin, cookie, path)).html, field)[0];
+    expect(found, `a form with ${field} on ${path}`).toBeDefined();
+    return found!;
+  };
+  const tx = () => owner.transaction.findFirstOrThrow({ where: { tenantId: T, reference: REF } });
+  const repayments = async () =>
+    owner.principalRepayment.findMany({
+      where: { tenantId: T, transactionId: (await tx()).id },
+      orderBy: { recordedAt: 'asc' },
+    });
+  // A reversal is a negative row naming the repayment it undoes (ADR-034), so the ledger sums.
+  const outstanding = async () =>
+    (await tx()).capitalDeployedKobo - (await repayments()).reduce((sum, r) => sum + r.amountKobo, 0n);
+
+  it('#73: creates, records and reverses a repayment, amends the threshold, closes, and the investor sees it closed', async () => {
+    const analyst = await as(admin, 'prudent-analyst');
+    const prudentAdmin = await as(admin, 'prudent-admin');
+    const investorA = await as(investor, 'investor-a');
+    const investorB = await as(investor, 'investor-b');
+    const meridianUser = await as(investee, 'meridian-user');
+
+    // 1. Only Prudent opens transactions; the form refuses what the API refuses and writes nothing.
+    expect((await page(admin, analyst, '/transactions')).html).toContain('href="/transactions/new"');
+    expect((await page(investor, investorA, '/transactions')).html).not.toContain('/transactions/new');
+    const openForm = await form(analyst, '/transactions/new', 'reference');
+    const terms = {
+      reference: REF,
+      investeeOrganizationId: sampleOrgId(T, 'meridian'),
+      investorOrganizationId: sampleOrgId(T, 'investor-a'),
+      agreementReference: 'AGR-E2E-1',
+      commodity: 'Maize',
+      unit: 'tonne',
+      capitalDeployed: '50,000,000',
+      expectedVolume: '120',
+      procurementPrice: '350,000',
+      projectedSalePrice: '420,000',
+      startDate: day(-30),
+      maturityDate: day(180),
+      threshold: '10',
+    };
+    for (const [values, error] of [
+      [{ reference: 'tx e2e' }, 'invalid_reference'],
+      [{ maturityDate: day(-31) }, 'maturity_before_start'],
+      [{ investeeOrganizationId: sampleOrgId(T, 'investor-b') }, 'invalid_party'],
+    ] as const)
+      expect(
+        (await post(analyst, '/transactions/new', openForm, { ...terms, ...values })).searchParams.get(
+          'error',
+        ),
+      ).toBe(error);
+    expect(await owner.transaction.count({ where: { tenantId: T, reference: REF } })).toBe(0);
+
+    // 2. Opened: the money in kobo, the threshold in basis points, and the investor's access grant.
+    const opened = await post(analyst, '/transactions/new', openForm, terms);
+    expect(opened.searchParams.get('notice')).toBe('transaction_opened');
+    const id = (await tx()).id;
+    expect(opened.pathname).toBe(`/transactions/${id}`);
+    expect(await tx()).toMatchObject({
+      capitalDeployedKobo: 5_000_000_000n,
+      deviationThresholdBps: 1000,
+      status: 'active',
+    });
+    expect(
+      await owner.transactionAccessGrant.findMany({ where: { tenantId: T, transactionId: id } }),
+    ).toMatchObject([
+      { investorOrgId: sampleOrgId(T, 'investor-a'), agreementReference: 'AGR-E2E-1', status: 'active' },
+    ]);
+    // The same reference again is refused.
+    expect((await post(analyst, '/transactions/new', openForm, terms)).searchParams.get('error')).toBe(
+      'reference_taken',
+    );
+    // The investor and the investee see it; another investor does not.
+    expect((await page(investor, investorA, `/transactions/${id}`)).status).toBe(200);
+    expect((await page(investor, investorB, `/transactions/${id}`)).status).toBe(404);
+    expect((await page(investee, meridianUser, `/transactions/${id}`)).status).toBe(200);
+
+    // 3. A ₦50m repayment settles it.
+    const txPage = `/transactions/${id}?tab=repayments`;
+    const record = await form(analyst, txPage, 'receivedOn');
+    expect(
+      (
+        await post(analyst, txPage, record, {
+          amount: '50,000,000',
+          reference: 'RCPT-E2E-1',
+          receivedOn: day(-1),
+        })
+      ).searchParams.get('notice'),
+    ).toBe('repayment_recorded');
+    expect(await outstanding()).toBe(0n);
+
+    // 4. Only an administrator may reverse: the analyst is offered no form, and a crafted one is refused.
+    const repaymentId = (await repayments())[0]!.id;
+    expect(formsWith((await page(admin, analyst, txPage)).html, 'repaymentId')).toHaveLength(0);
+    const reverse = await form(prudentAdmin, txPage, 'repaymentId');
+    expect(reverse.fields.repaymentId).toBe(repaymentId);
+    const reversal = { reference: 'REV-E2E-1', reason: 'Credited to the wrong account' };
+    expect((await post(analyst, txPage, reverse, reversal)).searchParams.get('error')).toBe('forbidden');
+    expect(await repayments()).toHaveLength(1);
+
+    // 5. Reversed: a compensating row, never an edit, and the outstanding principal back to ₦50m.
+    expect((await post(prudentAdmin, txPage, reverse, reversal)).searchParams.get('notice')).toBe(
+      'repayment_reversed',
+    );
+    const rows = await repayments();
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({
+      amountKobo: -5_000_000_000n,
+      reversesRepaymentId: repaymentId,
+      reversalReason: reversal.reason,
+    });
+    expect(await outstanding()).toBe(5_000_000_000n);
+    const shown = (await page(admin, prudentAdmin, txPage)).html;
+    expect(shown).toContain('Credited to the wrong account');
+    expect(formsWith(shown, 'repaymentId')).toHaveLength(0);
+    // Reversing it again, from a form kept open, is refused and adds nothing.
+    expect(
+      (await post(prudentAdmin, txPage, reverse, { ...reversal, reference: 'REV-E2E-2' })).searchParams.get(
+        'error',
+      ),
+    ).toBe('repayment_already_reversed');
+    expect(await repayments()).toHaveLength(2);
+
+    // 6. Terms: a threshold correction is recorded old and new; locked and conflicting changes say why.
+    const amendPath = `/transactions/${id}/amend`;
+    const amend = await form(analyst, amendPath, 'was.deviationThresholdBps');
+    const change = (values: Record<string, string>) => post(analyst, amendPath, amend, values);
+    expect((await change({ kind: 'correction', reason: 'x' })).searchParams.get('error')).toBe(
+      'nothing_changed',
+    );
+    expect((await change({ kind: 'correction', threshold: '15' })).searchParams.get('error')).toBe(
+      'reason_required',
+    );
+    expect(
+      (await change({ kind: 'correction', reason: 'x', startDate: day(-20) })).searchParams.get('error'),
+    ).toBe('transaction_term_locked');
+    expect(
+      (await change({ kind: 'correction', reason: 'x', maturityDate: day(-5) })).searchParams.get('error'),
+    ).toBe('maturity_conflict');
+    expect(await owner.transactionAmendment.count({ where: { tenantId: T, transactionId: id } })).toBe(0);
+    const corrected = await change({
+      kind: 'correction',
+      reason: 'Agreed 15 %, entered 10 %',
+      threshold: '15',
+    });
+    expect(corrected.searchParams.get('notice')).toBe('transaction_corrected');
+    expect(corrected.searchParams.get('tab')).toBe('history');
+    expect((await tx()).deviationThresholdBps).toBe(1500);
+    expect(
+      await owner.transactionAmendment.findMany({ where: { tenantId: T, transactionId: id } }),
+    ).toMatchObject([{ kind: 'correction', changes: { deviationThresholdBps: { from: 1000, to: 1500 } } }]);
+    const history = (await page(investor, investorA, `/transactions/${id}?tab=history`)).html;
+    expect(history).toContain('Shortfall threshold');
+    expect(history).toMatch(/10%.*→.*15%/);
+
+    // 7. Close: not while principal is outstanding, and only by an administrator.
+    const overview = `/transactions/${id}`;
+    expect(formsWith((await page(admin, prudentAdmin, overview)).html, 'reason')).toHaveLength(0);
+    expect((await page(admin, prudentAdmin, overview)).html).toContain('is still outstanding');
+    expect(
+      (
+        await post(analyst, txPage, record, {
+          amount: '50,000,000',
+          reference: 'RCPT-E2E-2',
+          receivedOn: day(-1),
+        })
+      ).searchParams.get('notice'),
+    ).toBe('repayment_recorded');
+    expect(await outstanding()).toBe(0n);
+    expect(formsWith((await page(admin, analyst, overview)).html, 'reason')).toHaveLength(0);
+    const close = await form(prudentAdmin, overview, 'reason');
+    expect((await post(analyst, overview, close, { reason: 'Fully repaid' })).searchParams.get('error')).toBe(
+      'forbidden',
+    );
+    expect((await tx()).status).toBe('active');
+    expect(
+      (await post(prudentAdmin, overview, close, { reason: 'Fully repaid' })).searchParams.get('notice'),
+    ).toBe('transaction_closed');
+    expect(await tx()).toMatchObject({ status: 'closed', closureReason: 'Fully repaid' });
+
+    // 8. The investor sees it closed, read-only, its access ended by the closure; nothing changes it now.
+    const seen = (await page(investor, investorA, overview)).html;
+    expect(seen).toContain('Fully repaid');
+    expect(seen).toContain('Closed on');
+    expect((await page(investor, investorA, `${overview}?tab=history`)).html).toContain('at closure');
+    expect((await page(admin, prudentAdmin, overview)).html).not.toContain(`${overview}/amend`);
+    expect(
+      (await change({ kind: 'correction', reason: 'late', threshold: '20' })).searchParams.get('error'),
+    ).toBe('transaction_closed');
+    expect((await tx()).deviationThresholdBps).toBe(1500);
   });
 });

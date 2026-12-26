@@ -1,4 +1,5 @@
 import type {
+  AccessGrant,
   ActivityEntry,
   Membership,
   Milestone,
@@ -8,11 +9,14 @@ import type {
   Repayment,
   RiskAlert,
   Transaction,
+  TransactionAmendment,
   TransactionMarket,
 } from '@ark-prudent/contracts';
 export { needsAttention } from '../types.js';
 import type {
+  AccessGrantView,
   ActivityView,
+  AmendmentView,
   AlertView,
   MarketView,
   MilestoneView,
@@ -78,6 +82,7 @@ export function repaymentView(r: Repayment): RepaymentView {
     receivedOn: r.receivedOn,
     kind: r.kind,
     reverses: r.reverses?.repaymentId ?? null,
+    reversalReason: r.reverses?.reason ?? null,
     reversedBy: r.reversedBy?.reference ?? null,
   };
 }
@@ -105,6 +110,70 @@ export function transactionDetail(
       : null,
     repayments: repayments.map(repaymentView),
     closed: t.closed ? { on: day(t.closed.at), by: t.closed.by.name, reason: t.closed.reason } : null,
+    terms: {
+      commodity: t.commodity,
+      unit: t.unit,
+      capitalDeployed: t.capitalDeployed,
+      expectedVolume: t.expectedVolume,
+      procurementPrice: t.procurementPrice,
+      projectedSalePrice: t.projectedSalePrice,
+      startDate: t.startDate,
+      maturityDate: t.maturityDate,
+      deviationThresholdBps: t.deviationThresholdBps,
+    },
+  };
+}
+
+export function accessGrantView(g: AccessGrant): AccessGrantView {
+  return {
+    id: g.id,
+    investor: { id: g.investor.id, name: g.investor.name },
+    agreementReference: g.agreementReference,
+    status: g.status,
+    from: g.effectiveFrom.slice(0, 10),
+    to: g.effectiveTo?.slice(0, 10) ?? null,
+    ended: g.endedAt
+      ? { on: day(g.endedAt), reason: g.endReason, byClosure: g.endKind === 'transaction_closed' }
+      : null,
+  };
+}
+
+const TERM_LABELS: Record<string, string> = {
+  commodity: 'Commodity',
+  unit: 'Unit',
+  capitalDeployed: 'Capital deployed',
+  expectedVolume: 'Expected volume',
+  procurementPrice: 'Procurement price',
+  projectedSalePrice: 'Projected sale price',
+  startDate: 'Start date',
+  maturityDate: 'Maturity date',
+  deviationThresholdBps: 'Shortfall threshold',
+};
+const MONEY_TERMS = new Set(['capitalDeployed', 'procurementPrice', 'projectedSalePrice']);
+
+/** One changed term in words: money in naira, the threshold in percent, everything else as stored. */
+export function termValue(term: string, value: string | number): string {
+  if (MONEY_TERMS.has(term)) return naira(String(value));
+  if (term === 'deviationThresholdBps') return `${Number(value) / 100}%`;
+  if (term === 'expectedVolume') return String(num(String(value)));
+  return String(value);
+}
+
+export function amendmentView(a: TransactionAmendment): AmendmentView {
+  return {
+    id: a.id,
+    sequence: a.sequence,
+    kind: a.kind,
+    reason: a.reason,
+    reference: a.amendmentReference,
+    effectiveDate: a.effectiveDate,
+    changes: Object.entries(a.changes).map(([term, c]) => ({
+      term: TERM_LABELS[term] ?? term,
+      from: termValue(term, c.from),
+      to: termValue(term, c.to),
+    })),
+    by: a.madeBy.name,
+    on: day(a.madeAt),
   };
 }
 

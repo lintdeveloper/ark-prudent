@@ -7,6 +7,7 @@ export { ActivityScreen } from './activity.js';
 export { AlertScreen, AlertsScreen, NewAlertScreen } from './alerts.js';
 export { RecommendationsScreen } from './recommendations.js';
 export { EditMilestoneScreen, MilestoneScreen, MilestonesScreen, NewMilestoneScreen } from './milestones.js';
+export { AmendTransactionScreen, NewTransactionScreen } from './transaction-terms.js';
 export { OrganizationScreen, OrganizationsScreen } from './organizations.js';
 export { AdminOverview, InvesteeOverview, InvestorOverview } from './overview.js';
 export {

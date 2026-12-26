@@ -44,7 +44,9 @@ export const isRevisable = (m: Pick<MilestoneView, 'kind' | 'status'>) =>
 export function nairaInput(kobo: string): string {
   const k = BigInt(kobo);
   const frac = (k % 100n).toString().padStart(2, '0');
-  return frac === '00' ? (k / 100n).toString() : `${k / 100n}.${frac}`;
+  // Grouped, so ₦100m is not misread as ₦10m; parseNaira reads the commas back.
+  const whole = (k / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return frac === '00' ? whole : `${whole}.${frac}`;
 }
 
 export async function MilestonesScreen({

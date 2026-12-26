@@ -36,8 +36,65 @@ export type RepaymentView = {
   receivedOn: string;
   kind: 'repayment' | 'reversal';
   reverses: string | null;
+  /** On a reversal: why the repayment it undoes was wrong. */
+  reversalReason: string | null;
   reversedBy: string | null;
 };
+
+/** Who has contractual sight of a transaction, and how it ended (ADR-033). */
+export type AccessGrantView = {
+  id: string;
+  investor: { id: string; name: string };
+  agreementReference: string;
+  status: 'active' | 'ended';
+  from: string;
+  to: string | null;
+  ended: { on: string; reason: string | null; byClosure: boolean } | null;
+};
+
+/** A correction (a data-entry error, true from the start) or an amendment the parties agreed (ADR-031). */
+export type AmendmentView = {
+  id: string;
+  sequence: number;
+  kind: 'correction' | 'amendment';
+  reason: string | null;
+  reference: string | null;
+  effectiveDate: string | null;
+  /** Each changed term, in words a person reads: "Capital deployed", "₦50,000,000" → "₦60,000,000". */
+  changes: { term: string; from: string; to: string }[];
+  by: string;
+  on: string;
+};
+
+/** A transaction's terms as the API takes them: money in kobo, volume and threshold exact. */
+export type TransactionTerms = {
+  commodity: string;
+  unit: string;
+  capitalDeployed: Kobo;
+  expectedVolume: string;
+  procurementPrice: Kobo;
+  projectedSalePrice: Kobo;
+  startDate: string;
+  maturityDate: string;
+  deviationThresholdBps: number;
+};
+
+export type NewTransactionInput = TransactionTerms & {
+  reference: string;
+  investeeOrganizationId: string;
+  investorOrganizationId: string;
+  agreementReference: string;
+};
+
+export type AmendmentInput =
+  | { kind: 'correction'; reason: string; changes: Partial<TransactionTerms> }
+  | {
+      kind: 'amendment';
+      amendmentReference: string;
+      effectiveDate: string;
+      reason?: string;
+      changes: Partial<TransactionTerms>;
+    };
 
 export type TransactionSummary = {
   id: string;
@@ -71,6 +128,8 @@ export type TransactionDetail = TransactionSummary & {
   verified: VerifiedMetrics;
   repayments: RepaymentView[];
   closed: { on: string; by: string; reason: string } | null;
+  /** The terms exactly as stored, for the amend form (the fields above are rounded for reading). */
+  terms: TransactionTerms;
 };
 
 /** A person as the API cites one: by id (what rules compare) and name (what people read). */
@@ -319,6 +378,13 @@ export const FORM_ERROR_CODES = [
   'target_above_capital',
   'report_not_citable',
   'nothing_changed',
+  'invalid_reference',
+  'invalid_threshold',
+  'maturity_before_start',
+  'maturity_conflict',
+  'start_conflict',
+  'capital_conflict',
+  'amendment_details_required',
 ] as const;
 export type FormErrorCode = (typeof FORM_ERROR_CODES)[number];
 export type ActionError = ErrorCode | FormErrorCode;
@@ -345,6 +411,18 @@ export interface PortalData {
   recommendations(filter?: { transactionId?: string; alertId?: string }): Promise<RecommendationView[]>;
   milestones(filter?: { transactionId?: string }): Promise<MilestoneView[]>;
   milestone(id: string): Promise<MilestoneView | undefined>;
+  accessGrants(transactionId: string): Promise<AccessGrantView[]>;
+  amendments(transactionId: string): Promise<AmendmentView[]>;
+  createTransaction(input: NewTransactionInput): Promise<ActionResult & { id?: string }>;
+  amendTransaction(id: string, input: AmendmentInput): Promise<ActionResult>;
+  /** An administrator closes it once nothing is outstanding or open (ADR-033). */
+  closeTransaction(id: string, reason: string): Promise<ActionResult>;
+  /** A compensating entry for the whole repayment, with its own reference (ADR-034). */
+  reverseRepayment(
+    transactionId: string,
+    repaymentId: string,
+    input: { reference: string; reason: string },
+  ): Promise<ActionResult>;
   market(transactionId: string): Promise<MarketView | undefined>;
   activity(filter?: { transactionId?: string; limit?: number }): Promise<ActivityView[]>;
   organizations(filter?: { type?: OrganizationType }): Promise<OrganizationView[]>;

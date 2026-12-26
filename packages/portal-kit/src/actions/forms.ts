@@ -6,9 +6,12 @@ import type {
   FindingView,
   FormErrorCode,
   Kobo,
+  AmendmentInput,
   MilestoneInput,
   MilestoneRevision,
+  NewTransactionInput,
   ReportContentInput,
+  TransactionTerms,
 } from '../data/types.js';
 
 /**
@@ -361,4 +364,121 @@ export function readConfirmation(form: FormData): Parsed<{ reportId: string; not
   if (!reportId) return fail('missing_fields');
   if (note.length > 2000) return fail('too_long');
   return okay({ reportId, ...(note ? { note } : {}) });
+}
+
+// ── transactions ─────────────────────────────────────────────────────────────────────────────────
+
+const TX_REFERENCE = /^[A-Z0-9][A-Z0-9-]{2,39}$/;
+
+/** A shortfall threshold typed as a percentage ("12.5"), in basis points (1250): 0 to 100 %, two decimals. */
+export function thresholdBps(input: string): number | undefined {
+  const clean = input.replace(/[%\s]/g, '');
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(clean)) return undefined;
+  const [whole, frac = ''] = clean.split('.');
+  const bps = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+  return bps <= 10_000 ? bps : undefined;
+}
+
+type TermsParsed = { ok: true; value: TransactionTerms } | { ok: false; error: FormErrorCode };
+
+/** Every term as the form holds it. Money in naira becomes kobo; the volume is kept exact. */
+function readTerms(form: FormData): TermsParsed {
+  const commodity = field(form, 'commodity').trim();
+  const unit = field(form, 'unit').trim();
+  const startDate = field(form, 'startDate');
+  const maturityDate = field(form, 'maturityDate');
+  if (!commodity || !unit || !isIsoDate(startDate) || !isIsoDate(maturityDate)) return fail('missing_fields');
+  if (commodity.length > 60 || unit.length > 20) return fail('too_long');
+  const capitalDeployed = positiveAmount(field(form, 'capitalDeployed'));
+  const procurementPrice = positiveAmount(field(form, 'procurementPrice'));
+  const projectedSalePrice = positiveAmount(field(form, 'projectedSalePrice'));
+  if (!capitalDeployed || !procurementPrice || !projectedSalePrice) return fail('invalid_amount');
+  const expectedVolume = positiveVolume(field(form, 'expectedVolume'));
+  if (!expectedVolume) return fail('invalid_volume');
+  const deviationThresholdBps = thresholdBps(field(form, 'threshold'));
+  if (deviationThresholdBps === undefined) return fail('invalid_threshold');
+  if (maturityDate < startDate) return fail('maturity_before_start');
+  return okay({
+    commodity,
+    unit,
+    capitalDeployed,
+    expectedVolume,
+    procurementPrice,
+    projectedSalePrice,
+    startDate,
+    maturityDate,
+    deviationThresholdBps,
+  });
+}
+
+/** A new transaction: its reference, both parties, the agreement that gives the investor access, and its terms. */
+export function readNewTransaction(form: FormData): Parsed<NewTransactionInput> {
+  const reference = field(form, 'reference').trim().toUpperCase();
+  const investeeOrganizationId = field(form, 'investeeOrganizationId');
+  const investorOrganizationId = field(form, 'investorOrganizationId');
+  const agreementReference = field(form, 'agreementReference').trim();
+  if (!reference || !investeeOrganizationId || !investorOrganizationId || !agreementReference)
+    return fail('missing_fields');
+  if (!TX_REFERENCE.test(reference)) return fail('invalid_reference');
+  if (agreementReference.length > 80) return fail('too_long');
+  const terms = readTerms(form);
+  if (!terms.ok) return terms;
+  return okay({
+    reference,
+    investeeOrganizationId,
+    investorOrganizationId,
+    agreementReference,
+    ...terms.value,
+  });
+}
+
+/**
+ * A change of terms. The form shows the stored terms and carries them as `was.*`; only what the
+ * person changed is sent. A correction needs its reason; an amendment needs the agreement's
+ * reference and the date it takes effect (ADR-031). Money and volume are compared by value, so
+ * "50,000,000" against a stored kobo amount is no change.
+ */
+export function readTermChange(form: FormData): Parsed<AmendmentInput> {
+  const kind = field(form, 'kind');
+  const reason = field(form, 'reason').trim();
+  if (reason.length > 1000) return fail('too_long');
+  const terms = readTerms(form);
+  if (!terms.ok) return terms;
+  const changes: Partial<TransactionTerms> = {};
+  const next = terms.value;
+  const was = (name: string) => field(form, `was.${name}`);
+  if (next.commodity !== was('commodity')) changes.commodity = next.commodity;
+  if (next.unit !== was('unit')) changes.unit = next.unit;
+  for (const k of ['capitalDeployed', 'procurementPrice', 'projectedSalePrice'] as const)
+    if (BigInt(next[k]) !== BigInt(was(k) || '0')) changes[k] = next[k];
+  if (next.expectedVolume !== positiveVolume(was('expectedVolume')))
+    changes.expectedVolume = next.expectedVolume;
+  if (next.startDate !== was('startDate')) changes.startDate = next.startDate;
+  if (next.maturityDate !== was('maturityDate')) changes.maturityDate = next.maturityDate;
+  if (String(next.deviationThresholdBps) !== was('deviationThresholdBps'))
+    changes.deviationThresholdBps = next.deviationThresholdBps;
+  if (Object.keys(changes).length === 0) return fail('nothing_changed');
+  if (kind === 'correction') return reason ? okay({ kind, reason, changes }) : fail('reason_required');
+  if (kind === 'amendment') {
+    const amendmentReference = field(form, 'amendmentReference').trim();
+    const effectiveDate = field(form, 'effectiveDate');
+    if (!amendmentReference || !isIsoDate(effectiveDate)) return fail('amendment_details_required');
+    if (amendmentReference.length > 80) return fail('too_long');
+    return okay({ kind, amendmentReference, effectiveDate, ...(reason ? { reason } : {}), changes });
+  }
+  return fail('missing_fields');
+}
+
+/** A reversal of a repayment recorded in error: its own reference and why (ADR-034). */
+export function readReversal(
+  form: FormData,
+): Parsed<{ transactionId: string; repaymentId: string; reference: string; reason: string }> {
+  const transactionId = field(form, 'transactionId');
+  const repaymentId = field(form, 'repaymentId');
+  const reference = field(form, 'reference').trim();
+  const reason = field(form, 'reason').trim();
+  if (!transactionId || !repaymentId || !reference) return fail('missing_fields');
+  if (!reason) return fail('reason_required');
+  if (reference.length > 80 || reason.length > 500) return fail('too_long');
+  return okay({ transactionId, repaymentId, reference, reason });
 }
