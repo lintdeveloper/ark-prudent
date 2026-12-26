@@ -46,6 +46,7 @@ beforeAll(async () => {
     LOG_LEVEL: 'warn',
     PORT: String(PORT),
     DATABASE_URL: process.env.DATABASE_URL,
+    AUTH_DATABASE_URL: process.env.AUTH_DATABASE_URL,
     AUTH_SECRET: 'e2e-members-secret-0123456789abcdefghijklmnopq',
     AUTH_RATE_LIMIT_PER_IP: '10000',
   });
@@ -71,13 +72,13 @@ describe('managing people', () => {
       statusChangedAt: expect.any(String) as unknown,
     });
 
-    // The session they held is gone, and signing in again gets them nowhere.
+    // The session they held is gone, and signing in again is refused as a wrong password is, with
+    // no session row written (ADR-036).
     expect(await sessionsOf('investor-a')).toBe(0);
     expect((await call('investor-a', '/v1/me')).status).toBe(401);
     client.forget(sampleUserEmail(T, 'investor-a'));
-    const refused = await call('investor-a', '/v1/transactions');
-    expect(refused.status).toBe(403);
-    expect(refused.body.code).toBe('membership_inactive');
+    await expect(call('investor-a', '/v1/transactions')).rejects.toThrow(/401 .*invalid_credentials/);
+    expect(await sessionsOf('investor-a')).toBe(0);
 
     const back = await post('prudent-admin', `/v1/memberships/${membershipOf('investor-a')}/reactivate`, {
       reason: 'Confirmed with Investor A',
@@ -132,10 +133,11 @@ describe('managing people', () => {
     });
     expect(invite.status, JSON.stringify(invite.body)).toBe(409);
     expect(invite.body.code).toBe('already_member');
-    // Their session is revoked; signing in again is refused at the membership.
+    // Their session is revoked, and signing in again is refused exactly as a wrong password is
+    // (ADR-036): nothing tells a caller that the account exists but has ended.
     expect((await call('horizon-user', '/v1/transactions')).status).toBe(401);
     client.forget(sampleUserEmail(T, 'horizon-user'));
-    expect((await call('horizon-user', '/v1/transactions')).body.code).toBe('membership_inactive');
+    await expect(call('horizon-user', '/v1/transactions')).rejects.toThrow(/401 .*invalid_credentials/);
   });
 
   it('is done only by an administrator, never to themselves, and is audited', async () => {

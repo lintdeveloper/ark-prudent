@@ -21,8 +21,12 @@ cp apps/prudent-worker/.env.example apps/prudent-worker/.env
 for p in prudent-admin-portal investor-portal investee-portal; do cp apps/$p/.env.example apps/$p/.env.local; done
 # Replace the change-me passwords in .env AND in the DATABASE_URLs of the app env files (they must match).
 
-# 3. PostgreSQL 17 (digest-pinned), on 127.0.0.1:5434. The first start creates the prudent_app and
-#    prudent_worker login roles from the passwords in .env.
+# 3. PostgreSQL 17 (digest-pinned), on 127.0.0.1:5434. The first start creates the prudent_app,
+#    prudent_worker and prudent_auth login roles from the passwords in .env.
+#    An EXISTING volume, created before S1/session-21, has no prudent_auth login: create it once
+#    (the migrations create it NOLOGIN if it is missing; this gives it a login):
+#      psql "$MIGRATION_DATABASE_URL" -c "ALTER ROLE prudent_auth LOGIN PASSWORD '<PRUDENT_AUTH_PASSWORD>'"
+#    or, before migrating: CREATE ROLE prudent_auth LOGIN PASSWORD '<…>' NOSUPERUSER NOBYPASSRLS;
 pnpm infra:up
 
 # 4. Migrations, run as the schema owner (MIGRATION_DATABASE_URL).
@@ -63,47 +67,52 @@ A portal started without the API still loads, and shows the platform as unreacha
 | `POSTGRES_OWNER_PASSWORD` | **yes**                  | Schema owner. Compose refuses to start without it        |
 | `PRUDENT_APP_PASSWORD`    | **yes**                  | `prudent_app` login (API runtime)                        |
 | `PRUDENT_WORKER_PASSWORD` | **yes**                  | `prudent_worker` login (worker runtime)                  |
+| `PRUDENT_AUTH_PASSWORD`   | **yes**                  | `prudent_auth` login (Better Auth only, ADR-036)         |
 | `MIGRATION_DATABASE_URL`  | for migrations and tests | Owner URL. Used **only** by migrations and test fixtures |
 | `DATABASE_URL`            | for tests                | `prudent_app` URL                                        |
 | `WORKER_DATABASE_URL`     | for tests                | `prudent_worker` URL                                     |
+| `AUTH_DATABASE_URL`       | for tests                | `prudent_auth` URL                                       |
 
 ### `apps/prudent-platform/.env`
 
-| Variable                                       | Required                                          | Default                                   | Notes                                                                                                                             |
-| ---------------------------------------------- | ------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`                                      | **yes**                                           | none, by design                           | `development` · `test` · `staging` · `production`                                                                                 |
-| `PORT`                                         | **yes**                                           | —                                         | 3100 locally                                                                                                                      |
-| `DATABASE_URL`                                 | **yes**                                           | —                                         | Must be the `prudent_app` role, never the owner                                                                                   |
-| `LOG_LEVEL`                                    | no                                                | `info`                                    |                                                                                                                                   |
-| `DB_POOL_MAX`                                  | no                                                | 10                                        |                                                                                                                                   |
-| `OPENAPI_ENABLED`                              | no                                                | `false`                                   | Literal `true`/`false`. Refused in production                                                                                     |
-| `EVIDENCE_DIR`                                 | no                                                | `var/evidence`                            | Where evidence files are kept, relative to the API's working directory. Deployed, a persistent volume; one API instance (ADR-026) |
-| `CORS_ORIGINS`                                 | no                                                | none                                      | Comma-separated portal origins                                                                                                    |
-| `AUTH_SECRET`                                  | **yes**                                           | —                                         | At least 32 characters. Signs session tokens (ADR-013). Generate one: `openssl rand -base64 48`                                   |
-| `API_PUBLIC_URL`                               | no                                                | `http://localhost:3100`                   | Better Auth's base URL                                                                                                            |
-| `PORTAL_URL_ADMIN` / `_INVESTOR` / `_INVESTEE` | no (https **required** in staging and production) | `http://localhost:3101` / `3102` / `3103` | Where invitation and reset links point; never taken from the request                                                              |
-| `PORTAL_KEYS`                                  | **in staging and production**                     | —                                         | Comma-separated, each ≥ 32 characters. A request carrying one as `x-portal-key` may set `x-forwarded-for`                         |
-| `SESSION_IDLE_MINUTES`                         | no                                                | 30                                        | Sliding expiry                                                                                                                    |
-| `SESSION_ABSOLUTE_HOURS`                       | no                                                | 8                                         | Sessions older than this are refused and deleted                                                                                  |
-| `AUTH_RATE_LIMIT_PER_IP`                       | no                                                | 30                                        | Sign-in attempts per IP per minute (the per-account limit is fixed at 10 per 15 minutes)                                          |
+| Variable                                       | Required                                          | Default                                   | Notes                                                                                                                                                             |
+| ---------------------------------------------- | ------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                                      | **yes**                                           | none, by design                           | `development` · `test` · `staging` · `production`                                                                                                                 |
+| `PORT`                                         | **yes**                                           | —                                         | 3100 locally                                                                                                                                                      |
+| `DATABASE_URL`                                 | **yes**                                           | —                                         | Must be the `prudent_app` role, never the owner. Staging and production: `sslmode=verify-full` (ADR-037)                                                          |
+| `AUTH_DATABASE_URL`                            | **yes**                                           | —                                         | The `prudent_auth` role, used only by Better Auth (ADR-036). Refused if it is the same role as `DATABASE_URL`; verify-full deployed                               |
+| `LOG_LEVEL`                                    | no                                                | `info`                                    |                                                                                                                                                                   |
+| `DB_POOL_MAX`                                  | no                                                | 10                                        |                                                                                                                                                                   |
+| `OPENAPI_ENABLED`                              | no                                                | `false`                                   | Literal `true`/`false`. Refused in production                                                                                                                     |
+| `EVIDENCE_DIR`                                 | no                                                | `var/evidence`                            | Where evidence files are kept, relative to the API's working directory. Development and test only: staging and production require `EVIDENCE_STORAGE=s3` (ADR-037) |
+| `CORS_ORIGINS`                                 | no                                                | none                                      | Comma-separated portal origins; each https in staging and production                                                                                              |
+| `AUTH_SECRET`                                  | **yes**                                           | —                                         | At least 32 characters. Signs session tokens (ADR-013). Generate one: `openssl rand -base64 48`                                                                   |
+| `API_PUBLIC_URL`                               | no                                                | `http://localhost:3100`                   | Better Auth's base URL                                                                                                                                            |
+| `PORTAL_URL_ADMIN` / `_INVESTOR` / `_INVESTEE` | no (https **required** in staging and production) | `http://localhost:3101` / `3102` / `3103` | Where invitation and reset links point; never taken from the request                                                                                              |
+| `PORTAL_KEYS`                                  | **in staging and production**                     | —                                         | Comma-separated, each ≥ 32 characters. A request carrying one as `x-portal-key` may set `x-forwarded-for`                                                         |
+| `SESSION_IDLE_MINUTES`                         | no                                                | 30                                        | Sliding expiry                                                                                                                                                    |
+| `SESSION_ABSOLUTE_HOURS`                       | no                                                | 8                                         | Sessions older than this are refused and deleted                                                                                                                  |
+| `AUTH_RATE_LIMIT_PER_IP`                       | no                                                | 30                                        | Requests per IP per minute on each public auth route (the per-account sign-in limit is fixed at 10 per 15 minutes)                                                |
 
 ### `apps/prudent-worker/.env`
 
-| Variable                  | Required                        | Default                                                         |
-| ------------------------- | ------------------------------- | --------------------------------------------------------------- |
-| `APP_ENV`                 | **yes**                         | —                                                               |
-| `DATABASE_URL`            | **yes** (`prudent_worker` role) | —                                                               |
-| `OUTBOX_POLL_INTERVAL_MS` | no                              | 1000                                                            |
-| `OUTBOX_BATCH_SIZE`       | no                              | 50                                                              |
-| `OUTBOX_LEASE_MS`         | no                              | 30000                                                           |
-| `OUTBOX_MAX_ATTEMPTS`     | no                              | 8                                                               |
-| `SHUTDOWN_GRACE_MS`       | no                              | 20000                                                           |
-| `WORKER_ID`               | no                              | `hostname:pid`                                                  |
-| `WORKER_HEARTBEAT_FILE`   | no                              | `/tmp/prudent-worker.heartbeat`                                 |
-| `MARKET_DATA_MODE`        | no                              | `live`; `snapshot` = recorded responses only, no network; `off` |
-| `MARKET_POLL_INTERVAL_MS` | no                              | 900000 (15 min); each series is fetched by its own cadence      |
-| `SMTP_URL`                | **in staging and production**   | `smtp://127.0.0.1:1025` (Mailpit) in development and test       |
-| `MAIL_FROM`               | no                              | `Ark Prudent <no-reply@demo.arkprudent.app>`                    |
+| Variable                       | Required                        | Default                                                                                                              |
+| ------------------------------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                      | **yes**                         | —                                                                                                                    |
+| `DATABASE_URL`                 | **yes** (`prudent_worker` role) | —; `sslmode=verify-full` in staging and production (ADR-037)                                                         |
+| `OUTBOX_POLL_INTERVAL_MS`      | no                              | 1000                                                                                                                 |
+| `OUTBOX_BATCH_SIZE`            | no                              | 50                                                                                                                   |
+| `OUTBOX_LEASE_MS`              | no                              | 30000                                                                                                                |
+| `OUTBOX_MAX_ATTEMPTS`          | no                              | 8                                                                                                                    |
+| `SHUTDOWN_GRACE_MS`            | no                              | 20000                                                                                                                |
+| `WORKER_ID`                    | no                              | `hostname:pid`                                                                                                       |
+| `WORKER_HEARTBEAT_FILE`        | no                              | `/tmp/prudent-worker.heartbeat`                                                                                      |
+| `MARKET_DATA_MODE`             | no                              | `live`; `snapshot` = recorded responses only, no network; `off`                                                      |
+| `MARKET_POLL_INTERVAL_MS`      | no                              | 900000 (15 min); each series is fetched by its own cadence                                                           |
+| `SMTP_URL`                     | **in staging and production**   | `smtp://127.0.0.1:1025` (Mailpit) in development and test. Deployed: `smtps://`, or `smtp://` with `requireTLS=true` |
+| `RATE_LIMIT_SWEEP_INTERVAL_MS` | no                              | 600000 (10 min); `0` turns the sweep off (ADR-036)                                                                   |
+| `RATE_LIMIT_SWEEP_BATCH`       | no                              | 1000 per batch (max 5000), at most 10 batches a run                                                                  |
+| `MAIL_FROM`                    | no                              | `Ark Prudent <no-reply@demo.arkprudent.app>`                                                                         |
 
 ### `apps/<portal>/.env.local`
 

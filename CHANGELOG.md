@@ -6,6 +6,44 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-21: security residual closure (ADR-036, ADR-037)
+
+- **Fixed: the API role could read every tenant's password hashes and session tokens.** A new
+  role, `prudent_auth`, is the only one with any privilege on the four authentication tables;
+  Better Auth connects as it (`AUTH_DATABASE_URL`, required, a different role from
+  `DATABASE_URL`). What the rest of the API needs from those tables goes through five narrow
+  SECURITY DEFINER functions, each tenant-bound and returning no rows
+  (`20270108090000_auth_role_isolation`).
+- **Fixed: organization and audit reads failed open.** With a tenant but no organization in scope,
+  the `organizations` and `audit_events` policies admitted the whole tenant. They now admit
+  nothing; the flows that relied on it carry their scope (`20270108100000`).
+- **Fixed: suspended, ended and archived people could still sign in and receive reset links.**
+  Sign-in now answers `401 invalid_credentials` (as for a wrong password). A reset request answers
+  `200` and sends nothing (as for an unknown email). Suspending or ending a membership, and
+  suspending or archiving an organization, end the affected sessions and unused links at once. A
+  completed reset retires the other outstanding links.
+- **Fixed: a stranger could block someone's password resets for an hour.** The per-email limit is
+  now per email _per caller_ (429 + `Retry-After` for that caller only), plus a silent cap of three
+  links per account an hour.
+- **Reset requests take the same path for every email.** Only the caller's own counters are awaited;
+  the lookup, token and email happen afterwards, in a bounded background queue.
+- **Expired rate-limit buckets are swept** by the worker: bounded batches, skip-locked, 24-hour
+  retention (`20270108110000`). Its first body could delete past its bound under one query plan,
+  and was corrected before merge (`20270108120000`).
+- **Staging and production refuse insecure transport at boot:**
+  - database URLs without `sslmode=verify-full`;
+  - evidence on local disk;
+  - `http` CORS origins and S3 endpoint;
+  - plain SMTP.
+
+  The server must also report each database connection as TLS 1.2+, at boot and on every readiness
+  probe. `/health/ready` now checks the authentication connection too (`checks.authDatabase`).
+
+- **Migrations are proven to apply without superuser** (`pnpm db:check-privileges`, in CI). An HSTS
+  acceptance check for the deployed edge, `scripts/check-hsts.mjs`, has its rules tested in CI.
+- **Deployment:** a third database login, `prudent_auth`, must exist before this version starts.
+  For an existing local volume, see `docs/development/local-setup.md`.
+
 ### S1/session-20: security verification
 
 - **Fixed: parallel sign-in guesses outran the per-account limit.** The limit was checked, then

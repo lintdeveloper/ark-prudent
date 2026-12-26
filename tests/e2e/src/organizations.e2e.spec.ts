@@ -87,6 +87,7 @@ beforeAll(async () => {
     LOG_LEVEL: 'warn',
     PORT: String(PORT),
     DATABASE_URL: process.env.DATABASE_URL,
+    AUTH_DATABASE_URL: process.env.AUTH_DATABASE_URL,
     AUTH_SECRET: 'e2e-orgs-secret-0123456789abcdefghijklmnopqrstu',
     PORTAL_URL_ADMIN: 'https://admin.e2e.test',
     PORTAL_URL_INVESTOR: 'https://investor.e2e.test',
@@ -396,8 +397,12 @@ describe('A11: Prudent creates and manages investees, investors and transaction 
     const again = await post('prudent-admin', `/v1/organizations/${kanoId}/suspend`, { reason: 'r' });
     expect([again.status, again.body.code]).toEqual([409, 'organization_status_unchanged']);
 
+    // Suspending the organization ends its members' sessions, and they cannot sign in again until
+    // it is reactivated (ADR-036).
     const locked = await asKano('GET', '/v1/me');
-    expect([locked.status, locked.body.code]).toEqual([403, 'membership_inactive']);
+    expect([locked.status, locked.body.code]).toEqual([401, 'unauthenticated']);
+    client.forget(KANO_EMAIL);
+    await expect(asKano('GET', '/v1/me')).rejects.toThrow(/401 .*invalid_credentials/);
     const refused = await post('prudent-analyst', '/v1/transactions', {
       reference: 'TX-KANO-SOY',
       investeeOrganizationId: kanoId,

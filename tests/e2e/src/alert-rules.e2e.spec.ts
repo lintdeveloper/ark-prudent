@@ -86,6 +86,7 @@ beforeAll(async () => {
     LOG_LEVEL: 'warn',
     PORT: String(PORT),
     DATABASE_URL: process.env.DATABASE_URL,
+    AUTH_DATABASE_URL: process.env.AUTH_DATABASE_URL,
     AUTH_SECRET: 'e2e-alert-rules-secret-0123456789abcdefghijklm',
     AUTH_RATE_LIMIT_PER_IP: '10000',
     ALERT_SWEEP_INTERVAL_SECONDS: '0',
@@ -360,7 +361,7 @@ describe('evaluation', () => {
       expect((await send('POST', key, '/v1/alerts/evaluate')).status).toBe(403);
   });
 
-  it('runs on its own schedule for every tenant', { timeout: 90_000 }, async () => {
+  it('runs on its own schedule for every tenant', { timeout: 600_000 }, async () => {
     const res = await owner.$executeRaw`
       INSERT INTO milestones (id, tenant_id, transaction_id, kind, title, due_date, status, created_by_user_id)
       SELECT ${randomUUID()}::uuid, t.tenant_id, t.id, 'activity', 'Insurance certificate', '2026-11-20', 'open', u.id
@@ -372,14 +373,19 @@ describe('evaluation', () => {
       LOG_LEVEL: 'warn',
       PORT: String(SWEEP_PORT),
       DATABASE_URL: process.env.DATABASE_URL,
+      AUTH_DATABASE_URL: process.env.AUTH_DATABASE_URL,
       AUTH_SECRET: 'e2e-alert-sweep-secret-0123456789abcdefghijklm',
       AUTH_RATE_LIMIT_PER_IP: '10000',
       ALERT_SWEEP_INTERVAL_SECONDS: '1',
     });
     await waitFor(httpOk(`http://127.0.0.1:${SWEEP_PORT}/health/live`), 'sweeping API');
     let found: { status: string; severity: string }[] = [];
-    // A pass covers every tenant in the database; a shared test database holds many.
-    for (let i = 0; i < 240 && found.length === 0; i++) {
+    // A pass covers every tenant in the database, and a long-lived local test database holds
+    // thousands (measured: 3,064 tenants in 114 s, about 37 ms each). A fixed 60 s wait failed
+    // there while the sweep itself was fine, so the wait scales with the tenant count.
+    const [count] = await owner.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM tenants`;
+    const deadline = Date.now() + Math.max(60_000, Number(count!.n) * 80);
+    while (Date.now() < deadline && found.length === 0) {
       await new Promise((r) => setTimeout(r, 250));
       found = await rows(T2, 'milestone_overdue');
     }

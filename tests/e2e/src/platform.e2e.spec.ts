@@ -10,6 +10,7 @@ const env = (over: Record<string, string | undefined> = {}) => ({
   PORT: String(PORT),
   LOG_LEVEL: 'warn',
   DATABASE_URL: process.env.DATABASE_URL,
+  AUTH_DATABASE_URL: process.env.AUTH_DATABASE_URL,
   OPENAPI_ENABLED: 'true',
   AUTH_SECRET: 'e2e-platform-secret-0123456789abcdefghijklmno',
   ...over,
@@ -34,10 +35,12 @@ describe('prudent-platform (built artefact, real database)', () => {
     });
   });
 
-  it('readiness checks PostgreSQL', async () => {
+  it('readiness checks both PostgreSQL connections: the API role and the authentication role', async () => {
     const res = await fetch(`${BASE}/health/ready`);
     expect(res.status).toBe(200);
-    expect(HealthStatusSchema.parse(await res.json()).checks.database).toMatchObject({ status: 'up' });
+    const { checks } = HealthStatusSchema.parse(await res.json());
+    expect(checks.database).toMatchObject({ status: 'up' });
+    expect(checks.authDatabase).toMatchObject({ status: 'up' });
   });
 
   it('echoes a safe correlation id and replaces an unsafe one', async () => {
@@ -138,6 +141,25 @@ describe('prudent-platform failure modes', () => {
       expect(HealthStatusSchema.parse(await ready.json())).toMatchObject({
         status: 'unavailable',
         checks: { database: { status: 'down' } },
+      });
+    } finally {
+      await p.stop();
+    }
+  });
+
+  it('reports NOT ready when only the authentication connection is down (ADR-036)', async () => {
+    const port = 3216;
+    const p = startProcess(
+      ENTRY,
+      env({ PORT: String(port), AUTH_DATABASE_URL: 'postgresql://prudent_auth:y@127.0.0.1:1/none' }),
+    );
+    try {
+      await waitFor(httpOk(`http://127.0.0.1:${port}/health/live`), 'third instance');
+      const ready = await fetch(`http://127.0.0.1:${port}/health/ready`);
+      expect(ready.status).toBe(503);
+      expect(HealthStatusSchema.parse(await ready.json())).toMatchObject({
+        status: 'unavailable',
+        checks: { database: { status: 'up' }, authDatabase: { status: 'down', reason: 'unreachable' } },
       });
     } finally {
       await p.stop();

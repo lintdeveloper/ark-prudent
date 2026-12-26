@@ -9,6 +9,9 @@ export const app = (max = 5): DatabaseClient =>
   });
 export const worker = (): DatabaseClient =>
   createDatabaseClient({ connectionString: process.env.WORKER_DATABASE_URL!, applicationName: 'it-worker' });
+/** prudent_auth: Better Auth's role, the only one with any privilege on the auth tables (ADR-036). */
+export const authRole = (): DatabaseClient =>
+  createDatabaseClient({ connectionString: process.env.AUTH_DATABASE_URL!, applicationName: 'it-auth' });
 export const owner = (): DatabaseClient =>
   createDatabaseClient({
     connectionString: process.env.MIGRATION_DATABASE_URL!,

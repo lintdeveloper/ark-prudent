@@ -154,6 +154,7 @@ beforeAll(async () => {
     LOG_LEVEL: 'warn',
     PORT: String(PORT),
     DATABASE_URL: process.env.DATABASE_URL,
+    AUTH_DATABASE_URL: process.env.AUTH_DATABASE_URL,
     AUTH_SECRET: 'e2e-closure-secret-0123456789abcdefghijklmnopq',
     AUTH_RATE_LIMIT_PER_IP: '10000',
     ALERT_SWEEP_INTERVAL_SECONDS: '0',

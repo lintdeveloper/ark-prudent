@@ -1,8 +1,9 @@
 # ADR-023: Organizations, memberships and record-level access inside a tenant
 
-**Status:** Accepted — built in S1/session-5, amended in S1/session-7, accepted by the owner in S1/session-9; merged to develop, not deployed yet; amended by ADR-032 and ADR-033
+**Status:** Accepted — built in S1/session-5, amended in S1/session-7, accepted by the owner in S1/session-9; merged to develop, not deployed yet; amended by ADR-032, ADR-033 and ADR-036
 **Amended by ADR-032:** memberships can be suspended, reactivated, ended and change role, guarded by the database.
 **Amended by ADR-033:** a grant records how it ended (`end_kind`); a grant ended by closing the transaction leaves its investor read-only sight of it. "Ending investor access" below still holds; the visibility rule gains that one clause.
+**Amended by ADR-036:** with a tenant but no organization in scope, `organizations` and `audit_events` admit nothing (the `prudent_current_org() IS NULL` fallback is removed).
 **Date:** 2026-12-24 · **Session:** S1/session-5
 **Supersedes / amends:** amended in S1/session-7 (an organization's `kind` with uppercase values became `type` with lowercase values, migration `20261227090000_organization_type`; this ADR is updated to the new names, and the decisions are unchanged); amended by ADR-013 (S1/session-6, built: sessions carry no roles, so the `role_mismatch` cross-check below is retired and route roles come from the membership); amends ADR-007 (adds a second, record-level layer under the tenant boundary)
 and ADR-013 (the organization comes from the database, never from a token or request field)

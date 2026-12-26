@@ -83,6 +83,7 @@ beforeAll(async () => {
     LOG_LEVEL: 'warn',
     PORT: String(PORT),
     DATABASE_URL: process.env.DATABASE_URL,
+    AUTH_DATABASE_URL: process.env.AUTH_DATABASE_URL,
     AUTH_SECRET: 'e2e-bucket-secret-0123456789abcdefghijklmnopqrs',
     AUTH_RATE_LIMIT_PER_IP: '10000',
     // No EVIDENCE_DIR: if the API fell back to disk, nothing would reach the bucket and this fails.

@@ -4,6 +4,7 @@ import { betterAuth } from 'better-auth';
 import { bearer } from 'better-auth/plugins';
 import type { Pool } from 'pg';
 import type { PlatformConfig } from '../../../config/config';
+import type { AuthAccessPolicy } from './auth-access-policy';
 import type { PasswordResetMailer } from './password-reset-mailer';
 import { RESET_LINK_TTL_SECONDS } from './password-reset-mailer';
 
@@ -23,9 +24,19 @@ export const CLIENT_IP_HEADER = 'x-prudent-client-ip';
  *   the 8 h absolute limit Better Auth does not have is enforced by our guard;
  * - a password reset revokes every session (off by default);
  * - reset tokens are stored hashed (plain by default);
- * - telemetry off; the only plugin is `bearer`, with signed tokens required.
+ * - telemetry off; the only plugin is `bearer`, with signed tokens required;
+ * - database hooks (S1/session-21): no session and no reset token for a login whose person,
+ *   membership or organization is inactive, and a per-account cap on reset links; a completed
+ *   reset retires every other outstanding link (AuthAccessPolicy).
+ *
+ * `pool` connects as prudent_auth, the only role with any privilege on the auth tables (ADR-036).
  */
-export function createAuth(config: PlatformConfig, pool: Pool, mailer: PasswordResetMailer) {
+export function createAuth(
+  config: PlatformConfig,
+  pool: Pool,
+  mailer: PasswordResetMailer,
+  policy: AuthAccessPolicy,
+) {
   return betterAuth({
     appName: 'Ark Prudent',
     secret: config.AUTH_SECRET,
@@ -44,6 +55,22 @@ export function createAuth(config: PlatformConfig, pool: Pool, mailer: PasswordR
       resetPasswordTokenExpiresIn: RESET_LINK_TTL_SECONDS,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: ({ user, token }) => mailer.queue(user, token),
+      onPasswordReset: ({ user }) => policy.afterPasswordReset(user.id),
+    },
+    databaseHooks: {
+      // `false` vetoes the insert: sign-in then fails as UNAUTHORIZED, which the session issuer
+      // answers exactly like a wrong password; a vetoed reset token is no token and no email.
+      session: {
+        create: {
+          before: async (session) => ((await policy.mayHoldSession(session.userId)) ? undefined : false),
+        },
+      },
+      verification: {
+        create: {
+          before: async (verification) =>
+            (await policy.mayIssueResetLink(verification.value)) ? undefined : false,
+        },
+      },
     },
     session: {
       modelName: 'auth_session',

@@ -1,6 +1,8 @@
 # ADR-007: Tenant isolation is row-level security, separate roles and a transaction-local tenant
 
-**Status:** Accepted — built in S1/session-1; amended by ADR-023
+**Status:** Accepted — built in S1/session-1; amended by ADR-023, ADR-036 and ADR-037
+**Amended by ADR-036:** a third runtime role, `prudent_auth`, alone may touch the authentication tables; `prudent_app` has no access to them.
+**Amended by ADR-037:** when deployed, the migration owner is a non-superuser deployer, not the bootstrap superuser.
 **Date:** 2026-12-24 · **Session:** S1/session-1
 
 - **Decision:**

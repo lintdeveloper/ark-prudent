@@ -13,6 +13,7 @@ import {
   naira,
   sampleOrgId,
   sampleTransactionId,
+  sampleUserId,
   seedSampleData,
 } from '@ark-prudent/database';
 import { type Started, httpOk, startProcess, waitFor } from './processes';
@@ -56,6 +57,7 @@ beforeAll(async () => {
     LOG_LEVEL: 'warn',
     PORT: String(PORT),
     DATABASE_URL: process.env.DATABASE_URL,
+    AUTH_DATABASE_URL: process.env.AUTH_DATABASE_URL,
     AUTH_SECRET: 'e2e-monitoring-secret-0123456789abcdefghijklmnop',
     // Every test signs in from 127.0.0.1; the per-IP limit has its own e2e in auth.e2e.spec.ts.
     AUTH_RATE_LIMIT_PER_IP: '10000',
@@ -164,23 +166,32 @@ describe('the caller cannot choose its own organization', () => {
     );
   });
 
-  it('8. a user with no membership is denied', async () => {
+  it('8. a user with no membership cannot sign in, and is told only that the credentials are wrong', async () => {
+    // ADR-036: a session is created only for a person with an active membership in an active
+    // organization, so the guard's `membership_required` is now a second line, not the first.
     const stranger = `stranger.${randomUUID().slice(0, 8)}@x.test`;
     await createLogin(owner, T1, stranger);
-    const res = await client.asEmail(stranger, '/v1/transactions');
-    expect([res.status, code(res.body)]).toEqual([403, 'membership_required']);
+    await expect(client.asEmail(stranger, '/v1/transactions')).rejects.toThrow(/401 .*invalid_credentials/);
     const noMembership = `no-membership.${randomUUID().slice(0, 8)}@x.test`;
     await createLogin(owner, T1, noMembership, { id: randomUUID(), displayName: 'No Membership' });
-    const me = await client.asEmail(noMembership, '/v1/me');
-    expect([me.status, code(me.body)]).toEqual([403, 'membership_required']);
+    await expect(client.asEmail(noMembership, '/v1/me')).rejects.toThrow(/401 .*invalid_credentials/);
   });
 
-  it('9. a suspended membership is denied, and the session can still sign itself out', async () => {
+  it("9. a membership suspended behind the API's back is still denied per request, and the session can sign itself out", async () => {
+    // The lifecycle routes end sessions when they suspend (ADR-036). This suspends by a direct
+    // write, which ends nothing, to prove the guard still reads the membership on every request.
     const userId = randomUUID();
+    const membershipId = randomUUID();
     const email = `suspended.${randomUUID().slice(0, 8)}@x.test`;
     await createLogin(owner, T1, email, { id: userId, displayName: 'Suspended' });
-    await owner.$executeRaw`INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_type, role, status)
-      VALUES (${randomUUID()}::uuid, ${T1}::uuid, ${userId}::uuid, ${sampleOrgId(T1, 'investor-a')}::uuid, 'investor', 'investor', 'suspended')`;
+    await owner.$executeRaw`INSERT INTO organization_memberships (id, tenant_id, user_id, organization_id, organization_type, role, effective_from)
+      VALUES (${membershipId}::uuid, ${T1}::uuid, ${userId}::uuid, ${sampleOrgId(T1, 'investor-a')}::uuid, 'investor', 'investor', now() - interval '1 day')`;
+    expect((await client.asEmail(email, '/v1/me')).status).toBe(200);
+    await owner.$executeRaw`
+      UPDATE organization_memberships
+         SET status = 'suspended', status_changed_at = now(), status_reason = 'Direct write in a test',
+             status_changed_by_user_id = ${sampleUserId(T1, 'prudent-admin')}::uuid
+       WHERE id = ${membershipId}::uuid`;
     const res = await client.asEmail(email, '/v1/transactions');
     expect([res.status, code(res.body)]).toEqual([403, 'membership_inactive']);
     expect((await client.asEmail(email, '/v1/auth/sign-out', { method: 'POST' })).status).toBe(200);

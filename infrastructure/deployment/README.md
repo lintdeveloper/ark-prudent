@@ -10,10 +10,38 @@ Each application produces its own artefact and is deployed on its own. **Hosting
 
 ## Before a first deployed environment
 
-These are prerequisites, not options:
+These are prerequisites, not options. The rules and their reasons are in ADR-036 and ADR-037; the
+acceptance test to run on the chosen host is at the end of ADR-037.
 
-1. **Migrations** run as a one-off job with the owner credential (`pnpm db:migrate`) **before** new app versions start. The apps never hold the owner credential.
-2. **Runtime roles** `prudent_app` and `prudent_worker` are created by infrastructure code with login passwords from a secret manager. Locally, `infrastructure/docker/postgres/init-roles.sh` does this.
-3. **Secrets** come from a secret manager, never `.env` files.
-4. `APP_ENV=staging|production` requires `AUTH_ISSUER` and `AUTH_JWKS_URL`. The API refuses to boot without them.
-5. **Data residency.** Confirm the database region before production data arrives.
+1. **Bootstrap (privileged, once per database), by infrastructure code:**
+   - create the runtime login roles `prudent_app`, `prudent_worker` and `prudent_auth`, with
+     passwords from the secret manager;
+   - create a deployer role: `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`;
+   - create the database **owned by the deployer**, then
+     `REVOKE CREATE ON SCHEMA public FROM PUBLIC`.
+
+   Locally, `infrastructure/docker/postgres/init-roles.sh` creates the runtime roles.
+
+2. **Migrations** run as a one-off job, **as the deployer** (`MIGRATION_DATABASE_URL`), **before**
+   new app versions start (`pnpm db:migrate`). The apps never hold this credential.
+   `pnpm db:check-privileges` proves the migrations apply without superuser; CI runs it.
+3. **Secrets** come from a secret manager, injected as environment variables at start; never
+   `.env` files, never baked into an image. ADR-037 §2 lists each secret, the process that needs
+   it, and how to rotate and recover it.
+4. **Configuration in staging and production.** Each process refuses to boot, naming the key and
+   never its value, unless all of these hold:
+   - every database URL has `sslmode=verify-full`;
+   - `AUTH_DATABASE_URL` is the `prudent_auth` role, not the API's;
+   - `EVIDENCE_STORAGE=s3`, with an `https` `S3_ENDPOINT`;
+   - CORS origins, the public URL and the portal URLs are `https`;
+   - `AUTH_SECRET` and `PORTAL_KEYS` are random, not placeholders;
+   - the worker's `SMTP_URL` uses TLS.
+
+   The API's `/health/ready` also requires both of its database connections to report TLS 1.2+.
+
+5. **TLS terminator and HSTS.** The edge in front of the API and the portals sends
+   `Strict-Transport-Security: max-age=31536000` over HTTPS and permanently redirects plain HTTP.
+   Add `includeSubDomains` only once every subdomain is HTTPS. Verify with
+   `node scripts/check-hsts.mjs https://<api> https://<admin> https://<investor> https://<investee>`.
+   The API does not set HSTS.
+6. **Data residency.** Confirm the database region before production data arrives.

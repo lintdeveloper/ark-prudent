@@ -2,9 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import {
   appendAuditEvent,
+  organizationScope,
   readAuditTrail,
   tenantScope,
   verifyAuditTrail,
+  withOrganizationTx,
   withTenantTx,
 } from '@ark-prudent/database';
 import { app, newTenant, owner } from './clients';
@@ -12,9 +14,12 @@ import { app, newTenant, owner } from './clients';
 const ownerDb = owner();
 const appDb = app(10);
 let tenant: string;
+const prudentOrg = randomUUID();
 
 beforeAll(async () => {
   tenant = await newTenant(ownerDb, 'audit');
+  await ownerDb.$executeRaw`
+    INSERT INTO organizations (id, tenant_id, type, name) VALUES (${prudentOrg}::uuid, ${tenant}::uuid, 'prudent', 'Prudent')`;
 });
 afterAll(async () => {
   await Promise.all([ownerDb.$disconnect(), appDb.$disconnect()]);
@@ -24,7 +29,14 @@ const append = (eventType: string, payload: Record<string, unknown>) =>
   withTenantTx(appDb, tenantScope(tenant), (tx) =>
     appendAuditEvent(tx, tenantScope(tenant), { id: randomUUID(), eventType, payload }),
   );
-const chain = () => withTenantTx(appDb, tenantScope(tenant), (tx) => readAuditTrail(tx, tenantScope(tenant)));
+// Appends need only the tenant (they write, never read back). READING the trail is Prudent's: since
+// S1/session-21 a transaction with no organization scope sees none of it (fail-closed).
+const chain = () =>
+  withOrganizationTx(appDb, organizationScope(tenantScope(tenant), prudentOrg), (tx) =>
+    readAuditTrail(tx, tenantScope(tenant)),
+  );
+const chainWithoutOrganization = () =>
+  withTenantTx(appDb, tenantScope(tenant), (tx) => readAuditTrail(tx, tenantScope(tenant)));
 
 describe('audit trail hash chain (real database)', () => {
   it('links appended records into a chain that verifies after a round trip through Postgres', async () => {
@@ -72,5 +84,11 @@ describe('audit trail hash chain (real database)', () => {
         (tx) => tx.$executeRaw`UPDATE audit_events SET payload = '{}'`,
       ),
     ).rejects.toThrow(/permission denied/);
+  });
+
+  it('shows nothing to a transaction with no organization scope (S1/session-21)', async () => {
+    await append('organization.created', { probe: true });
+    expect((await chain()).length).toBeGreaterThan(0);
+    expect(await chainWithoutOrganization()).toEqual([]);
   });
 });
