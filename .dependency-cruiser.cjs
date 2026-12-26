@@ -5,7 +5,7 @@
  */
 const BACKEND = '^(apps/(prudent-platform|prudent-worker)|packages/(contracts|validation|auth|database))/';
 const DOMAIN = '^apps/prudent-platform/src/(domain|modules/[^/]+/domain)/';
-const FRONTEND_ONLY = '^packages/(ui|api-client)/|node_modules/(react|react-dom|next)/';
+const FRONTEND_ONLY = '^packages/(ui|api-client|portal-kit)/|node_modules/(react|react-dom|next)/';
 
 module.exports = {
   forbidden: [
@@ -15,6 +15,25 @@ module.exports = {
       comment: 'Cycles make boundaries meaningless.',
       from: {},
       to: { circular: true },
+    },
+    {
+      name: 'no-orphans',
+      severity: 'error',
+      comment:
+        'Nothing imports it and it imports nothing: dead code, or an entry point nobody wired up. Delete it, or use it.',
+      from: {
+        orphan: true,
+        pathNot: [
+          '\\.(spec|test|e2e\\.spec)\\.tsx?$',
+          '\\.d\\.ts$',
+          '(^|/)\\.[^/]+\\.(c|m)?js$',
+          '\\.config\\.(c|m)?(js|ts)$',
+          '(^|/)(main|index)\\.ts$',
+          '^apps/[^/]+/app/',
+          '^apps/[^/]+/(proxy|instrumentation)\\.ts$',
+        ],
+      },
+      to: {},
     },
     {
       name: 'backend-not-frontend',

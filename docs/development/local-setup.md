@@ -116,11 +116,15 @@ A portal started without the API still loads, and shows the platform as unreacha
 
 ### `apps/<portal>/.env.local`
 
-| Variable                  | Required    | Notes                                                   |
-| ------------------------- | ----------- | ------------------------------------------------------- |
-| `APP_ENV`                 | **yes**     | Shown as a badge in every environment except production |
-| `PRUDENT_API_URL`         | **yes**     | Server-side only; never exposed to the browser          |
-| `NEXT_TELEMETRY_DISABLED` | recommended | `1`                                                     |
+| Variable                  | Required                         | Notes                                                                                                                              |
+| ------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                 | **yes**                          | Shown as a badge in every environment except production                                                                            |
+| `PRUDENT_API_URL`         | **yes**                          | Server-side only; never exposed to the browser                                                                                     |
+| `PORTAL_DATA`             | no                               | `demo` (sample book, sample people, no password) in development and test; `api` everywhere else, which refuses `demo` (ADR-018 §4) |
+| `PORTAL_DEMO_BOOK`        | no                               | The sample book's JSON file, shared by the three portals. Default `<tmpdir>/ark-prudent-demo-book.json`; delete it to start over   |
+| `PORTAL_SESSION_SECRET`   | **outside development and test** | Seals this portal's session cookie; its own value per portal, ≥ 32 characters (`openssl rand -base64 48`)                          |
+| `PORTAL_KEY`              | **outside development and test** | One of the API's `PORTAL_KEYS`, so the API rate-limits each end user rather than the portal server                                 |
+| `NEXT_TELEMETRY_DISABLED` | recommended                      | `1`                                                                                                                                |
 
 A configuration error stops the process at boot and names the **key** and the rule it broke. It never prints the value, because these files hold credentials.
 

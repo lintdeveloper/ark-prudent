@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API side built in S1/session-6; portal screens not built yet
+**Status:** Accepted — API side built in S1/session-6; portals built in S1/session-22 (not merged) on the sample book (§4)
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -17,11 +17,14 @@ Prudent administrator.
 ### 1. The portal server holds the session; the browser never sees a token
 
 ```
-Browser ──__session cookie──► Portal server (Next.js) ──Bearer <signed session token>──► API
+Browser ──ark_<portal>_session cookie──► Portal server (Next.js) ──Bearer <signed session token>──► API
 ```
 
-- `__session` is an encrypted, `HttpOnly`, `Secure`, `SameSite=Lax` cookie. It is scoped to that
-  portal's host and holds the signed session token, encrypted with a per-portal key.
+- `ark_<portal>_session` (`ark_admin_session`, `ark_investor_session`, `ark_investee_session`) is an
+  encrypted, `HttpOnly`, `Secure`, `SameSite=Lax` cookie holding the signed session token, encrypted
+  with a per-portal key. Each portal has its own NAME as well as its own host and key: browsers do not
+  separate cookies by port, so on one development machine a shared name let a sign-in to one portal
+  replace the session in the other two (S1/session-22 review).
 - The portal's server components and route handlers add `Authorization: Bearer` to their API calls.
   Client-side code never calls the API with credentials.
 - Form posts (`/sign-in`, `/sign-out`, `/invite`, `/reset`) check `Origin` against the portal's own
@@ -43,6 +46,11 @@ After sign-in, and on each page load, the portal calls `GET /v1/me`:
 - A 401 from the API clears the cookie and redirects to `/sign-in?returnTo=…`. `returnTo` must be a
   relative path, or it is ignored.
 - A 403 `membership_inactive` shows the "access suspended" page.
+- The pages that clear a session (`/auth/expired`, `/auth/suspended`, `/auth/wrong-portal`, which also
+  revokes the session at the API) are GETs, so any site can link to them and the Origin check of the
+  form posts cannot apply. Each re-checks the session as a page load does and acts only when its
+  condition holds; a valid member arriving by someone else's link goes home, still signed in
+  (S1/session-22 review; end-to-end tested in both modes).
 
 ### 3. Screens (our design system), each in all three portals
 
@@ -55,6 +63,34 @@ After sign-in, and on each page load, the portal calls `GET /v1/me`:
 | `/sign-out` (POST) | Revokes the session at the API, then clears the cookie                                     |
 
 The admin portal also has **Team and invitations**: invite, list pending, resend and revoke.
+
+### 4. Sample-book mode (`PORTAL_DATA=demo`), until the API data source is wired
+
+Added in S1/session-22, so the screens could be tried before integration.
+
+- **What it is.** The pages read an in-memory sample book instead of the API, and sign-in offers the
+  sample people of the portal's own type **with no password**. The session cookie is sealed exactly
+  as in §1 and holds `demo:<person>` in place of an API token.
+- **Where it may run.** Development and test only, where it is the default; every other environment
+  defaults to `api` and refuses `demo` at start-up (`portalEnv`), because anyone could sign in as
+  anyone. The gate is the repository's allowlist, `isDeveloperEnvironment(APP_ENV)`: refusing only
+  `production` would also have admitted staging (S1/session-22 review). A reviewer-facing deployment
+  runs `api` with the seeded accounts.
+- **The two modes never mix.** A demo session is refused by a portal in `api` mode, and an API session
+  by one in `demo` mode; either way the result is `/auth/expired` (end-to-end test: "never accepts a
+  demo session in api mode").
+- **It refuses what the API refuses.** Roles, maker-checker by person, closed transactions and the
+  error codes mirror the API (`portal-kit/src/auth/permissions.ts` cites the handler behind each row),
+  so the screens behave the same when the data source changes.
+- **One book for the three portals.** It is a JSON file (`PORTAL_DEMO_BOOK`), so an action in one
+  portal shows in the others. Each action reads, changes and saves the file holding a lock file
+  (created exclusively, broken after 10 s if a portal died holding it), so two portals acting at
+  once both keep their change. Unit-tested with concurrent actions; the lock removed, they lose writes.
+- **A repeat is a replay.** The same repayment sent twice (same reference, amount and date) is
+  recorded once and answered as success, as the API answers it; the reference with a different amount
+  or date is refused `reference_taken`.
+- **Not built:** the `api` data source for pages. In `api` mode today, sign-in and the session are
+  real (end-to-end tested), but no page renders yet.
 
 ## Resources (API)
 

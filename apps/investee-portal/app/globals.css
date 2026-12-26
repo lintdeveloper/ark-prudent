@@ -1,0 +1,4 @@
+@import '@ark-prudent/ui/theme.css';
+@source "./";
+/* The shared screens live in portal-kit: Tailwind must see their class names too. */
+@source "../../../packages/portal-kit/src";
