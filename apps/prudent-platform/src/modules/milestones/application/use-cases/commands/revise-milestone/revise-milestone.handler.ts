@@ -7,7 +7,7 @@ import { MembershipService } from '../../../../../organizations/application/memb
 import { requirePrudentOperator } from '../../../../../organizations/domain/membership';
 import { type IMilestoneRepository, MILESTONE_REPOSITORY } from '../../../../domain/repositories';
 import { MilestoneId } from '../../../../domain/value-objects';
-import { milestoneNotFound, milestoneView, requireNotMet } from '../../../milestone-views';
+import { milestoneNotFound, milestoneView } from '../../../milestone-views';
 import { ReviseMilestoneCommand } from './revise-milestone.command';
 
 /** Reschedule or correct an open milestone. The audit entry keeps each old value and the reason. */
@@ -24,7 +24,6 @@ export class ReviseMilestoneHandler implements IUseCase<ReviseMilestoneCommand, 
       requirePrudentOperator(member);
       const milestone = await this.milestones.findByIdForUpdate(MilestoneId.fromString(milestoneId), tx);
       if (!milestone) throw milestoneNotFound();
-      await requireNotMet(tx, member, milestoneId, todayUtc());
       const terms = (await this.milestones.findTerms(milestone.transactionId, tx))!;
       milestone.revise(input, terms, member.userId, new Date());
       await this.milestones.saveInTransaction(milestone, tx);

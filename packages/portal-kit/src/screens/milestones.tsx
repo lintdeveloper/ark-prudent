@@ -29,8 +29,16 @@ const KIND: Record<MilestoneView['kind'], string> = {
   activity: 'Activity',
 };
 
-/** Open in the API's sense: neither achieved (by data or confirmation) nor cancelled. */
+/** Not yet met or cancelled: it can be confirmed (an activity) or cancelled. */
 const isOpen = (m: MilestoneView) => m.status === 'upcoming' || m.status === 'overdue';
+
+/**
+ * Still revisable: everything but a cancelled milestone and a confirmed activity, which are final.
+ * A procurement or repayment milestone its data meets is never stored as achieved, and a target or
+ * date set wrong must stay correctable (ADR-030, S1/session-28); the API refuses only its cancel.
+ */
+export const isRevisable = (m: Pick<MilestoneView, 'kind' | 'status'>) =>
+  m.status !== 'cancelled' && !(m.kind === 'activity' && m.status === 'achieved');
 
 /** Kobo as the plain naira a form field takes back ("30000000.00"). */
 export function nairaInput(kobo: string): string {
@@ -203,7 +211,7 @@ export async function MilestoneScreen({
             />
           </Card>
         </div>
-        {operator && open ? (
+        {operator && isRevisable(m) ? (
           <aside className="flex flex-col gap-6 lg:sticky lg:top-6">
             {m.kind === 'activity' && actions.confirmMilestone ? (
               <Card title="Confirm it">
@@ -238,7 +246,12 @@ export async function MilestoneScreen({
                 <ButtonLink href={`/milestones/${m.id}/edit`} variant="secondary" className="w-full">
                   Revise
                 </ButtonLink>
-                {actions.cancelMilestone ? (
+                {!open ? (
+                  <p className="border-t border-surface-faint pt-4 text-body-sm-normal text-surface-subtle">
+                    Its verified figures meet it, so it cannot be cancelled. Revise it if its target or date
+                    was set wrong; the change is recorded with your reason.
+                  </p>
+                ) : actions.cancelMilestone ? (
                   <details className="border-t border-surface-faint pt-4">
                     <summary className="cursor-pointer list-none text-label-sm-medium text-surface-subtle hover:text-surface-bold">
                       Cancel this milestone
@@ -397,11 +410,11 @@ export async function EditMilestoneScreen({
       <ActionMessages searchParams={searchParams} />
       {!can(viewer, 'changeMilestone') || !actions.reviseMilestone ? (
         <NotYours title="Your role cannot revise milestones" />
-      ) : !isOpen(m) ? (
+      ) : !isRevisable(m) ? (
         <Card>
           <EmptyState
-            title={`This milestone is ${m.status}`}
-            description="Achieved and cancelled milestones are final."
+            title={`This milestone is ${m.status === 'cancelled' ? 'cancelled' : 'confirmed'}`}
+            description="A cancelled milestone, and an activity confirmed from a report, are final."
             action={<ButtonLink href={`/milestones/${m.id}`}>Back to the milestone</ButtonLink>}
           />
         </Card>

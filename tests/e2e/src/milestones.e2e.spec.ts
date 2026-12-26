@@ -250,24 +250,17 @@ describe("Alpha's milestones, step by step", () => {
         },
       });
 
-    // Met by data, so final like a confirmed activity (ADR-030 §3), though never stored as achieved.
+    // Met by data, so it cannot be cancelled: a target the investee met never reads "cancelled"
+    // (ADR-030, S1/session-28), though it is never stored as achieved.
     const repay = byTitle(await milestonesOn('prudent-admin'), REPAY).id;
     const cancelledBefore = (await audit('milestone.cancelled')).length;
-    const revisedBefore = (await audit('milestone.revised')).length;
     const cancel = await post('prudent-admin', `/v1/milestones/${repay}/cancel`, {
       reason: 'No longer needed',
     });
     expect(cancel.status).toBe(409);
-    expect(cancel.body).toMatchObject({ code: 'milestone_not_open', meta: { status: 'achieved' } });
-    const raise = await send('prudent-admin', 'PATCH', `/v1/milestones/${repay}`, {
-      targetAmount: '9000000000',
-      reason: 'Raise the bar after it was met',
-    });
-    expect(raise.status).toBe(409);
-    expect(raise.body.code).toBe('milestone_not_open');
+    expect(cancel.body).toMatchObject({ code: 'milestone_met', meta: { status: 'achieved' } });
     expect(byTitle(await milestonesOn('alpha-user'), REPAY).status).toBe('achieved');
     expect((await audit('milestone.cancelled')).length).toBe(cancelledBefore);
-    expect((await audit('milestone.revised')).length).toBe(revisedBefore);
   });
 
   it('a reschedule is recorded with its reason and old date; achieved and cancelled are final', async () => {
@@ -311,6 +304,41 @@ describe("Alpha's milestones, step by step", () => {
     ).toBe(409);
     const visible = await call('investor-a', '/v1/milestones?status=cancelled');
     expect(visible.items.map((m) => m.title)).toEqual(['Second warehouse lease']);
+  });
+
+  it('a milestone met by data stays revisable, so it never locks the term an amendment would shorten', async () => {
+    const repay = byTitle(await milestonesOn('prudent-admin'), REPAY).id;
+    const maturity = async () =>
+      (await call('prudent-admin', `/v1/transactions/${ALPHA()}`)).body.maturityDate as string;
+    const before = await maturity();
+    // Revising a met milestone is allowed, with its reason audited: here its date moves later.
+    const later = await send('prudent-admin', 'PATCH', `/v1/milestones/${repay}`, {
+      dueDate: day(60),
+      reason: 'Agreed a later repayment date',
+    });
+    expect(later.status, JSON.stringify(later.body)).toBe(200);
+    expect(MilestoneSchema.parse(later.body)).toMatchObject({ status: 'achieved', dueDate: day(60) });
+
+    // Still open in storage, it holds the term: a maturity before its due date is refused...
+    const shorten = {
+      kind: 'correction',
+      reason: 'Maturity was entered wrong',
+      changes: { maturityDate: day(45) },
+    };
+    const blocked = await post('prudent-admin', `/v1/transactions/${ALPHA()}/amendments`, shorten);
+    expect(blocked.status).toBe(400);
+    expect(JSON.stringify(blocked.body)).toContain(REPAY);
+    expect(await maturity()).toBe(before);
+
+    // ...and moving its date back inside, which a met milestone allows, lets the amendment through.
+    const back = await send('prudent-admin', 'PATCH', `/v1/milestones/${repay}`, {
+      dueDate: day(40),
+      reason: 'Within the corrected term',
+    });
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    const amended = await post('prudent-admin', `/v1/transactions/${ALPHA()}/amendments`, shorten);
+    expect(amended.status, JSON.stringify(amended.body)).toBe(201);
+    expect(await maturity()).toBe(day(45));
   });
 });
 

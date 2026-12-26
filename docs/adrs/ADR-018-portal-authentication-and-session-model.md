@@ -139,8 +139,8 @@ api-client, as the signed-in person (their session token, the portal key, their 
   lists milestones and opens each one with its progress, the report or repayment it rests on, and
   how it was confirmed or cancelled; the investor and investee read only. The API's field refusals
   (a due date outside the term, a target above the capital, a report that cannot be cited) are
-  shown as what to fix. A milestone met by its verified data offers no change, and the API now
-  refuses one (ADR-030, S1/session-28).
+  shown as what to fix. A milestone met by its verified data offers Revise but not Cancel, and the
+  API refuses its cancel `milestone_met` (ADR-030, S1/session-28).
 - **Not built (deferred by design for the assessment):** in the portals — transaction amendments and closure, organisation and membership administration beyond invitations. The API has all of them; only the screens are missing.
 - **Cost:** the activity feed reads each visible transaction's history (the API keeps it per
   transaction, oldest first) and merges it; fine for the assessment's book, a feed endpoint if the

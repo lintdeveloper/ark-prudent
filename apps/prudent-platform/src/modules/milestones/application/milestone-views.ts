@@ -28,19 +28,23 @@ export async function milestoneViews(
 }
 
 /**
- * Refuses a change to a milestone its verified data has already met. A procurement or repayment
- * milestone is never STORED as achieved (ADR-030 §2), so the aggregate's own check sees it open;
- * this reads the computed status, as of now, so "achieved is final" holds for every kind. Called
- * after the milestone's row lock. A report published in the same instant is not waited for: the
- * change is judged on what was verified when it was made.
+ * Refuses to CANCEL a milestone its verified data meets as of now, so a target the investee met is
+ * never turned into "cancelled". A procurement or repayment milestone is never STORED as achieved
+ * (ADR-030 §2), so the aggregate's own check sees it open; this reads the computed status after the
+ * row lock. It is not "final": the current verified report can change and un-meet it, and the
+ * milestone can still be REVISED with a reason (a mistyped target corrected, a due date moved so a
+ * term amendment can pass, ADR-031), each revision audited with its old and new values.
  */
-export async function requireNotMet(tx: Tx, member: Member, id: string, today: string): Promise<void> {
+export async function requireNotMetToCancel(
+  tx: Tx,
+  member: Member,
+  id: string,
+  today: string,
+): Promise<void> {
   const view = await milestoneView(tx, member, id, today);
-  if (view.status === 'achieved')
-    throw new ApiException('milestone_not_open', {
-      message: 'This milestone is achieved: the verified record met it.',
-      meta: { status: 'achieved' },
-    });
+  // A confirmed activity is STORED achieved and final: the aggregate refuses it milestone_not_open.
+  if (view.kind !== 'activity' && view.status === 'achieved')
+    throw new ApiException('milestone_met', { meta: { status: 'achieved' } });
 }
 
 export async function milestoneView(

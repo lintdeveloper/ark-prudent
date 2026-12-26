@@ -78,7 +78,9 @@ export const ACTION_ERRORS: Partial<Record<ActionError, string>> = {
   target_above_capital: 'A repayment target cannot exceed the capital deployed.',
   report_not_citable: 'Cite a published report on this transaction.',
   nothing_changed: 'Nothing would change. Edit a field before saving.',
-  milestone_not_open: 'This milestone is final: it has been achieved or cancelled.',
+  milestone_not_open: 'This milestone is final: it was confirmed or cancelled.',
+  milestone_met:
+    'The verified figures meet this milestone, so it cannot be cancelled. Revise it if its target or date was set wrong.',
   milestone_met_by_data:
     'A procurement or repayment milestone is met by verified data, not confirmed by hand.',
   too_long: 'That is longer than this field allows.',

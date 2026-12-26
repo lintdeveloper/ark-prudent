@@ -1277,16 +1277,22 @@ describe('milestones: set, revised, met by a published report, confirmed and fin
     expect(met.html).toMatch(/on time/);
     expect((await milestone(pid)).status).toBe('open');
 
-    // 7. ...and final: the page offers no change, and a crafted cancel is refused with nothing written.
+    // 7. Met, so it cannot be cancelled: the page offers only Revise, and a crafted cancel is refused.
     const metPage = (await page(admin, analyst, `/milestones/${pid}`)).html;
     expect(formsWith(metPage, 'reason')).toHaveLength(0);
+    expect(metPage).toContain(`/milestones/${pid}/edit`);
     const cancelForm = await form(analyst, `/milestones/${aid}`, 'reason');
-    expect(
-      (
-        await post(analyst, `/milestones/${pid}`, cancelForm, { id: pid, reason: 'Not needed' })
-      ).searchParams.get('error'),
-    ).toBe('milestone_not_open');
+    const crafted = await post(analyst, `/milestones/${pid}`, cancelForm, { id: pid, reason: 'Not needed' });
+    expect(crafted.searchParams.get('error')).toBe('milestone_met');
     expect(await milestone(pid)).toMatchObject({ status: 'open', cancelledAt: null });
+    // A target set wrong stays correctable after it was met: raised to 150 t, 130 t no longer meets it.
+    const raised = await post(analyst, editPath, await form(analyst, editPath, 'reason'), {
+      targetVolume: '150',
+      reason: 'The agreed volume was 150 t',
+    });
+    expect(raised.searchParams.get('notice')).toBe('milestone_revised');
+    expect((await milestone(pid)).targetVolume?.toString()).toBe('150');
+    expect((await page(investee, horizonUser, `/milestones/${pid}`)).html).toContain('87%');
 
     // 8. The activity is confirmed from the published report...
     const confirmForm = await form(analyst, `/milestones/${aid}`, 'reportId');
