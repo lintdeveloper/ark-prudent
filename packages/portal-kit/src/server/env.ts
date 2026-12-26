@@ -1,8 +1,11 @@
 import 'server-only';
-import { AppEnvironmentSchema, httpUrlField, parseEnv } from '@ark-prudent/validation';
+import {
+  AppEnvironmentSchema,
+  httpUrlField,
+  isDeveloperEnvironment,
+  parseEnv,
+} from '@ark-prudent/validation';
 import { z } from 'zod';
-
-const DEPLOYED = new Set(['staging', 'production']);
 
 const PortalEnvSchema = z
   .object({
@@ -16,38 +19,34 @@ const PortalEnvSchema = z
     /** One of the API's PORTAL_KEYS, so the API rate-limits each end user rather than this server. */
     PORTAL_KEY: z.string().min(32).optional(),
     /**
-     * Where the pages' data comes from. `demo`: the in-memory sample book, with sample accounts and
-     * no password, so the screens can be tried before the API is wired. `api`: the Prudent API.
-     * Defaults to `demo` in development and test; a deployed portal must say which it serves.
+     * Where the pages' data comes from. `demo`: the sample book, with sample accounts and no
+     * password, so the screens can be tried before the API is wired. `api`: the Prudent API.
+     * Defaults to `demo` in development and test and to `api` everywhere else, where demo is refused.
      */
     PORTAL_DATA: z.enum(['demo', 'api']).optional(),
   })
   .superRefine((env, ctx) => {
-    // Demo mode signs anyone in as any sample person with no password. A staging host may show it
-    // to a reviewer; production must never start that way.
-    if (env.APP_ENV === 'production' && env.PORTAL_DATA === 'demo')
+    // Developer-only behaviour is gated by the ALLOWLIST (AGENTS.md): `!== 'production'` would also
+    // admit staging. Demo mode signs anyone in as any sample person with no password, so a reachable
+    // host never runs it; a reviewer-facing deployment uses `api` with real accounts.
+    if (isDeveloperEnvironment(env.APP_ENV)) return;
+    if (env.PORTAL_DATA === 'demo')
       ctx.addIssue({
         code: 'custom',
         path: ['PORTAL_DATA'],
-        message: 'cannot be demo in production: demo sign-in needs no password',
+        message: 'can be demo only in development and test: demo sign-in needs no password',
       });
-    if (DEPLOYED.has(env.APP_ENV) && !env.PORTAL_DATA)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['PORTAL_DATA'],
-        message: 'is required in staging and production (demo or api)',
-      });
-    if (DEPLOYED.has(env.APP_ENV) && !env.PORTAL_SESSION_SECRET)
+    if (!env.PORTAL_SESSION_SECRET)
       ctx.addIssue({
         code: 'custom',
         path: ['PORTAL_SESSION_SECRET'],
-        message: 'is required in staging and production (openssl rand -base64 48)',
+        message: 'is required outside development and test (openssl rand -base64 48)',
       });
-    if (DEPLOYED.has(env.APP_ENV) && !env.PORTAL_KEY)
+    if (!env.PORTAL_KEY)
       ctx.addIssue({
         code: 'custom',
         path: ['PORTAL_KEY'],
-        message: 'is required in staging and production, or every user shares one rate limit',
+        message: 'is required outside development and test, or every user shares one rate limit',
       });
   });
 
@@ -65,10 +64,11 @@ export function portalEnv(source: NodeJS.ProcessEnv = process.env): PortalEnv {
   return {
     ...env,
     PORTAL_SESSION_SECRET: env.PORTAL_SESSION_SECRET ?? LOCAL_SESSION_SECRET,
-    PORTAL_DATA: env.PORTAL_DATA ?? 'demo',
+    PORTAL_DATA: env.PORTAL_DATA ?? (isDeveloperEnvironment(env.APP_ENV) ? 'demo' : 'api'),
   };
 }
 
+/** Anywhere but a developer's machine or a test run: secure cookies, real secrets. */
 export function isDeployed(env: Pick<PortalEnv, 'APP_ENV'>): boolean {
-  return DEPLOYED.has(env.APP_ENV);
+  return !isDeveloperEnvironment(env.APP_ENV);
 }

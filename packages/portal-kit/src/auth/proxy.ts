@@ -1,6 +1,6 @@
-import { PATHNAME_HEADER, SESSION_COOKIE } from '../lib/constants.js';
+import { PATHNAME_HEADER, sessionCookie } from '../lib/constants.js';
 
-export { PATHNAME_HEADER, SESSION_COOKIE };
+export { PATHNAME_HEADER, sessionCookie };
 
 /** Pages anyone may reach. Everything else needs a session cookie (whose validity the API decides). */
 const PUBLIC = [

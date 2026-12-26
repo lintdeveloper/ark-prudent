@@ -1,6 +1,6 @@
 import 'server-only';
 import type { OrganizationType } from '@ark-prudent/contracts';
-import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { OrganizationView, Viewer } from '../types.js';
@@ -19,11 +19,15 @@ export function demoBookPath(): string {
 
 export let cached: { mtimeMs: number; store: Store } | undefined;
 
-export function store(): Store {
+/**
+ * The book, re-read when the file changed. `reread` skips the cache entirely: inside the lock an
+ * action must see the last save even if two saves landed within the file system's mtime resolution.
+ */
+export function store(options: { reread?: boolean } = {}): Store {
   const path = demoBookPath();
   try {
     const { mtimeMs } = statSync(path);
-    if (!cached || cached.mtimeMs !== mtimeMs)
+    if (options.reread || !cached || cached.mtimeMs !== mtimeMs)
       cached = { mtimeMs, store: JSON.parse(readFileSync(path, 'utf8')) as Store };
     return cached.store;
   } catch {
@@ -40,6 +44,43 @@ export function save(s: Store) {
   writeFileSync(tmp, JSON.stringify(s));
   renameSync(tmp, path);
   cached = { mtimeMs: statSync(path).mtimeMs, store: s };
+}
+
+/** How long a lock may be held before it is taken to be left by a crashed portal and broken. */
+export const LOCK_STALE_MS = 10_000;
+const LOCK_WAIT_MS = 5_000;
+
+/**
+ * Runs `fn` holding the book's lock: a file created exclusively (`wx`), so only one portal process
+ * holds it at a time. A lock older than LOCK_STALE_MS is broken, so a portal killed mid-action does
+ * not freeze the others; waiting longer than LOCK_WAIT_MS fails the action rather than hanging it.
+ */
+export async function withBookLock<T>(fn: () => Promise<T>): Promise<T> {
+  const lock = `${demoBookPath()}.lock`;
+  const giveUpAt = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      closeSync(openSync(lock, 'wx'));
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) {
+          rmSync(lock, { force: true });
+          continue;
+        }
+      } catch {
+        continue; // released between our attempt and the stat: try again at once
+      }
+      if (Date.now() > giveUpAt) throw new Error(`The sample book stayed locked: ${lock}`, { cause: error });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    rmSync(lock, { force: true });
+  }
 }
 
 /** The sample people a reviewer can sign in as, per organisation type. */

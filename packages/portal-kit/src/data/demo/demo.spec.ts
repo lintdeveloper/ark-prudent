@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ActionResult, PortalData } from '../types.js';
 import { demoData } from './book.js';
-import { demoViewer } from './store.js';
+import { LOCK_STALE_MS, demoViewer } from './store.js';
 
 /**
  * The sample book, driven as each person. It stands in for the API until integration, so it must
@@ -160,11 +160,31 @@ describe('refusals, with the API’s codes', () => {
     ).toEqual({ ok: true, notice: 'repayment_recorded' });
   });
 
-  it('a reference is used once per transaction', async () => {
+  it('the same repayment sent twice is a replay, recorded once, as the API answers it', async () => {
+    const admin = as('admin');
+    const r = { reference: 'RCPT-DUP', amount: '100000', receivedOn: '2026-12-20' };
+    expect(await admin.recordRepayment('tx-alpha-sesame', r)).toEqual({
+      ok: true,
+      notice: 'repayment_recorded',
+    });
+    expect(await admin.recordRepayment('tx-alpha-sesame', r)).toEqual({
+      ok: true,
+      notice: 'repayment_recorded',
+    });
+    const refs = (await as('admin').transaction('tx-alpha-sesame'))!.repayments.map((x) => x.reference);
+    expect(refs.filter((x) => x === 'RCPT-DUP')).toHaveLength(1);
+  });
+
+  it('a reference reused with a different amount or date is refused', async () => {
     const admin = as('admin');
     const r = { reference: 'RCPT-DUP', amount: '100000', receivedOn: '2026-12-20' };
     expect((await admin.recordRepayment('tx-alpha-sesame', r)).ok).toBe(true);
-    expect(refused(await admin.recordRepayment('tx-alpha-sesame', r))).toBe('reference_taken');
+    expect(refused(await admin.recordRepayment('tx-alpha-sesame', { ...r, amount: '100001' }))).toBe(
+      'reference_taken',
+    );
+    expect(refused(await admin.recordRepayment('tx-alpha-sesame', { ...r, receivedOn: '2026-12-21' }))).toBe(
+      'reference_taken',
+    );
   });
 
   it('a repayment cannot exceed what is outstanding', async () => {
@@ -251,6 +271,29 @@ describe('refusals, with the API’s codes', () => {
   });
 });
 
+describe('the latest verified figures', () => {
+  it('two reports published the same day: the one published later is the current one', async () => {
+    // rep-0005 (horizon) is published today; a second report for horizon is then drafted, submitted
+    // and published today too. Both carry the same publication date.
+    expect((await as('verifier').publishReport('rep-0005', false)).ok).toBe(true);
+    const created = await as('analyst').createReport({
+      transactionId: 'tx-horizon-soybeans',
+      visitDate: '2026-12-26',
+      procuredVolume: 777,
+      stockOnHand: 700,
+      summary: 'Second visit today.',
+    });
+    expect(created.ok).toBe(true);
+    const fresh = (await as('admin').reports({ transactionId: 'tx-horizon-soybeans', status: 'draft' }))[0]!;
+    expect((await as('analyst').submitReport(fresh.id)).ok).toBe(true);
+    expect((await as('verifier').publishReport(fresh.id, false)).ok).toBe(true);
+
+    const verified = (await as('admin').transaction('tx-horizon-soybeans'))!.verified!;
+    expect(verified.report.id).toBe(fresh.id);
+    expect(verified.procuredVolume).toBe(777);
+  });
+});
+
 describe('maker-checker, by person not by name', () => {
   it('a contributor cannot publish their own report', async () => {
     // rep-0006 was worked on by the analyst and the admin.
@@ -298,5 +341,37 @@ describe('several portals writing one book', () => {
     ).toBe(true);
     const refs = (await as('admin').transaction('tx-alpha-sesame'))!.repayments.map((r) => r.reference);
     expect(refs).toEqual(expect.arrayContaining(['RCPT-ELSEWHERE', 'RCPT-HERE']));
+  });
+
+  it('actions started at the same moment each keep their change', async () => {
+    // Separate processes in life; here, actions started together, each re-reading and saving the
+    // book. Without the lock they read the same book and each later save drops the earlier change.
+    const admin = as('admin');
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, k) =>
+        admin.recordRepayment('tx-alpha-sesame', {
+          reference: `RCPT-RACE-${k}`,
+          amount: '1000',
+          receivedOn: '2026-12-20',
+        }),
+      ),
+    );
+    expect(results.every((r) => r.ok)).toBe(true);
+    const refs = (await as('admin').transaction('tx-alpha-sesame'))!.repayments.map((r) => r.reference);
+    expect(refs.filter((r) => r.startsWith('RCPT-RACE-'))).toHaveLength(8);
+  });
+
+  it('breaks a lock left behind by a portal that died holding it', async () => {
+    as('admin');
+    const lock = `${process.env.PORTAL_DEMO_BOOK!}.lock`;
+    writeFileSync(lock, '');
+    const old = new Date(Date.now() - LOCK_STALE_MS - 1_000);
+    utimesSync(lock, old, old);
+    const r = await as('admin').recordRepayment('tx-alpha-sesame', {
+      reference: 'RCPT-AFTER-CRASH',
+      amount: '1000',
+      receivedOn: '2026-12-20',
+    });
+    expect(r.ok).toBe(true);
   });
 });

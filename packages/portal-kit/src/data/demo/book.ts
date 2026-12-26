@@ -16,7 +16,7 @@ import type {
 import type { Milestone, Report, Store, Tx } from './model.js';
 import { add, days, naira, sub } from './model.js';
 import { DEMO_TODAY } from '../../lib/today.js';
-import { save, store } from './store.js';
+import { save, store, withBookLock } from './store.js';
 
 export function repaid(s: Store, txId: string): Kobo {
   return s.repayments
@@ -24,10 +24,21 @@ export function repaid(s: Store, txId: string): Kobo {
     .reduce((sum, r) => (r.kind === 'repayment' ? add(sum, r.amount) : sub(sum, r.amount)), '0');
 }
 
+/**
+ * The transaction's latest published report. Published the same day, the one published LATER wins:
+ * every report published in the sample book is dated DEMO_TODAY, so a date alone ties, and reports
+ * are kept in the order they were created, which is the order they can be published in.
+ */
 export function currentPublished(s: Store, txId: string): Report | undefined {
-  return s.reports
-    .filter((r) => r.txId === txId && r.status === 'published')
-    .sort((a, b) => (b.publishedOn ?? '').localeCompare(a.publishedOn ?? ''))[0];
+  let latest: Report | undefined;
+  for (const r of s.reports)
+    if (
+      r.txId === txId &&
+      r.status === 'published' &&
+      (latest === undefined || (r.publishedOn ?? '') >= (latest.publishedOn ?? ''))
+    )
+      latest = r;
+  return latest;
 }
 
 export function txRef(s: Store, txId: string) {
@@ -191,12 +202,16 @@ export function demoData(v: Viewer): PortalData {
   for (const name of ACTIONS) {
     // Each action works on the book as it is NOW, not as it was when the page began: another
     // portal may have written since, and acting on the older copy would overwrite that change.
-    (data as unknown as Record<string, unknown>)[name] = async (...args: unknown[]) => {
-      const fresh = store();
-      const result = await (book(fresh, v)[name] as (...a: unknown[]) => Promise<ActionResult>)(...args);
-      if (result.ok) save(fresh);
-      return result;
-    };
+    // The three portals are separate processes writing one file, so read, change and save happen
+    // under a lock: without it two portals acting at once both read the same book and the second
+    // save silently drops the first portal's change.
+    (data as unknown as Record<string, unknown>)[name] = (...args: unknown[]) =>
+      withBookLock(async () => {
+        const fresh = store({ reread: true });
+        const result = await (book(fresh, v)[name] as (...a: unknown[]) => Promise<ActionResult>)(...args);
+        if (result.ok) save(fresh);
+        return result;
+      });
   }
   return data;
 }
@@ -421,8 +436,14 @@ export function book(s: Store, v: Viewer): PortalData {
       if (!can(v, 'recordRepayment')) return refuse('forbidden');
       if (t.closed) return refuse('transaction_closed');
       const amount = input.amount;
-      if (s.repayments.some((r) => r.txId === t.id && r.reference === input.reference.trim()))
-        return refuse('reference_taken');
+      // As the API (Transaction.recordRepayment): the same reference with the same amount and date is
+      // a replay of one already recorded (a double click, a retried request), answered as success
+      // without a second row; only a DIFFERENT amount or date under that reference is refused.
+      const existing = s.repayments.find((r) => r.txId === t.id && r.reference === input.reference.trim());
+      if (existing)
+        return existing.amount === amount && existing.receivedOn === input.receivedOn
+          ? { ok: true, notice: 'repayment_recorded' }
+          : refuse('reference_taken');
       if (BigInt(amount) > BigInt(sub(t.capital, repaid(s, t.id))))
         return refuse('repayment_exceeds_outstanding');
       s.repayments.push({

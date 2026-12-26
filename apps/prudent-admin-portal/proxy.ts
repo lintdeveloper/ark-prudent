@@ -1,9 +1,10 @@
-import { PATHNAME_HEADER, SESSION_COOKIE, proxyDecision } from '@ark-prudent/portal-kit/proxy';
+import { PATHNAME_HEADER, proxyDecision, sessionCookie } from '@ark-prudent/portal-kit/proxy';
+import { PORTAL } from './lib/portal';
 import { NextResponse, type NextRequest } from 'next/server';
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const decision = proxyDecision(pathname, search, request.cookies.has(SESSION_COOKIE));
+  const decision = proxyDecision(pathname, search, request.cookies.has(sessionCookie(PORTAL)));
   const headers = new Headers(request.headers);
   headers.set(PATHNAME_HEADER, `${pathname}${search}`);
   const response = decision.redirectTo

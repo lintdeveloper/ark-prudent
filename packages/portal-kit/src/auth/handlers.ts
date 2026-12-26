@@ -6,11 +6,17 @@ import { type PortalEnv, isDeployed, portalEnv } from '../server/env.js';
 import { PORTALS, type PortalId } from '../lib/portals.js';
 import { clientIpFrom, safeReturnTo, sameOrigin } from './request-checks.js';
 import { apiAs } from '../server/api.js';
-import { SESSION_COOKIE } from '../lib/constants.js';
+import { sessionCookie } from '../lib/constants.js';
+import {
+  DEMO_TOKEN_PREFIX,
+  SUSPENDED,
+  WRONG_PORTAL,
+  checkMember,
+  type Outcome,
+} from '../server/session-check.js';
 import { sealSession, unsealSession } from './session-seal.js';
 import { demoViewer } from '../data/demo/store.js';
 
-const DEMO_TOKEN_PREFIX = 'demo:';
 const isDemoToken = (token: string) => token.startsWith(DEMO_TOKEN_PREFIX);
 
 /**
@@ -34,10 +40,11 @@ function withQuery(path: string, query: Record<string, string | undefined>): str
 function setSession(
   res: NextResponse,
   env: PortalEnv,
+  portal: PortalId,
   session: Pick<Session, 'token' | 'expiresAt'>,
 ): NextResponse {
   res.cookies.set(
-    SESSION_COOKIE,
+    sessionCookie(portal),
     sealSession({ token: session.token, expiresAt: session.expiresAt }, env.PORTAL_SESSION_SECRET),
     {
       httpOnly: true,
@@ -50,8 +57,8 @@ function setSession(
   return res;
 }
 
-function clearSession(res: NextResponse, env: PortalEnv): NextResponse {
-  res.cookies.set(SESSION_COOKIE, '', {
+function clearSession(res: NextResponse, env: PortalEnv, portal: PortalId): NextResponse {
+  res.cookies.set(sessionCookie(portal), '', {
     httpOnly: true,
     secure: isDeployed(env),
     sameSite: 'lax',
@@ -111,7 +118,7 @@ async function admit(
     await api.auth.signOut().catch(() => undefined);
     return seeOther(withQuery('/sign-in', { error: me ? 'wrong_portal' : 'unavailable' }));
   }
-  return setSession(seeOther(returnTo), env, session);
+  return setSession(seeOther(returnTo), env, portal, session);
 }
 
 export function signInHandler(portal: PortalId) {
@@ -129,7 +136,7 @@ export function signInHandler(portal: PortalId) {
       if (!viewer) return back('missing_fields');
       if (viewer.type !== PORTALS[portal].admits) return back('wrong_portal');
       const expiresAt = new Date(Date.now() + 12 * 3_600_000).toISOString();
-      return setSession(seeOther(returnTo), env, { token: `${DEMO_TOKEN_PREFIX}${key}`, expiresAt });
+      return setSession(seeOther(returnTo), env, portal, { token: `${DEMO_TOKEN_PREFIX}${key}`, expiresAt });
     }
     const email = field('email').trim();
     const password = field('password');
@@ -144,16 +151,16 @@ export function signInHandler(portal: PortalId) {
   };
 }
 
-export function signOutHandler() {
+export function signOutHandler(portal: PortalId) {
   return async function POST(req: NextRequest): Promise<NextResponse> {
     const { env, ip, fromHere } = requestContext(req);
     if (!fromHere) return seeOther('/');
-    const session = unsealSession(req.cookies.get(SESSION_COOKIE)?.value, env.PORTAL_SESSION_SECRET);
+    const session = unsealSession(req.cookies.get(sessionCookie(portal))?.value, env.PORTAL_SESSION_SECRET);
     if (session && !isDemoToken(session.token))
       await apiAs(env, session.token, ip)
         .auth.signOut()
         .catch(() => undefined);
-    return clearSession(seeOther(withQuery('/sign-in', { notice: 'signed_out' })), env);
+    return clearSession(seeOther(withQuery('/sign-in', { notice: 'signed_out' })), env, portal);
   };
 }
 
@@ -212,11 +219,37 @@ export function acceptInvitationHandler(portal: PortalId) {
   };
 }
 
+/**
+ * The three pages below are GETs, so ANY link, from any site, reaches them with the member's cookie
+ * (SameSite=Lax sends it on a top-level navigation), and the Origin check that guards the form posts
+ * cannot apply. Each therefore re-checks the session the way a page load does and acts only when
+ * the condition it names is true: a valid member sent here by someone else's link just goes home,
+ * signed in.
+ */
+async function sessionOutcome(req: NextRequest, portal: PortalId, returnTo = '/') {
+  const env = portalEnv();
+  const ip = clientIpFrom(req.headers.get('x-forwarded-for'), req.headers.get('x-real-ip'));
+  const session = unsealSession(req.cookies.get(sessionCookie(portal))?.value, env.PORTAL_SESSION_SECRET);
+  // The API unreachable is not proof of anything: leave the session alone and say so.
+  const outcome: Outcome | undefined = await checkMember(env, portal, session, ip, returnTo).catch(
+    () => undefined,
+  );
+  return { env, ip, session, outcome };
+}
+
+const isMember = (o: Outcome | undefined): boolean => o !== undefined && 'member' in o;
+const goesTo = (o: Outcome | undefined, path: string): boolean =>
+  o !== undefined && 'go' in o && (o.go === path || o.go.startsWith(`${path}?`));
+
 /** A session the API no longer honours: drop the cookie and sign in again, coming back afterwards. */
-export function sessionExpiredHandler() {
-  return function GET(req: NextRequest): NextResponse {
-    const env = portalEnv();
+export function sessionExpiredHandler(portal: PortalId) {
+  return async function GET(req: NextRequest): Promise<NextResponse> {
     const returnTo = safeReturnTo(req.nextUrl.searchParams.get('returnTo'));
+    const { env, outcome } = await sessionOutcome(req, portal, returnTo);
+    if (outcome === undefined) return seeOther(withQuery('/sign-in', { error: 'unavailable' }));
+    if (isMember(outcome)) return seeOther(returnTo);
+    if (goesTo(outcome, WRONG_PORTAL) || goesTo(outcome, SUSPENDED))
+      return seeOther((outcome as { go: string }).go);
     return clearSession(
       seeOther(
         withQuery('/sign-in', {
@@ -225,28 +258,33 @@ export function sessionExpiredHandler() {
         }),
       ),
       env,
+      portal,
     );
   };
 }
 
 /** A member of another organisation type reached this portal: revoke that session here and say so. */
-export function wrongPortalHandler() {
+export function wrongPortalHandler(portal: PortalId) {
   return async function GET(req: NextRequest): Promise<NextResponse> {
-    const env = portalEnv();
-    const session = unsealSession(req.cookies.get(SESSION_COOKIE)?.value, env.PORTAL_SESSION_SECRET);
-    if (session && !isDemoToken(session.token)) {
-      const ip = clientIpFrom(req.headers.get('x-forwarded-for'), req.headers.get('x-real-ip'));
+    const { env, ip, session, outcome } = await sessionOutcome(req, portal);
+    if (outcome === undefined) return seeOther(withQuery('/sign-in', { error: 'unavailable' }));
+    if (!goesTo(outcome, WRONG_PORTAL))
+      return seeOther(isMember(outcome) ? '/' : (outcome as { go: string }).go);
+    if (session && !isDemoToken(session.token))
       await apiAs(env, session.token, ip)
         .auth.signOut()
         .catch(() => undefined);
-    }
-    return clearSession(seeOther(withQuery('/sign-in', { error: 'wrong_portal' })), env);
+    return clearSession(seeOther(withQuery('/sign-in', { error: 'wrong_portal' })), env, portal);
   };
 }
 
 /** A suspended or ended membership: the session is useless here, so clear it and explain. */
-export function suspendedHandler() {
-  return function GET(): NextResponse {
-    return clearSession(seeOther(withQuery('/sign-in', { error: 'membership_inactive' })), portalEnv());
+export function suspendedHandler(portal: PortalId) {
+  return async function GET(req: NextRequest): Promise<NextResponse> {
+    const { env, outcome } = await sessionOutcome(req, portal);
+    if (outcome === undefined) return seeOther(withQuery('/sign-in', { error: 'unavailable' }));
+    if (!goesTo(outcome, SUSPENDED))
+      return seeOther(isMember(outcome) ? '/' : (outcome as { go: string }).go);
+    return clearSession(seeOther(withQuery('/sign-in', { error: 'membership_inactive' })), env, portal);
   };
 }

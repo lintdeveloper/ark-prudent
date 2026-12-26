@@ -22,16 +22,26 @@ describe('portalEnv', () => {
       }),
     ).toThrow(/PORTAL_DATA/));
 
-  it('allows demo data on staging, for a reviewer', () =>
-    expect(
+  // The allowlist, not `!== 'production'`: staging is reachable too (AGENTS.md invariant).
+  it('refuses demo data on staging as well: only development and test may run it', () =>
+    expect(() =>
       portalEnv({
         ...base,
         APP_ENV: 'staging',
         PORTAL_DATA: 'demo',
         PORTAL_SESSION_SECRET: SECRET,
         PORTAL_KEY: SECRET,
-      }).PORTAL_DATA,
-    ).toBe('demo'));
+      }),
+    ).toThrow(/PORTAL_DATA/));
+
+  it('serves the API by default outside development and test', () =>
+    expect(
+      portalEnv({ ...base, APP_ENV: 'staging', PORTAL_SESSION_SECRET: SECRET, PORTAL_KEY: SECRET })
+        .PORTAL_DATA,
+    ).toBe('api'));
+
+  it('allows demo data in test', () =>
+    expect(portalEnv({ ...base, APP_ENV: 'test' }).PORTAL_DATA).toBe('demo'));
 
   it('accepts a complete production configuration', () =>
     expect(
@@ -44,20 +54,22 @@ describe('portalEnv', () => {
       }).PORTAL_DATA,
     ).toBe('api'));
 
-  it.each(['PORTAL_DATA', 'PORTAL_SESSION_SECRET', 'PORTAL_KEY'] as const)(
-    'requires %s once deployed',
-    (missing) => {
-      const full: Record<string, string> = {
-        ...base,
-        APP_ENV: 'production',
-        PORTAL_DATA: 'api',
-        PORTAL_SESSION_SECRET: SECRET,
-        PORTAL_KEY: SECRET,
-      };
-      delete full[missing];
-      expect(() => portalEnv(full)).toThrow(new RegExp(missing));
-    },
-  );
+  it.each([
+    ['production', 'PORTAL_SESSION_SECRET'],
+    ['production', 'PORTAL_KEY'],
+    ['staging', 'PORTAL_SESSION_SECRET'],
+    ['staging', 'PORTAL_KEY'],
+  ] as const)('requires, in %s, %s', (appEnv, missing) => {
+    const full: Record<string, string> = {
+      ...base,
+      APP_ENV: appEnv,
+      PORTAL_DATA: 'api',
+      PORTAL_SESSION_SECRET: SECRET,
+      PORTAL_KEY: SECRET,
+    };
+    delete full[missing];
+    expect(() => portalEnv(full)).toThrow(new RegExp(missing));
+  });
 
   it('refuses a session secret shorter than 32 characters', () =>
     expect(() => portalEnv({ ...base, APP_ENV: 'development', PORTAL_SESSION_SECRET: 'short' })).toThrow(

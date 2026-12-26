@@ -20,6 +20,7 @@ const API = `http://127.0.0.1:${API_PORT}`;
 const PORTALS = [
   {
     name: 'prudent-admin-portal',
+    id: 'admin',
     title: 'Prudent Admin Portal',
     port: 3193,
     persona: 'admin',
@@ -28,6 +29,7 @@ const PORTALS = [
   },
   {
     name: 'investor-portal',
+    id: 'investor',
     title: 'Investor Portal',
     port: 3194,
     persona: 'investor-a',
@@ -36,6 +38,7 @@ const PORTALS = [
   },
   {
     name: 'investee-portal',
+    id: 'investee',
     title: 'Investee Portal',
     port: 3195,
     persona: 'alpha-user',
@@ -90,16 +93,26 @@ const signIn = (origin: string, fields: Record<string, string>, withOrigin = tru
     body: new URLSearchParams(fields),
   });
 
+/** Each portal's own cookie name: browsers do not separate cookies by port, so a shared one collided. */
+const cookieName = (id: string) => `ark_${id}_session`;
+
 /** The sealed session cookie a response sets, as `name=value`, or undefined. */
 const sessionCookie = (res: Response) =>
   res.headers
     .getSetCookie()
     .map((c) => c.split(';')[0]!)
-    .find((c) => c.startsWith('__session=') && c.length > '__session='.length);
+    .find((c) => /^ark_[a-z]+_session=./.test(c));
+
+/** Whether a response tells the browser to drop the session cookie. */
+const clearsSession = (res: Response) =>
+  res.headers.getSetCookie().some((c) => /^ark_[a-z]+_session=;/.test(c));
+
+/** The status pages are GETs any site can link to: a valid member must come out of each signed in. */
+const STATUS_PAGES = ['/auth/wrong-portal', '/auth/suspended', '/auth/expired'] as const;
 
 describe.each(PORTALS)(
   '$name, demo mode (standalone build)',
-  ({ name, title, port, persona, dashboard, other }) => {
+  ({ name, id, title, port, persona, dashboard, other }) => {
     const origin = `http://127.0.0.1:${port}`;
     let portal: Started;
 
@@ -132,11 +145,23 @@ describe.each(PORTALS)(
       expect(res.status).toBe(303);
       expect(res.headers.get('location')).toBe('/');
       const cookie = sessionCookie(res);
-      expect(cookie).toBeDefined();
+      expect(cookie?.startsWith(`${cookieName(id)}=`)).toBe(true);
 
       const home = await fetch(`${origin}/`, { headers: { cookie: cookie! }, redirect: 'manual' });
       expect(home.status).toBe(200);
       expect(await home.text()).toContain(dashboard);
+    });
+
+    it('leaves a signed-in member signed in when another site links them to a status page', async () => {
+      const cookie = sessionCookie(await signIn(origin, { persona }))!;
+      for (const page of STATUS_PAGES) {
+        const res = await fetch(`${origin}${page}`, { headers: { cookie }, redirect: 'manual' });
+        expect(res.status, page).toBe(303);
+        expect(res.headers.get('location'), page).toBe('/');
+        expect(clearsSession(res), page).toBe(false);
+      }
+      const home = await fetch(`${origin}/`, { headers: { cookie }, redirect: 'manual' });
+      expect(home.status).toBe(200);
     });
 
     it('refuses a person of another kind, and a sign-in posted from another origin, with no session', async () => {
@@ -152,7 +177,7 @@ describe.each(PORTALS)(
 
     it('does not take a forged cookie for a session', async () => {
       const home = await fetch(`${origin}/`, {
-        headers: { cookie: '__session=demo:admin' },
+        headers: { cookie: `${cookieName(id)}=demo:admin` },
         redirect: 'manual',
       });
       expect([303, 307, 308]).toContain(home.status);
@@ -160,6 +185,48 @@ describe.each(PORTALS)(
     });
   },
 );
+
+describe('two portals side by side, demo mode', () => {
+  const admin = 'http://127.0.0.1:3196';
+  const investor = 'http://127.0.0.1:3197';
+  let started: Started[] = [];
+
+  beforeAll(async () => {
+    started = [
+      startPortal('prudent-admin-portal', 3196, 'demo'),
+      startPortal('investor-portal', 3197, 'demo'),
+    ];
+    await waitFor(httpOk(`${admin}/api/health`), 'prudent-admin-portal');
+    await waitFor(httpOk(`${investor}/api/health`), 'investor-portal');
+  });
+  afterAll(async () => {
+    for (const p of started) await p.stop();
+  });
+
+  it('keeps one session per portal, so signing in to one does not sign the other out', async () => {
+    const a = sessionCookie(await signIn(admin, { persona: 'admin' }))!;
+    const i = sessionCookie(await signIn(investor, { persona: 'investor-a' }))!;
+    expect(a.split('=')[0]).not.toBe(i.split('=')[0]);
+    // A browser on localhost sends both cookies to both ports; each portal reads only its own.
+    const both = `${a}; ${i}`;
+    expect((await fetch(`${admin}/`, { headers: { cookie: both }, redirect: 'manual' })).status).toBe(200);
+    expect((await fetch(`${investor}/`, { headers: { cookie: both }, redirect: 'manual' })).status).toBe(200);
+  });
+
+  it('still signs out, at the wrong-portal page, a session that really is for another kind', async () => {
+    // The admin's sealed session presented under the investor portal's cookie name.
+    const sealed = sessionCookie(await signIn(admin, { persona: 'admin' }))!
+      .split('=')
+      .slice(1)
+      .join('=');
+    const cookie = `${cookieName('investor')}=${sealed}`;
+    const home = await fetch(`${investor}/`, { headers: { cookie }, redirect: 'manual' });
+    expect(new URL(home.headers.get('location')!, investor).pathname).toBe('/auth/wrong-portal');
+    const page = await fetch(`${investor}/auth/wrong-portal`, { headers: { cookie }, redirect: 'manual' });
+    expect(page.headers.get('location')).toBe('/sign-in?error=wrong_portal');
+    expect(clearsSession(page)).toBe(true);
+  });
+});
 
 describe('prudent-admin-portal, api mode: sign-in through the API', () => {
   const port = 3216;
@@ -182,6 +249,20 @@ describe('prudent-admin-portal, api mode: sign-in through the API', () => {
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe('/');
     expect(sessionCookie(res)).toBeDefined();
+  });
+
+  it('does not revoke a valid session when another site links to the wrong-portal page', async () => {
+    const cookie = sessionCookie(
+      await signIn(origin, { email: sampleUserEmail(T, 'prudent-admin'), password: RUN_PASSWORD }),
+    )!;
+    const linked = await fetch(`${origin}/auth/wrong-portal`, { headers: { cookie }, redirect: 'manual' });
+    expect(linked.headers.get('location')).toBe('/');
+    expect(clearsSession(linked)).toBe(false);
+    // /auth/expired asks the API who this is: had the token been revoked it would clear the cookie
+    // and send them to sign in; it sends them home, so the API still honours the session.
+    const after = await fetch(`${origin}/auth/expired`, { headers: { cookie }, redirect: 'manual' });
+    expect(after.headers.get('location')).toBe('/');
+    expect(clearsSession(after)).toBe(false);
   });
 
   it('turns away a wrong password, and an investor, without a session', async () => {
