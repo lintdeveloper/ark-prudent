@@ -1,14 +1,18 @@
 import { z } from 'zod';
 
 /**
- * The largest JSON body, in bytes, that a request schema accepts (ARK-39). It is what each route's
- * body limit is checked against, so a limit can never refuse a body its contract allows.
+ * The largest JSON body, in bytes, that a request schema accepts (ARK-39, ADR-038). It is what each
+ * route's body limit is checked against, so a limit cannot refuse a valid body however the client
+ * encodes it.
  *
- * Every text character is counted at 3 bytes: the most a printable character costs on the wire (a
- * BMP character in UTF-8 is at most 3 bytes; an escaped newline or quote is 2; a character outside
- * the BMP is 4 bytes but counts as 2 towards a schema's `max`). A field with no bound (a string
- * with no maximum, an array with no maximum, a record) makes the body unbounded and throws, naming
- * the field: such a field needs a bound before any limit can be argued from the contract.
+ * Every character of a string or key is counted at 6 bytes: JSON lets any character travel as a
+ * `\uXXXX` escape, which some serializers use for all non-ASCII text by default (Python's
+ * `json.dumps`), and a character outside the BMP is two such escapes and two units of a schema's
+ * `max`. Each value is also allowed some whitespace, for pretty-printed bodies. Keys a schema does
+ * not declare are not counted: they are not needed to send any valid request.
+ *
+ * A field with no bound (a string with no maximum, an array with no maximum, a record) throws,
+ * naming the field: it needs a bound before any limit can be argued from the contract.
  */
 export function maxJsonBodyBytes(schema: z.ZodType): number {
   const root = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as Json;
@@ -20,29 +24,36 @@ type Json = { [k: string]: unknown };
 /** Strings whose length the JSON Schema states only as a format. */
 const FIXED_FORMATS: Record<string, number> = { date: 10, uuid: 36, email: 254 };
 
-const BYTES_PER_CHAR = 3;
+const BYTES_PER_CHAR = 6;
 const NUMBER_BYTES = 24;
+/** Indentation and a newline around each value of a pretty-printed body. */
+const WHITESPACE_PER_VALUE = 16;
 
 function size(node: Json, path: string, root: Json): number {
+  return WHITESPACE_PER_VALUE + bare(node, path, root);
+}
+
+const quoted = (chars: number) => chars * BYTES_PER_CHAR + 2;
+
+function bare(node: Json, path: string, root: Json): number {
   if (typeof node.$ref === 'string') {
     const name = node.$ref.replace(/^#\/\$defs\//, '');
     const defs = (root.$defs ?? {}) as Record<string, Json>;
     if (!defs[name]) throw new Error(`${path}: unresolved ${node.$ref}`);
-    return size(defs[name], path, root);
+    return bare(defs[name], path, root);
   }
   const alternatives = (node.anyOf ?? node.oneOf) as Json[] | undefined;
-  if (alternatives) return Math.max(...alternatives.map((a) => size(a, path, root)));
-  if (Array.isArray(node.enum))
-    return Math.max(...node.enum.map((v) => JSON.stringify(v).length * BYTES_PER_CHAR));
-  if ('const' in node) return JSON.stringify(node.const).length * BYTES_PER_CHAR;
+  if (alternatives) return Math.max(...alternatives.map((a) => bare(a, path, root)));
+  if (Array.isArray(node.enum)) return Math.max(...node.enum.map((v) => literal(v)));
+  if ('const' in node) return literal(node.const);
   if (Array.isArray(node.type))
-    return Math.max(...node.type.map((type: unknown) => size({ ...node, type }, path, root)));
+    return Math.max(...node.type.map((type: unknown) => bare({ ...node, type }, path, root)));
   switch (node.type) {
     case 'string': {
-      if (typeof node.maxLength === 'number') return node.maxLength * BYTES_PER_CHAR + 2;
-      if (typeof node.pattern === 'string') return patternBytes(node.pattern, path) + 2;
+      if (typeof node.maxLength === 'number') return quoted(node.maxLength);
+      if (typeof node.pattern === 'string') return quoted(patternChars(node.pattern, path));
       const fixed = typeof node.format === 'string' ? FIXED_FORMATS[node.format] : undefined;
-      if (fixed !== undefined) return fixed + 2;
+      if (fixed !== undefined) return quoted(fixed);
       throw new Error(`${path}: a string with no maximum length`);
     }
     case 'number':
@@ -63,7 +74,7 @@ function size(node: Json, path: string, root: Json): number {
       if (extra !== undefined && extra !== false) throw new Error(`${path}: an object with open-ended keys`);
       const props = (node.properties ?? {}) as Record<string, Json>;
       return Object.entries(props).reduce(
-        (n, [key, value]) => n + JSON.stringify(key).length + 2 + size(value, `${path}.${key}`, root),
+        (n, [key, value]) => n + quoted(key.length) + 2 + size(value, `${path}.${key}`, root),
         2,
       );
     }
@@ -72,13 +83,19 @@ function size(node: Json, path: string, root: Json): number {
   }
 }
 
+/** A string, number, boolean or null as JSON, every string character counted escaped. */
+function literal(v: unknown): number {
+  return typeof v === 'string' ? quoted(v.length) : JSON.stringify(v).length;
+}
+
 /**
- * The most bytes a string matching an anchored pattern can have. It understands what the contracts
- * use (literals, escapes, classes, groups, alternation, `?` and `{m,n}`) and throws on anything that
- * leaves the length open (`*`, `+`, `{m,}`) or that it does not understand: a guess here would be
- * a limit nobody can defend.
+ * The most characters (UTF-16 units, as a non-`u` regex and a schema `max` count them) a string
+ * matching an anchored pattern can have. It understands what the contracts use (literals, escapes,
+ * classes, groups, alternation inside a group, `?` and `{m,n}`) and throws on anything that leaves
+ * the length open (`*`, `+`, `{m,}`, an alternation outside any group, which in JavaScript
+ * anchors each side only once) or that it does not understand: a guess would be an indefensible limit.
  */
-export function patternBytes(pattern: string, path = '$'): number {
+export function patternChars(pattern: string, path = '$'): number {
   if (!pattern.startsWith('^') || !pattern.endsWith('$') || pattern.endsWith('\\$'))
     throw new Error(`${path}: the pattern ${pattern} is not anchored at both ends`);
   let i = 1;
@@ -86,7 +103,6 @@ export function patternBytes(pattern: string, path = '$'): number {
   const fail = (why: string): never => {
     throw new Error(`${path}: the pattern ${pattern} ${why}`);
   };
-  // alternation := sequence ('|' sequence)*
   const alternation = (): number => {
     let best = sequence();
     while (pattern[i] === '|') {
@@ -111,24 +127,23 @@ export function patternBytes(pattern: string, path = '$'): number {
       return inner;
     }
     if (c === '[') {
-      const close = pattern.indexOf(']', i + 2);
-      if (close < 0) fail('has an unclosed class');
-      const negated = pattern[i + 1] === '^';
-      i = close + 1;
-      return negated ? BYTES_PER_CHAR : 1;
+      // One character, whatever the class holds; skip escapes so an escaped ] does not close it.
+      i++;
+      if (pattern[i] === '^') i++;
+      if (pattern[i] === ']') i++;
+      while (i < end && pattern[i] !== ']') i += pattern[i] === '\\' ? 2 : 1;
+      if (pattern[i] !== ']') fail('has an unclosed class');
+      i++;
+      return 1;
     }
     if (c === '\\') {
-      const e = pattern[i + 1];
+      const e = pattern[i + 1] ?? '';
       i += 2;
-      return e === 'd' || e === 'w' || e === 's' || /[^A-Za-z0-9]/.test(e ?? '') ? 1 : fail(`uses \\${e}`);
-    }
-    if (c === '.') {
-      i++;
-      return BYTES_PER_CHAR;
+      return /^[dDwWsS]$/.test(e) || /[^A-Za-z0-9]/.test(e) ? 1 : fail(`uses \\${e}`);
     }
     if ('*+?{}'.includes(c)) fail(`has a stray ${c}`);
     i++;
-    return Buffer.byteLength(c);
+    return 1;
   };
   const quantified = (one: number): number => {
     const c = pattern[i];
@@ -146,7 +161,9 @@ export function patternBytes(pattern: string, path = '$'): number {
     }
     return one;
   };
-  const max = alternation();
+  const first = sequence();
+  if (pattern[i] === '|')
+    fail('has an alternation outside any group, so neither side is anchored at both ends');
   if (i !== end) fail('could not be read');
-  return max;
+  return first;
 }

@@ -9,9 +9,10 @@ is released yet.
 ### S1/session-35: request body limits per route (ARK-39)
 
 - **Fixed: a full monitoring report can be saved.** One global 100 KB limit refused the largest
-  report its contract allows (about 400 KB).
+  report its contract allows.
 - **Changed: limits are now set per route.**
-  - Report create and update take up to 512 KiB; every other write takes 16 KiB.
+  - Report create and update take up to 1 MiB; every other write takes 32 KiB. Both figures
+    allow for every character being sent as a `\uXXXX` escape.
   - A protected route refuses a signed-out caller before reading its body.
   - An oversized body is a 413 that states the route's limit (`meta.limitBytes`).
   - A non-JSON body on a JSON route is a 415.

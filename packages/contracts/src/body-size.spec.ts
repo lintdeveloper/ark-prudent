@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import * as contracts from './index';
-import { maxJsonBodyBytes, patternBytes } from './body-size';
+import { maxJsonBodyBytes, patternChars } from './body-size';
 import { DEFAULT_BODY_LIMIT_BYTES, REPORT_BODY_LIMIT_BYTES } from './http';
 import { CreateReportRequestSchema } from './reports';
 
@@ -11,8 +11,11 @@ const LARGER: Record<string, number> = {
   UpdateReportRequestSchema: REPORT_BODY_LIMIT_BYTES,
 };
 
+/** JSON bodies the API parses whose schema is not named `*RequestSchema`. */
+const OTHER_BODIES = ['PasswordResetConfirmSchema', 'InvitationTokenQuerySchema'];
 const requestSchemas: [string, z.ZodType][] = Object.entries(contracts as Record<string, unknown>).filter(
-  (e): e is [string, z.ZodType] => e[0].endsWith('RequestSchema') && e[1] instanceof z.ZodType,
+  (e): e is [string, z.ZodType] =>
+    (e[0].endsWith('RequestSchema') || OTHER_BODIES.includes(e[0])) && e[1] instanceof z.ZodType,
 );
 const schemaNamed = new Map(requestSchemas);
 
@@ -31,8 +34,8 @@ describe('request body limits (ARK-39)', () => {
       expect(maxJsonBodyBytes(schemaNamed.get(name)!)).toBeGreaterThan(DEFAULT_BODY_LIMIT_BYTES);
   });
 
-  it('never underestimates: a real maximal report, in 3-byte characters, is valid and within the count', () => {
-    const full = (n: number) => '₦'.repeat(n); // 3 bytes in UTF-8
+  it('never underestimates: a real maximal report, every character escaped and pretty-printed, is within the count', () => {
+    const full = (n: number) => '₦'.repeat(n);
     const body = {
       periodStart: '2026-12-01',
       periodEnd: '2026-12-31',
@@ -53,7 +56,13 @@ describe('request body limits (ARK-39)', () => {
       amendmentReason: full(1000),
     };
     expect(CreateReportRequestSchema.safeParse(body).success).toBe(true);
-    const bytes = Buffer.byteLength(JSON.stringify(body));
+    // Escaped as Python's json.dumps sends it, and pretty-printed: the most a valid body costs.
+    const escaped = JSON.stringify(body, null, 2).replace(
+      /[^\x20-\x7e\n]/g,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+    );
+    expect(JSON.parse(escaped)).toEqual(body);
+    const bytes = Buffer.byteLength(escaped);
     expect(bytes).toBeGreaterThan(DEFAULT_BODY_LIMIT_BYTES);
     expect(bytes).toBeLessThanOrEqual(maxJsonBodyBytes(CreateReportRequestSchema));
   });
@@ -69,12 +78,25 @@ describe('request body limits (ARK-39)', () => {
     expect(() => maxJsonBodyBytes(z.object({ v: z.custom<string>(() => true) }))).toThrow('no stated shape');
   });
 
-  it('bounds an anchored pattern, and refuses one that is open-ended or unanchored', () => {
-    expect(patternBytes('^[A-Z]{2}$')).toBe(2);
-    expect(patternBytes('^\\d{1,15}(\\.\\d{1,3})?$')).toBe(19);
-    expect(patternBytes('^(?:ab|cdef)x?$')).toBe(5);
-    expect(patternBytes('^[^x]{3}$')).toBe(9);
+  it('bounds an anchored pattern in characters, and refuses one it cannot bound', () => {
+    expect(patternChars('^[A-Z]{2}$')).toBe(2);
+    expect(patternChars('^\\d{1,15}(\\.\\d{1,3})?$')).toBe(19);
+    expect(patternChars('^(?:ab|cdef)x?$')).toBe(5);
+    expect(patternChars('^[^\\]]{5}$')).toBe(5);
+    expect(patternChars('^\\s{2}$')).toBe(2);
     for (const open of ['^a+$', '^a*$', '^a{2,}$', 'a{1,3}$', '^a{1,3}', '^\\p{L}$'])
-      expect(() => patternBytes(open), open).toThrow();
+      expect(() => patternChars(open), open).toThrow();
+    // In JavaScript ^a|b$ is (^a)|(b$): neither side is anchored at both ends.
+    expect(() => patternChars('^a|b$')).toThrow('alternation outside any group');
+  });
+
+  it('bounds text by its input, before trimming', () => {
+    expect(
+      contracts.RaiseAlertRequestSchema.safeParse({
+        title: 'x',
+        detail: 'y' + '\n'.repeat(20_000),
+        severity: 'high',
+      }).success,
+    ).toBe(false);
   });
 });

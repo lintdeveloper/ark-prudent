@@ -51,7 +51,7 @@ const reportsOf = async (transactionId: string) =>
     )[0]!.n,
   );
 
-/** Every field at its maximum, in 3-byte characters: the largest report the contract accepts. */
+/** Every field at its maximum, in multi-byte characters: the largest report the contract accepts. */
 const full = (n: number) => '₦'.repeat(n);
 const fullReport = () => ({
   periodStart: '2026-10-01',
@@ -102,6 +102,22 @@ describe('request body limits per route', () => {
     expect(updated.status, JSON.stringify(updated.body).slice(0, 300)).toBe(200);
   });
 
+  it('accepts a body escaped the way some clients send it: every non-ASCII character as \\uXXXX', async () => {
+    // Python's json.dumps does this by default: the same value, twice the bytes of UTF-8.
+    const alert = { title: 'é'.repeat(200), detail: 'é'.repeat(4000), severity: 'high' };
+    const escaped = JSON.stringify(alert).replace(
+      /[^\x20-\x7e]/g,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+    );
+    expect(Buffer.byteLength(escaped)).toBeGreaterThan(16 * 1024);
+    const res = await client.as(T, 'prudent-admin', `/v1/transactions/${ALPHA()}/alerts`, {
+      method: 'POST',
+      body: escaped,
+    });
+    expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(201);
+    expect(res.body.detail).toBe(alert.detail);
+  });
+
   it('refuses a report body over its route limit with 413, and writes nothing', async () => {
     const before = await reportsOf(ALPHA());
     const res = await client.as(T, 'prudent-analyst', `/v1/transactions/${ALPHA()}/reports`, {
@@ -113,7 +129,7 @@ describe('request body limits per route', () => {
       code: 'payload_too_large',
       meta: { limitBytes: REPORT_BODY_LIMIT_BYTES },
     });
-    expect(res.body.message).toContain('512 KB');
+    expect(res.body.message).toContain(`${REPORT_BODY_LIMIT_BYTES / 1024} KB`);
     expect(await reportsOf(ALPHA())).toBe(before);
   });
 

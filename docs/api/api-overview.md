@@ -425,8 +425,9 @@ Every response except `/health/*`:
 - **Format.** Write routes take JSON (`application/json`). A form, text or multipart body is
   `415 unsupported_media_type`. Evidence upload is the one multipart route.
 - **Limits, per route:**
-  - 16 KiB by default;
-  - 512 KiB for creating or updating a report, which holds up to 50 findings.
+  - 32 KiB by default;
+  - 1 MiB for creating or updating a report, which holds up to 50 findings.
+- **Escaping is covered.** Each limit allows for every character being sent as a `\uXXXX` escape.
 - **Over the limit** is `413 payload_too_large` with `meta.limitBytes`. Each limit covers the
   largest body its schema accepts.
 - **Signed-out callers.** A protected route refuses them before reading the body.

@@ -11,7 +11,7 @@ applied before authentication. The schemas show that one figure is wrong in both
 
 - **Too small for one route.** A monitoring report has a 5,000-character summary and up to 50
   findings, each with a 2,000-character note and a 500-character condition. That is about
-  130,000 characters, and up to about 400 KB in multi-byte text. A full report the contract allows
+  130,000 characters, which is up to about 400 KB of UTF-8, and more when escaped. A full report the contract allows
   was refused 413, and its message spoke of a 10 MB file.
 - **Too large for every other route.** No other request schema exceeds 13 KB, yet each route
   accepted 100 KB. That included the sign-in and password-reset routes and any route an
@@ -26,16 +26,23 @@ applied before authentication. The schemas show that one figure is wrong in both
 
 1. **Each route reads its own body with its own limit.** Nest's global parser is off.
    `RequestBodyInterceptor`, the first global interceptor, parses JSON with the route's limit:
-   `@BodyLimit(bytes)` where the route declares one, `DEFAULT_BODY_LIMIT_BYTES` (16 KiB) otherwise.
+   `@BodyLimit(bytes)` where the route declares one, `DEFAULT_BODY_LIMIT_BYTES` (32 KiB) otherwise.
    It runs after the guards, so an unauthenticated caller is refused before its body is read.
    It runs before the method interceptors and parameter pipes, which see the parsed body.
-2. **Report create and update declare `REPORT_BODY_LIMIT_BYTES` (512 KiB).** Every other write uses
+2. **Report create and update declare `REPORT_BODY_LIMIT_BYTES` (1 MiB).** Every other write uses
    the default. Both figures live in `@ark-prudent/contracts`, beside the schemas they cover.
 3. **Limits are checked against the contract, not chosen by feel.** `maxJsonBodyBytes(schema)`
-   computes the largest body a schema accepts from its JSON Schema. It counts 3 bytes per text
-   character, the most a printable character costs on the wire. It throws, naming the field, on
-   anything unbounded, so every request field must carry a bound. A test applies it to every
-   exported `*RequestSchema`.
+   computes the largest body a schema accepts from its JSON Schema.
+   - **6 bytes per character, keys included.** JSON lets any character travel as a `\uXXXX`
+     escape, and some serializers send all non-ASCII text that way by default (Python's
+     `json.dumps`).
+   - **16 bytes of whitespace per value,** so a pretty-printed body fits.
+   - **Undeclared keys are not counted.** A valid request never needs them.
+   - **It throws on anything unbounded,** naming the field, so every request field must carry a
+     bound. Text fields are bounded as sent, before trimming.
+   - **A test applies it to every JSON body schema the API parses.** The first review counted
+     3 bytes per character and so refused escaped bodies; this is why the figures are what they
+     are: the largest report is about 840 KB, and every other body about 26 KB.
 4. **A JSON route takes JSON only.** A form, text or multipart body is
    `415 unsupported_media_type`. Multipart is accepted only on `@MultipartBody()` routes; today that
    is evidence upload, whose upload interceptor keeps its own 10 MB file limit.
@@ -51,7 +58,7 @@ applied before authentication. The schemas show that one figure is wrong in both
 
 ## Alternatives
 
-- **Raise the global limit to 512 KiB.** This fixes reports and makes every other route, and every
+- **Raise the global limit to 1 MiB.** This fixes reports and makes every other route, and every
   anonymous caller, worse.
 - **Express route middleware with a table of paths.** A second list of routes drifts from the
   controllers, and the order of a default parser against specific ones is fragile. The limit as
@@ -62,26 +69,29 @@ applied before authentication. The schemas show that one figure is wrong in both
 ## Consequences
 
 - A full report can be saved.
-- A body larger than its contract can produce is refused before it is buffered. For the protected
-  routes, an anonymous caller's body is not read at all.
+- A body larger than its contract can produce is refused before it is buffered. On a protected
+  route, an anonymous caller's body is never parsed or buffered. Node still drains it to keep the
+  connection usable, as it did with the global parser, so connection time stays bounded by the
+  server's request timeout, not by this.
 - Adding a request schema, or widening one past its route's limit, fails a test that names the
   schema. Adding an unbounded field fails a test that names the field.
 - `body-parser` is now a direct dependency of the API, at the version Express already uses.
 - **Deliberately not built:**
   - per-route limits on query strings, which Express bounds separately;
-  - a streamed or chunked report upload: 512 KiB is read into memory, as any JSON body is.
+  - a streamed or chunked report upload: up to 1 MiB is read into memory, as any JSON body is.
 
 ## Verification
 
 - `packages/contracts/src/body-size.spec.ts`:
   - every request schema's largest body fits its route's limit;
   - the larger limit is still needed;
-  - a real maximal report in 3-byte characters is valid and does not exceed the computed size;
+  - a real maximal report, every character escaped and pretty-printed, is valid and does not exceed the computed size;
   - unbounded fields and open-ended patterns are refused, by name.
 - `tests/e2e/src/body-limits.e2e.spec.ts` (port 3242), asserting on rows:
-  - a full report about 400 KB is created and updated;
-  - a report body over 512 KiB is a 413 that writes nothing;
-  - a default route just over 16 KiB is a 413, and just under is read and validated;
+  - a full report is created and updated;
+  - an alert with every character escaped, over 16 KiB, is created;
+  - a report body over 1 MiB is a 413 that writes nothing;
+  - a default route just over 32 KiB is a 413, and just under is read and validated;
   - a public route, with a declared length or chunked, is a 413;
   - a signed-out caller with a 2 MB body gets 401;
   - form, text and multipart bodies are 415.
