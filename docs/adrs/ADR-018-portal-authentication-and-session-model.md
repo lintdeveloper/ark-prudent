@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API side built in S1/session-6; portals built in S1/session-22 (not merged) on the sample book (§4)
+**Status:** Accepted — API side built in S1/session-6; portals built in S1/session-22 and merged to develop (PR #64), on the sample book (§4); not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
