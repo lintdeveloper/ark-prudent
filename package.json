@@ -26,6 +26,7 @@
     "db:check-privileges": "node scripts/check-migrations-least-privilege.mjs",
     "docs:check": "node scripts/check-docs.mjs",
     "test:scripts": "node --test scripts/check-hsts.test.mjs scripts/demo-check.test.mjs scripts/check-dependencies.test.mjs scripts/sbom.test.mjs",
+    "audit:verify-export": "node packages/database/dist/cli/audit-verify-export.js",
     "deps:audit": "node scripts/check-dependencies.mjs",
     "sbom:build": "node scripts/sbom.mjs",
     "boundaries": "depcruise apps packages tests tools --config .dependency-cruiser.cjs",

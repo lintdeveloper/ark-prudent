@@ -14,3 +14,4 @@ export * from './transaction-amendments';
 export * from './envelope';
 export * from './auth';
 export * from './activity';
+export * from './audit-export';

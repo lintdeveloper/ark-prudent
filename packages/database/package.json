@@ -26,7 +26,8 @@
     "db:seed": "node dist/cli/seed.js",
     "db:drift": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script --exit-code",
     "demo:credentials": "node dist/cli/demo-credentials.js",
-    "audit:keygen": "node dist/cli/audit-seal-key.js"
+    "audit:keygen": "node dist/cli/audit-seal-key.js",
+    "audit:verify-export": "node dist/cli/audit-verify-export.js"
   },
   "dependencies": {
     "@ark-prudent/contracts": "workspace:*",

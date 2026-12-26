@@ -90,30 +90,46 @@ export async function appendAuditEvent(
   return record;
 }
 
-/** Read a tenant's chain in order (for verification and export). */
+type AuditRow = {
+  tenant_id: string;
+  seq: bigint;
+  id: string;
+  event_type: string;
+  payload: Record<string, unknown>;
+  prev_hash: string;
+  hash: string;
+  recorded_at: Date;
+};
+
+const toAuditRecord = (r: AuditRow): AuditRecord => ({
+  tenantId: r.tenant_id,
+  seq: BigInt(r.seq),
+  id: r.id,
+  eventType: r.event_type,
+  payload: r.payload,
+  prevHash: r.prev_hash,
+  hash: r.hash,
+  recordedAt: r.recorded_at,
+});
+
+/** Read a tenant's chain in order (for verification). */
 export async function readAuditTrail(tx: Tx, scope: TenantScope): Promise<AuditRecord[]> {
-  const rows = await tx.$queryRaw<
-    {
-      tenant_id: string;
-      seq: bigint;
-      id: string;
-      event_type: string;
-      payload: Record<string, unknown>;
-      prev_hash: string;
-      hash: string;
-      recorded_at: Date;
-    }[]
-  >`
+  const rows = await tx.$queryRaw<AuditRow[]>`
     SELECT tenant_id::text, seq, id::text, event_type, payload, prev_hash, hash, recorded_at
       FROM audit_events WHERE tenant_id = ${scope.tenantId}::uuid ORDER BY seq`;
-  return rows.map((r) => ({
-    tenantId: r.tenant_id,
-    seq: BigInt(r.seq),
-    id: r.id,
-    eventType: r.event_type,
-    payload: r.payload,
-    prevHash: r.prev_hash,
-    hash: r.hash,
-    recordedAt: r.recorded_at,
-  }));
+  return rows.map(toAuditRecord);
+}
+
+/** One page of a tenant's chain: up to `limit` records after `afterSeq`, in order (for export). */
+export async function readAuditTrailPage(
+  tx: Tx,
+  scope: TenantScope,
+  afterSeq: bigint,
+  limit: number,
+): Promise<AuditRecord[]> {
+  const rows = await tx.$queryRaw<AuditRow[]>`
+    SELECT tenant_id::text, seq, id::text, event_type, payload, prev_hash, hash, recorded_at
+      FROM audit_events WHERE tenant_id = ${scope.tenantId}::uuid AND seq > ${afterSeq}
+     ORDER BY seq LIMIT ${limit}`;
+  return rows.map(toAuditRecord);
 }
