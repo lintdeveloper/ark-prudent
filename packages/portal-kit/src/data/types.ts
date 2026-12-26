@@ -391,6 +391,72 @@ export type MarketView = {
   coverPct: number | null;
 };
 
+/** A fall in price and what it would take off the mark-to-market (ADR-028). */
+export type SensitivityView = { fallPct: number; loss: Kobo };
+
+/** The book's (or an investor's) commodity exposure at today's prices, over ACTIVE transactions. */
+export type MarketExposureView = {
+  commodities: {
+    commodity: string;
+    unit: string;
+    transactions: number;
+    verifiedVolume: number;
+    markToMarket: Kobo;
+    outstanding: Kobo;
+    coverPct: number | null;
+    origins: string[];
+    anyStale: boolean;
+    sensitivity: SensitivityView[];
+  }[];
+  totals: {
+    markToMarket: Kobo;
+    outstanding: Kobo;
+    coverPct: number | null;
+    includesSimulated: boolean;
+    sensitivity: SensitivityView[];
+  };
+  /** Transactions not valued, and why. */
+  notValued: { transactionId: string; reference: string; reason: string }[];
+};
+
+/** A price series: where it comes from, its latest value and how fresh it is, and how fetching goes. */
+export type SeriesView = {
+  code: string;
+  kind: 'commodity' | 'fx';
+  commodity: string;
+  description: string;
+  origin: 'market' | 'simulated';
+  currency: string;
+  unit: string;
+  cadence: 'daily' | 'monthly';
+  source: { name: string; url: string; licence: string };
+  latest: { value: number; period: string; freshness: 'current' | 'stale'; ageDays: number } | null;
+  fetch: { lastSuccessOn: string | null; lastError: string | null; failures: number };
+};
+
+export type ObservationView = {
+  period: string;
+  periodEnd: string;
+  value: number;
+  revision: number;
+  retrievedOn: string;
+};
+
+/** One entry of the tenant's hash-chained audit trail (ADR-010, ADR-032), as recorded. */
+export type AuditEntryView = {
+  seq: string;
+  id: string;
+  type: string;
+  at: string;
+  /** The event's own fields, each as text; nested values as JSON. */
+  fields: { key: string; value: string }[];
+  hash: string;
+  prevHash: string;
+};
+
+export type AuditVerificationView =
+  { intact: true; length: number } | { intact: false; brokenAt: string; reason: string };
+
 export type ActivityView = {
   id: string;
   on: string;
@@ -493,6 +559,17 @@ export interface PortalData {
     to: 'suspend' | 'reactivate' | 'end',
     reason: string,
   ): Promise<ActionResult>;
+  /** Exposure at today's prices over the active transactions the viewer can see. */
+  marketExposure(): Promise<MarketExposureView>;
+  marketSeries(): Promise<SeriesView[]>;
+  /** One series' observations, oldest first; undefined for an unknown series. */
+  observations(code: string, range?: { from?: string; to?: string }): Promise<ObservationView[] | undefined>;
+  /** One page of the audit trail after `cursor` (a sequence number), oldest first. Administrators only. */
+  audit(query?: {
+    type?: string;
+    cursor?: string;
+  }): Promise<{ items: AuditEntryView[]; nextCursor: string | null }>;
+  verifyAudit(): Promise<AuditVerificationView>;
   amendments(transactionId: string): Promise<AmendmentView[]>;
   createTransaction(input: NewTransactionInput): Promise<ActionResult & { id?: string }>;
   amendTransaction(id: string, input: AmendmentInput): Promise<ActionResult>;

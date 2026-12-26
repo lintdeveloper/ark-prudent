@@ -1868,3 +1868,151 @@ describe('organisations and people: recorded, verified, invited, joined and susp
     expect((await page(admin, prudentAdmin, '/team?status=revoked')).html).toContain(email);
   });
 });
+
+describe('market exposure and the audit trail: an action seen in both, and the chain verified', () => {
+  const ADMIN = 3230;
+  const INVESTOR = 3231;
+  const INVESTEE = 3232;
+  const admin = `http://127.0.0.1:${ADMIN}`;
+  const investor = `http://127.0.0.1:${INVESTOR}`;
+  const investee = `http://127.0.0.1:${INVESTEE}`;
+  let portals: Started[] = [];
+  // Maize has no price series, so the transaction opened here is one the exposure must list as not valued.
+  const REF = `TX-E2E-AUDIT-${randomUUID().slice(0, 6).toUpperCase()}`;
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+  beforeAll(async () => {
+    portals = [
+      startPortal('prudent-admin-portal', ADMIN),
+      startPortal('investor-portal', INVESTOR),
+      startPortal('investee-portal', INVESTEE),
+    ];
+    await Promise.all([
+      waitFor(httpOk(`${admin}/api/health`), 'prudent-admin-portal'),
+      waitFor(httpOk(`${investor}/api/health`), 'investor-portal'),
+      waitFor(httpOk(`${investee}/api/health`), 'investee-portal'),
+    ]);
+  });
+  afterAll(async () => {
+    await Promise.all(portals.map((p) => p.stop()));
+  });
+
+  const as = async (origin: string, user: Person) => sessionCookie(await signIn(origin, user))!;
+  const page = async (origin: string, cookie: string, path: string) => {
+    const res = await fetch(`${origin}${path}`, { headers: { cookie }, redirect: 'manual' });
+    return { status: res.status, html: await res.text() };
+  };
+  const post = async (cookie: string, path: string, form: PageForm, values: Record<string, string> = {}) => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(form.fields))
+      if (!(k in values)) for (const one of Array.isArray(v) ? v : [v]) body.append(k, one);
+    for (const [k, v] of Object.entries(values)) body.append(k, v);
+    const res = await fetch(`${admin}${path}`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { cookie, origin: admin },
+      body,
+    });
+    expect(res.status, `POST ${path}`).toBe(303);
+    return new URL(res.headers.get('location')!, admin);
+  };
+  /** The audit pages for one type, following "Next entries" to the end, joined. */
+  const auditPages = async (cookie: string, type: string) => {
+    let path = `/audit?type=${encodeURIComponent(type)}`;
+    let all = '';
+    for (let n = 0; n < 50; n++) {
+      const { status, html } = await page(admin, cookie, path);
+      expect(status, path).toBe(200);
+      all += html;
+      const next = /href="(\/audit\?[^"]*after=\d+)"[^>]*>Next entries/.exec(html)?.[1];
+      if (!next) return all;
+      path = next.replaceAll('&amp;', '&');
+    }
+    throw new Error('the audit trail did not end within 50 pages');
+  };
+
+  it('#75: a transaction opened is in the exposure as not valued, in the audit trail, and the chain is intact', async () => {
+    const analyst = await as(admin, 'prudent-analyst');
+    const prudentAdmin = await as(admin, 'prudent-admin');
+    const investorA = await as(investor, 'investor-a');
+    const investorB = await as(investor, 'investor-b');
+    const alphaUser = await as(investee, 'alpha-user');
+
+    // 1. The market screens are in both monitoring portals; the audit trail only in the admin one.
+    expect((await page(admin, analyst, '/')).html).toContain('href="/market"');
+    expect((await page(admin, analyst, '/')).html).toContain('href="/audit"');
+    expect((await page(investor, investorA, '/')).html).toContain('href="/market"');
+    expect((await page(investor, investorA, '/')).html).not.toContain('href="/audit"');
+    expect((await page(investee, alphaUser, '/')).html).not.toContain('href="/market"');
+
+    // 2. Before: the book is valued from the seeded sample, and the new reference is nowhere.
+    const before = await page(admin, analyst, '/market');
+    expect(before.status).toBe(200);
+    expect(before.html).toContain('Exposure by commodity');
+    expect(before.html).toContain('Soybeans');
+    expect(before.html).not.toContain(REF);
+    expect(before.html).toContain('href="/market/imf-soybeans"');
+
+    // 3. The action: Prudent opens a Maize transaction financed by investor A.
+    const openForm = formsWith((await page(admin, analyst, '/transactions/new')).html, 'reference')[0]!;
+    const opened = await post(analyst, '/transactions/new', openForm, {
+      reference: REF,
+      investeeOrganizationId: sampleOrgId(T, 'meridian'),
+      investorOrganizationId: sampleOrgId(T, 'investor-a'),
+      agreementReference: 'AGR-E2E-AUDIT',
+      commodity: 'Maize',
+      unit: 'tonne',
+      capitalDeployed: '20,000,000',
+      expectedVolume: '60',
+      procurementPrice: '330,000',
+      projectedSalePrice: '400,000',
+      startDate: day(-10),
+      maturityDate: day(120),
+      threshold: '10',
+    });
+    expect(opened.searchParams.get('notice')).toBe('transaction_opened');
+    const id = (await owner.transaction.findFirstOrThrow({ where: { tenantId: T, reference: REF } })).id;
+
+    // 4. Market exposure: listed as not valued, with the API's reason, for Prudent and for the
+    //    financing investor; another investor's exposure does not mention it.
+    const after = (await page(admin, analyst, '/market')).html;
+    expect(after).toContain(`href="/transactions/${id}"`);
+    expect(after).toContain(REF);
+    expect(after).toContain('No price series covers Maize.');
+    const ownBook = await page(investor, investorA, '/market');
+    expect(ownBook.status).toBe(200);
+    expect(ownBook.html).toContain('The active transactions you finance');
+    expect(ownBook.html).toContain(REF);
+    expect((await page(investor, investorB, '/market')).html).not.toContain(REF);
+
+    // 5. A series and its observations; an unknown series is a 404, not an empty page.
+    const series = await page(admin, analyst, '/market/imf-soybeans');
+    expect(series.status).toBe(200);
+    expect(series.html).toContain('Observations');
+    expect(series.html).toContain('International Monetary Fund');
+    expect((await page(admin, analyst, '/market/no-such-series')).status).toBe(404);
+
+    // 6. The audit trail: an analyst is told the trail is for administrators; the administrator
+    //    finds the action's own entry, naming the transaction, its reference and who opened it.
+    const refused = (await page(admin, analyst, '/audit')).html;
+    expect(refused).toContain('Your role cannot read the audit trail');
+    expect(refused).not.toContain('transaction.created');
+    const entry = await owner.auditEvent.findFirstOrThrow({
+      where: { tenantId: T, eventType: 'transaction.created', payload: { path: ['reference'], equals: REF } },
+    });
+    const trail = await auditPages(prudentAdmin, 'transaction.created');
+    expect(trail).toContain(REF);
+    expect(trail).toContain(id);
+    expect(trail).toContain(entry.hash);
+    expect(trail).not.toContain('transaction.closed</code>');
+    // A filtered (or later) page does not re-hash the whole trail; it offers to.
+    expect(trail).not.toContain('Chain intact');
+    expect(trail).toContain('href="/audit?verify=1"');
+
+    // 7. Verification re-walks the chain: intact, over every entry the tenant has.
+    const verified = (await page(admin, prudentAdmin, '/audit')).html;
+    expect(verified).toContain('Chain intact');
+    const length = Number(/([\d,]+) entr(?:y|ies) re-hashed/.exec(verified)?.[1]?.replaceAll(',', ''));
+    expect(length).toBe(await owner.auditEvent.count({ where: { tenantId: T } }));
+  });
+});

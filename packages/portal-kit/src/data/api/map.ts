@@ -1,6 +1,11 @@
 import type {
   AccessGrant,
   Invitation,
+  AuditEntry,
+  AuditVerification,
+  MarketExposure,
+  MarketSeries,
+  SeriesObservation,
   ActivityEntry,
   Membership,
   Milestone,
@@ -17,6 +22,11 @@ export { needsAttention } from '../types.js';
 import type {
   AccessGrantView,
   InvitationView,
+  AuditEntryView,
+  AuditVerificationView,
+  MarketExposureView,
+  ObservationView,
+  SeriesView,
   ActivityView,
   AmendmentView,
   AlertView,
@@ -534,4 +544,96 @@ export function personView(m: Membership, organizationId: string): PersonView {
     membershipId: m.id,
     statusReason: m.statusReason,
   };
+}
+
+const coverPct = (bps: number | null) => (bps === null ? null : Math.round(bps / 100));
+const sensitivityView = (list: { fallBps: number; loss: string }[]) =>
+  list.map((x) => ({ fallPct: x.fallBps / 100, loss: x.loss }));
+
+export function marketExposureView(e: MarketExposure): MarketExposureView {
+  return {
+    commodities: e.commodities.map((c) => ({
+      commodity: c.commodity,
+      unit: c.unit,
+      transactions: c.transactions,
+      verifiedVolume: num(c.verifiedVolume),
+      markToMarket: c.markToMarket,
+      outstanding: c.outstandingPrincipal,
+      coverPct: coverPct(c.coverRatioBps),
+      origins: [...c.origins],
+      anyStale: c.anyStale,
+      sensitivity: sensitivityView(c.sensitivity),
+    })),
+    totals: {
+      markToMarket: e.totals.markToMarket,
+      outstanding: e.totals.outstandingPrincipal,
+      coverPct: coverPct(e.totals.coverRatioBps),
+      includesSimulated: e.totals.includesSimulated,
+      sensitivity: sensitivityView(e.totals.sensitivity),
+    },
+    notValued: e.notValued.map((n) => ({ ...n })),
+  };
+}
+
+export function seriesView(s: MarketSeries): SeriesView {
+  return {
+    code: s.code,
+    kind: s.kind,
+    commodity: s.commodity,
+    description: s.description,
+    origin: s.origin,
+    currency: s.currency,
+    unit: s.unit,
+    cadence: s.cadence,
+    source: { name: s.source.name, url: s.source.url, licence: s.source.licenceNote },
+    latest: s.latest
+      ? {
+          value: num(s.latest.value),
+          period: s.latest.period,
+          freshness: s.latest.freshness.status,
+          ageDays: s.latest.freshness.ageDays,
+        }
+      : null,
+    fetch: {
+      lastSuccessOn: s.fetch.lastSuccessAt ? day(s.fetch.lastSuccessAt) : null,
+      lastError: s.fetch.lastError,
+      failures: s.fetch.consecutiveFailures,
+    },
+  };
+}
+
+export function observationView(o: SeriesObservation): ObservationView {
+  return {
+    period: o.period,
+    periodEnd: o.periodEnd,
+    value: num(o.value),
+    revision: o.revision,
+    retrievedOn: day(o.retrievedAt),
+  };
+}
+
+/** A payload value as text: strings and numbers as they are, anything else as compact JSON. */
+export function fieldText(v: unknown): string {
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (v === null || v === undefined) return '—';
+  return JSON.stringify(v);
+}
+
+export function auditEntryView(e: AuditEntry): AuditEntryView {
+  return {
+    seq: e.seq,
+    id: e.id,
+    type: e.type,
+    at: e.at,
+    fields: Object.entries(e.payload).map(([key, value]) => ({ key, value: fieldText(value) })),
+    hash: e.hash,
+    prevHash: e.prevHash,
+  };
+}
+
+export function auditVerificationView(v: AuditVerification): AuditVerificationView {
+  return v.intact
+    ? { intact: true, length: v.length }
+    : { intact: false, brokenAt: v.brokenAt, reason: v.reason };
 }
