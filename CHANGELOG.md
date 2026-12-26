@@ -41,6 +41,9 @@ is released yet.
 
 - **Migrations are proven to apply without superuser** (`pnpm db:check-privileges`, in CI). An HSTS
   acceptance check for the deployed edge, `scripts/check-hsts.mjs`, has its rules tested in CI.
+- **Fixed: the worker heartbeat could be read empty.** It was truncated before being rewritten, so
+  the container healthcheck could read a healthy worker as stale. It is now written to a temporary
+  file and renamed into place.
 - **Deployment:** a third database login, `prudent_auth`, must exist before this version starts.
   For an existing local volume, see `docs/development/local-setup.md`.
 
