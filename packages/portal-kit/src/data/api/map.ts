@@ -171,6 +171,7 @@ export function amendmentView(a: TransactionAmendment): AmendmentView {
       term: TERM_LABELS[term] ?? term,
       from: termValue(term, c.from),
       to: termValue(term, c.to),
+      date: term === 'startDate' || term === 'maturityDate',
     })),
     by: a.madeBy.name,
     on: day(a.madeAt),

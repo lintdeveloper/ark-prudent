@@ -395,10 +395,10 @@ describe('amendmentView', () => {
       madeAt: '2027-03-01T10:00:00.000Z',
     });
     expect(view.changes).toEqual([
-      { term: 'Capital deployed', from: '₦50,000,000', to: '₦60,000,000' },
-      { term: 'Shortfall threshold', from: '10%', to: '12.5%' },
-      { term: 'Expected volume', from: '120', to: '130.5' },
-      { term: 'Maturity date', from: '2027-06-30', to: '2027-09-30' },
+      { term: 'Capital deployed', from: '₦50,000,000', to: '₦60,000,000', date: false },
+      { term: 'Shortfall threshold', from: '10%', to: '12.5%', date: false },
+      { term: 'Expected volume', from: '120', to: '130.5', date: false },
+      { term: 'Maturity date', from: '2027-06-30', to: '2027-09-30', date: true },
     ]);
     expect(view).toMatchObject({ by: 'Ada Admin', on: '2027-03-01', reference: 'VAR-2' });
   });

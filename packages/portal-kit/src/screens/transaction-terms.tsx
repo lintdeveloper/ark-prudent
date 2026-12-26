@@ -301,6 +301,9 @@ export async function AmendTransactionScreen({
   );
 }
 
+/** A changed term's value as the page shows it: a date formatted like every other date. */
+export const shownTerm = (c: { date: boolean }, value: string) => (c.date ? formatDate(value) : value);
+
 /** Every correction and amendment, oldest first, each change with its old and new value (ADR-031). */
 export function AmendmentHistory({ items }: { items: AmendmentView[] }) {
   if (items.length === 0)
@@ -326,7 +329,8 @@ export function AmendmentHistory({ items }: { items: AmendmentView[] }) {
           <ul className="flex flex-col gap-1 text-body-sm-normal">
             {a.changes.map((c) => (
               <li key={c.term}>
-                <span className="text-surface-subtle">{c.term}:</span> {c.from} → <strong>{c.to}</strong>
+                <span className="text-surface-subtle">{c.term}:</span> {shownTerm(c, c.from)} →{' '}
+                <strong>{shownTerm(c, c.to)}</strong>
               </li>
             ))}
           </ul>

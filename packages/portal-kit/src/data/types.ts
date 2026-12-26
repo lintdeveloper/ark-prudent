@@ -60,8 +60,11 @@ export type AmendmentView = {
   reason: string | null;
   reference: string | null;
   effectiveDate: string | null;
-  /** Each changed term, in words a person reads: "Capital deployed", "₦50,000,000" → "₦60,000,000". */
-  changes: { term: string; from: string; to: string }[];
+  /**
+   * Each changed term, in words a person reads: "Capital deployed", "₦50,000,000" → "₦60,000,000".
+   * A date stays ISO and is marked, so the screen formats it as it does every other date.
+   */
+  changes: { term: string; from: string; to: string; date: boolean }[];
   by: string;
   on: string;
 };
