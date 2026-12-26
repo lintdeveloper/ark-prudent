@@ -1,6 +1,6 @@
 # ADR-010: The audit trail is a per-tenant hash chain, written in the same transaction and append-only
 
-**Status:** Proposed — built in S1/session-1; renamed to `audit_*` and first written to in S1/session-5; amended by ADR-032; portal screen S1/session-31
+**Status:** Accepted — built in S1/session-1; renamed to `audit_*` and first written to in S1/session-5; accepted by the owner in S1/session-31; merged to develop, not deployed yet; amended by ADR-032; portal screen S1/session-31
 **Amended by ADR-032:** reads narrowed by RLS: investors and investees read only party activity on transactions they can see; writing and the chain unchanged.
 **Date:** 2026-12-24 · **Session:** S1/session-1
 
