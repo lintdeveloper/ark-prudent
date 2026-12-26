@@ -239,6 +239,20 @@ describe('Idempotency-Key on the money writes', () => {
     expect(inU.body.id).not.toBe(inT.body.id);
   });
 
+  it('refuses a body number JSON cannot carry exactly as a 400, with a key as without one', async () => {
+    const alpha = sampleTransactionId(T, 'TX-ALPHA-SESAME');
+    const raw = '{"amount":12345678901234567890,"receivedOn":"2026-12-22","reference":"RCPT-BIG-1"}';
+    for (const headers of [{}, { 'idempotency-key': 'big-1' }]) {
+      const res = await client.as(T, 'prudent-analyst', `/v1/transactions/${alpha}/repayments`, {
+        method: 'POST',
+        body: raw,
+        headers,
+      });
+      expect(res.status, JSON.stringify(headers)).toBe(400);
+      expect(res.body.code).toBe('validation_failed');
+    }
+  });
+
   it('refuses a malformed key rather than ignoring it', async () => {
     const alpha = sampleTransactionId(T, 'TX-ALPHA-SESAME');
     const res = await send(

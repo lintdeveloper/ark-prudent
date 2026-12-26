@@ -12,7 +12,12 @@ import { HTTP_CODE_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { ApiHeader } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { IDEMPOTENCY_KEY_HEADER, IDEMPOTENT_REPLAYED_HEADER, canonicalJson } from '@ark-prudent/contracts';
+import {
+  CanonicalJsonError,
+  IDEMPOTENCY_KEY_HEADER,
+  IDEMPOTENT_REPLAYED_HEADER,
+  canonicalJson,
+} from '@ark-prudent/contracts';
 import { Observable, tap } from 'rxjs';
 import { type PendingIdempotency, runWithIdempotency } from '../application/idempotency';
 import type { RequestWithActor } from '../modules/identity/presentation/http/decorators/current-actor.decorator';
@@ -33,17 +38,25 @@ export function requestFingerprint(input: {
   actor: string;
   body: unknown;
 }): string {
-  return createHash('sha256')
-    .update(
-      canonicalJson({
-        method: input.method.toUpperCase(),
-        path: input.path,
-        query: { ...(input.query as object) },
-        actor: input.actor,
-        body: input.body ?? null,
-      }),
-    )
-    .digest('hex');
+  let canonical: string;
+  try {
+    canonical = canonicalJson({
+      method: input.method.toUpperCase(),
+      path: input.path,
+      query: { ...(input.query as object) },
+      actor: input.actor,
+      body: input.body ?? null,
+    });
+  } catch (e) {
+    // A number JSON cannot carry exactly (an unsafe integer, 1e400) is the client's error, as it is
+    // without a key: refused 400, never a "retryable" 500 that fails the same way on every retry.
+    if (e instanceof CanonicalJsonError)
+      throw new ApiException('validation_failed', {
+        message: 'A number in this request cannot be represented exactly; send amounts as strings.',
+      });
+    throw e;
+  }
+  return createHash('sha256').update(canonical).digest('hex');
 }
 
 /** The key a request carries, undefined without one; a malformed key is refused, not ignored. */

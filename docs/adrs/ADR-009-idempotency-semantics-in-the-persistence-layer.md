@@ -60,6 +60,13 @@ requests would collide.
   so the status and body are built the same way. The response adds `Idempotent-Replayed: true`,
   and the status is the original's (201 for a create, 200 for a close), as Stripe does.
   `response_status` records the route's status.
+- **A body the fingerprint cannot represent exactly**, such as an integer beyond 2^53 or `1e400`, is
+  refused `400 validation_failed`, the same answer the route gives without a key. It is never a
+  retryable 500.
+- **The `in_progress` and lease-takeover outcomes cannot occur over HTTP.** The claim and its
+  completion commit together, so no committed row is ever left in progress. A concurrent sender
+  waits on the row lock instead. Both outcomes remain in the persistence layer for a caller that
+  claims in a transaction of its own.
 - **One claim per request.** Only the request's first tenant transaction takes the key. The five
   money writes each run in exactly one.
 

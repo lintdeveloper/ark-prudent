@@ -32,6 +32,19 @@ describe('requestFingerprint', () => {
     ])
       expect(requestFingerprint(other), JSON.stringify(other)).not.toBe(one);
   });
+
+  it('refuses a number JSON cannot carry exactly as the client error it is, not a 500', () => {
+    for (const body of [JSON.parse('{"amount":12345678901234567890}'), JSON.parse('{"x":1e400}')]) {
+      let thrown: unknown;
+      try {
+        requestFingerprint({ ...base, body: body as unknown });
+      } catch (e) {
+        thrown = e;
+      }
+      expect(thrown).toBeInstanceOf(ApiException);
+      expect((thrown as ApiException).code).toBe('validation_failed');
+    }
+  });
 });
 
 describe('readIdempotencyKey', () => {
