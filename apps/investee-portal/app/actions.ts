@@ -14,3 +14,8 @@ export async function updateContact(form: FormData) {
 export async function respondToRecommendation(form: FormData) {
   return kit.respondToRecommendation(form);
 }
+
+/** The signed-in person's own alert emails (ADR-041), from the account menu's Notifications page. */
+export async function updateNotifications(form: FormData) {
+  return kit.updateNotifications(form);
+}

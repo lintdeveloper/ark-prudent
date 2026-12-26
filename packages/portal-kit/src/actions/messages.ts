@@ -52,6 +52,8 @@ export const ACTION_NOTICES: Record<string, string> = {
   alert_raised: 'Alert raised. The investor and investee see it on their transaction.',
   alert_rules_run: 'The alert rules ran across the book. Anything they found is listed below.',
   contact_saved: 'Contact details saved.',
+  alert_emails_on: 'Alert emails are on. You will get an email for each new risk alert you can see.',
+  alert_emails_off: 'Alert emails are off.',
 };
 
 /**

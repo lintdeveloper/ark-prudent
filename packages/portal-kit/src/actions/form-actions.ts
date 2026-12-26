@@ -268,5 +268,11 @@ export function formActions(portal: PortalId) {
       if (refused(input)) return back(form, input);
       back(form, await (await data()).updateContact(input.value));
     },
+    async updateNotifications(form: FormData) {
+      // The button says what to set, so a stale page can only ask for what its button showed.
+      const choice = field(form, 'alertEmails');
+      if (choice !== 'on' && choice !== 'off') return back(form, { ok: false, error: 'missing_fields' });
+      back(form, await (await data()).updateNotificationPreferences({ alertEmails: choice === 'on' }));
+    },
   };
 }

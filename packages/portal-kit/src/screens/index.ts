@@ -16,6 +16,7 @@ export {
   OrganizationsScreen,
 } from './organizations.js';
 export { AuditScreen } from './audit.js';
+export { NotificationsScreen } from './notifications.js';
 export { MarketScreen, SeriesScreen } from './market.js';
 export { AdminOverview, InvesteeOverview, InvestorOverview } from './overview.js';
 export {
