@@ -7,10 +7,11 @@ import { one } from './format.js';
 import { FOCUS } from './styles.js';
 
 /** An inline link inside text: dark, underlined, so it reads as a link without shouting. */
-export function TextLink({ href, children }: { href: string; children: ReactNode }) {
+export function TextLink({ href, rel, children }: { href: string; rel?: string; children: ReactNode }) {
   return (
     <a
       href={href}
+      rel={rel}
       className={cx('rounded-sm text-surface-bold underline underline-offset-4 hover:text-brand-bold', FOCUS)}
     >
       {children}

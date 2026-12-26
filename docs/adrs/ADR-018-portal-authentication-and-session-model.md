@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28 (#80); transactions complete S1/session-29 (#81); organisations and team S1/session-30 (#82); market exposure and the audit trail S1/session-31 (#83); demo credentials S1/session-32; not deployed
+**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28 (#80); transactions complete S1/session-29 (#81); organisations and team S1/session-30 (#82); market exposure and the audit trail S1/session-31 (#83); demo credentials S1/session-32 (#84); lists paged and the portals' acceptance proven S1/session-33; not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -103,6 +103,22 @@ api-client, as the signed-in person (their session token, the portal key, their 
 - **A refusal is the API's own code.** An action that the API refuses comes back with the error code
   from the catalogue, which the page explains; anything else (unreachable, a 500, a code this build
   does not know) goes to the error page rather than being dressed up as a refusal.
+- **Lists page on screen, 25 at a time (S1/session-33, ARK-27).** The data layer follows the API's
+  cursor to the end, so a list is complete and a filter's count is true; the screen then shows it a
+  page at a time with `?page=` (Previous, Next, "Showing 26–50 of 73"). A filter link carries no
+  page, so it starts again at page 1; a page past the end shows the last page. Transactions,
+  reports, alerts, recommendations, milestones (paged in reading order, then grouped) and activity
+  page this way; the audit trail pages by the API's own sequence cursor. An empty list shows an
+  empty state, not a blank panel. Organisations, people and invitations are short admin lists and
+  are not paged.
+- **The portals' acceptance (S1/session-33, ARK-27–29)** is driven end to end over the built apps:
+  the empty states and paging above; Investor A sees exactly their two transactions and their totals
+  (₦150m deployed, ₦20m repaid, ₦130m outstanding), and Investor B's transaction as not found with
+  none of its data; the market price carries the freshness the API reports; an investee sees no
+  other investee, no other investor and no book-wide screen, saves its contact details through
+  the page (only email and phone are offered), and every other change to an organisation is refused
+  by the API, each asserted on database rows. A stale price's label is a render test, because
+  price series are global and append-only, so a test-made stale series could not be removed.
 - **"Open" alerts are open or acknowledged,** one rule (`needsAttention`) for every count and badge;
   cleared and resolved alerts are not counted.
 - **Today is the date in Lagos,** read per request (`lib/today.ts`): the dashboards' date and the date

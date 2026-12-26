@@ -30,6 +30,7 @@ import {
 } from '../views/lists.js';
 import { ActionMessages, Tabs, TextLink } from '../views/primitives.js';
 import { TransactionStatus } from '../views/status.js';
+import { Pager, paginate } from '../views/paging.js';
 import { MarketCard, TransactionFacts, VerifiedCard } from '../views/transaction.js';
 import type { ActionFn, IdParams, PortalActions } from './shared.js';
 import { ListCount, repaidPct } from './shared.js';
@@ -43,9 +44,17 @@ import {
   ReverseRepayment,
 } from './transaction-terms.js';
 
-export async function TransactionsScreen({ portal }: { portal: PortalId }) {
+export async function TransactionsScreen({
+  portal,
+  searchParams,
+}: {
+  portal: PortalId;
+  searchParams?: SearchParams;
+}) {
+  const q = searchParams ? await searchParams : {};
   const { data, viewer } = await requireMember(portal);
   const txs = await data.transactions();
+  const paged = paginate(txs, one(q.page));
   const canOpen = portal === 'admin' && can(viewer, 'openTransaction');
   return (
     <>
@@ -62,9 +71,10 @@ export async function TransactionsScreen({ portal }: { portal: PortalId }) {
       />
       <ListPanel label="Transactions" toolbar={<ListCount n={txs.length} word="transaction" />}>
         <TransactionList
-          items={txs}
+          items={paged.items}
           show={portal === 'investor' ? 'investor' : portal === 'investee' ? 'investee' : 'both'}
         />
+        <Pager base="/transactions" paged={paged} />
       </ListPanel>
     </>
   );

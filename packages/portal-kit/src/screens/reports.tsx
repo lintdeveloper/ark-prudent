@@ -27,6 +27,7 @@ import { ReportList } from '../views/lists.js';
 import { ActionMessages, TextLink } from '../views/primitives.js';
 import { type DraftEditing, ReportBody, ReviewTrail } from '../views/report.js';
 import { ReportStatusPill } from '../views/status.js';
+import { Pager, paginate } from '../views/paging.js';
 import type { IdParams, PortalActions } from './shared.js';
 import { Filters, ListCount } from './shared.js';
 
@@ -49,6 +50,7 @@ export async function ReportsScreen({
   const all = await data.reports();
   const status = REPORT_FILTERS.find((t) => t.value === one(q.status))?.value;
   const items = status ? all.filter((r) => r.status === status) : all;
+  const paged = paginate(items, one(q.page));
   return (
     <>
       <PageHeading title="Monitoring reports" />
@@ -78,7 +80,8 @@ export async function ReportsScreen({
           </>
         }
       >
-        <ReportList items={items} />
+        <ReportList items={paged.items} />
+        <Pager base="/reports" query={{ status }} paged={paged} />
       </ListPanel>
     </>
   );

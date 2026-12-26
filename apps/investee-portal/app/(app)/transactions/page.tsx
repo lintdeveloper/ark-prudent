@@ -3,6 +3,8 @@ import { PORTAL } from '../../../lib/portal';
 
 export const metadata = { title: 'Transactions' };
 
-export default function Page() {
-  return <TransactionsScreen portal={PORTAL} />;
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default function Page({ searchParams }: Props) {
+  return <TransactionsScreen portal={PORTAL} searchParams={searchParams} />;
 }
