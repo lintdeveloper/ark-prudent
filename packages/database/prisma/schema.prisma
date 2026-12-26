@@ -27,6 +27,7 @@ model Tenant {
   outboxEvents          OutboxEvent[]
   auditHead             AuditChainHead?
   auditEvents           AuditEvent[]
+  auditSeals            AuditSeal[]
   organizations         Organization[]
   users                 User[]
   memberships           OrganizationMembership[]
@@ -119,6 +120,22 @@ model AuditEvent {
 
   @@id([tenantId, seq])
   @@map("audit_events")
+}
+
+/// A signed checkpoint of a tenant's audit chain (ADR-039). Append-only; written by the worker
+/// through prudent_record_audit_seal(), read by an administrator verifying the trail.
+model AuditSeal {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  seq       BigInt
+  hash      String   @db.VarChar(80)
+  sealedAt  DateTime @map("sealed_at") @db.Timestamptz(3)
+  keyId     String   @map("key_id") @db.VarChar(64)
+  signature String   @db.VarChar(200)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@id([tenantId, seq])
+  @@map("audit_seals")
 }
 
 // ---------------------------------------------------------------------------------------------

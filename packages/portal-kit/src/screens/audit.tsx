@@ -1,6 +1,6 @@
 import { Button, Card, EmptyState, PageHeading, StatusText, Table, Td, TextField, Th } from '@ark-prudent/ui';
 import { can } from '../auth/permissions.js';
-import type { AuditVerificationView } from '../data/types.js';
+import type { AuditSealingView, AuditVerificationView } from '../data/types.js';
 import { requireMember } from '../server/member.js';
 import { one, type SearchParams } from '../views/format.js';
 import { TextLink } from '../views/primitives.js';
@@ -28,6 +28,8 @@ function Verification({ v }: { v: AuditVerificationView }) {
     <div className="flex flex-wrap items-center gap-3">
       <StatusText tone="success">Chain intact</StatusText>
       <span className="text-body-sm-normal text-surface-subtle">{chainText(v.length)}</span>
+      {v.sealing.configured ? null : <StatusText tone="warning">Seals unchecked</StatusText>}
+      <span className="basis-full text-body-sm-normal text-surface-subtle">{sealingText(v.sealing)}</span>
     </div>
   ) : (
     <div className="flex flex-col gap-1">
@@ -37,6 +39,21 @@ function Verification({ v }: { v: AuditVerificationView }) {
       </span>
     </div>
   );
+}
+
+/**
+ * How far signed seals vouch for the trail (ADR-039), in a sentence. A seal is the chain head signed
+ * with a key the database never holds, so a sealed entry cannot be rewritten unnoticed even by
+ * someone able to recompute the chain.
+ */
+export function sealingText(s: AuditSealingView): string {
+  if (!s.configured) return 'Seals are not checked: this API has no seal public key configured.';
+  if (s.sealedThrough === null) return 'Not sealed yet. The worker seals new entries every few minutes.';
+  const newer =
+    s.unsealed === 0
+      ? 'every entry is sealed'
+      : `${s.unsealed.toLocaleString('en-NG')} newer ${s.unsealed === 1 ? 'entry awaits' : 'entries await'} the next seal`;
+  return `Sealed through entry ${s.sealedThrough} at ${atText(s.sealedAt ?? '')}; ${newer}.`;
 }
 
 /**

@@ -1,10 +1,16 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { developmentAuditSealKey } from '@ark-prudent/database';
 import { loadWorkerConfig } from './config';
 
+const sealKey = (
+  generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'der' }) as Buffer
+).toString('base64');
 const base = { DATABASE_URL: 'postgresql://w:p@localhost:5434/x' };
 const deployed = {
   DATABASE_URL: 'postgresql://prudent_worker:p@db.internal:5432/ark?sslmode=verify-full',
   SMTP_URL: 'smtps://u:p@smtp.example.com:465',
+  AUDIT_SEAL_PRIVATE_KEY: sealKey,
 };
 
 describe('loadWorkerConfig', () => {
@@ -51,6 +57,36 @@ describe('loadWorkerConfig', () => {
       RATE_LIMIT_SWEEP_INTERVAL_MS: 600_000,
       RATE_LIMIT_SWEEP_BATCH: 1_000,
     });
+  });
+
+  it('refuses to deploy without audit sealing, and refuses a key that is not one, without echoing it (ADR-039)', () => {
+    const { AUDIT_SEAL_PRIVATE_KEY: _, ...unsealed } = deployed;
+    for (const APP_ENV of ['staging', 'production']) {
+      expect(() => loadWorkerConfig({ ...unsealed, APP_ENV })).toThrow(/AUDIT_SEAL_PRIVATE_KEY: required/);
+      expect(() => loadWorkerConfig({ ...deployed, APP_ENV, AUDIT_SEAL_INTERVAL_MS: '0' })).toThrow(
+        /AUDIT_SEAL_PRIVATE_KEY: required/,
+      );
+    }
+    expect(loadWorkerConfig({ ...base, APP_ENV: 'development' })).toMatchObject({
+      AUDIT_SEAL_INTERVAL_MS: 300_000,
+      AUDIT_SEAL_PRIVATE_KEY: developmentAuditSealKey().privateKey,
+    });
+    for (const APP_ENV of ['staging', 'production'])
+      expect(() =>
+        loadWorkerConfig({
+          ...deployed,
+          APP_ENV,
+          AUDIT_SEAL_PRIVATE_KEY: developmentAuditSealKey().privateKey,
+        }),
+      ).toThrow(/AUDIT_SEAL_PRIVATE_KEY: is the published development key/);
+    const bogus = 'Tm90QUtleUF0QWxsQnV0TG9uZ0Vub3VnaFRvUGFzc1RoZUxlbmd0aENoZWNr';
+    try {
+      loadWorkerConfig({ ...base, APP_ENV: 'development', AUDIT_SEAL_PRIVATE_KEY: bogus });
+      expect.unreachable();
+    } catch (e) {
+      expect((e as Error).message).toContain('not a base64 Ed25519 PKCS#8 key');
+      expect((e as Error).message).not.toContain(bogus);
+    }
   });
 
   it('never echoes the SMTP password from a refused URL', () => {

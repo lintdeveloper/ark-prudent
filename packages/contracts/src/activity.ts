@@ -64,8 +64,23 @@ export const AuditListQuerySchema = PageQuerySchema.extend({
   type: z.string().min(1).max(120).optional(),
 }).strict();
 
+/**
+ * How far the chain is sealed (ADR-039): signed checkpoints made by the worker with a key the
+ * database never holds. `configured: false` means this API has no public key to check seals with,
+ * so `sealedThrough` is not claimed.
+ */
+export const AuditSealingSchema = z.object({
+  configured: z.boolean(),
+  seals: z.number().int(),
+  sealedThrough: z.string().nullable(),
+  sealedAt: z.string().nullable(),
+  /** Entries newer than the last verified seal: written since the last sealing run. */
+  unsealed: z.number().int(),
+});
+export type AuditSealing = z.infer<typeof AuditSealingSchema>;
+
 export const AuditVerificationSchema = z.union([
-  z.object({ intact: z.literal(true), length: z.number().int() }),
+  z.object({ intact: z.literal(true), length: z.number().int(), sealing: AuditSealingSchema }),
   z.object({ intact: z.literal(false), brokenAt: z.string(), reason: z.string() }),
 ]);
 export type AuditVerification = z.infer<typeof AuditVerificationSchema>;

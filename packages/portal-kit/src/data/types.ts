@@ -454,8 +454,16 @@ export type AuditEntryView = {
   prevHash: string;
 };
 
+export type AuditSealingView = {
+  configured: boolean;
+  seals: number;
+  sealedThrough: string | null;
+  sealedAt: string | null;
+  unsealed: number;
+};
 export type AuditVerificationView =
-  { intact: true; length: number } | { intact: false; brokenAt: string; reason: string };
+  | { intact: true; length: number; sealing: AuditSealingView }
+  | { intact: false; brokenAt: string; reason: string };
 
 export type ActivityView = {
   id: string;

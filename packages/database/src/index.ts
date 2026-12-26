@@ -1,5 +1,6 @@
 export * from './client';
 export * from './audit-trail';
+export * from './audit-seal';
 export * from './idempotency';
 export * from './inbox';
 export * from './market-prices';

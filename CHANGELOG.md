@@ -6,6 +6,25 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-36: the audit trail is sealed (ARK-40)
+
+- **Added: signed seals over the audit chain (ADR-039).**
+  - Every five minutes the worker signs each tenant's chain head with an Ed25519 key that the
+    database never holds, and stores the result in the new append-only `audit_seals` table.
+  - The worker reaches that table only through two SECURITY DEFINER functions. The second refuses a
+    seal that does not match the stored record.
+- **Changed: `GET /v1/audit/verify` checks the seals as well as the chain.**
+  - Before, the table owner could edit a record and recompute every later hash, and the chain would
+    still verify. That rewrite is now reported as broken at the first seal it invalidates.
+  - An intact answer also says how far the trail is sealed (`sealing`), and the audit screen shows
+    this.
+- **Added: `pnpm --filter @ark-prudent/database audit:keygen <file>`.** It writes the private key to
+  a new 0600 file and prints the public key.
+- **Changed: staging and production refuse to start without sealing.**
+  - The worker needs `AUDIT_SEAL_PRIVATE_KEY`; the API needs `AUDIT_SEAL_PUBLIC_KEYS`.
+  - Neither accepts the published development key. Development and test default to that key, so
+    local seals can always be checked.
+
 ### S1/session-35: request body limits per route (ARK-39)
 
 - **Fixed: a full monitoring report can be saved.** One global 100 KB limit refused the largest

@@ -228,6 +228,7 @@ describe('SECURITY DEFINER functions', () => {
     // A SECURITY DEFINER function runs with its owner's rights, so WHO may call it IS the privilege.
     const EXECUTE: Record<string, string[]> = {
       prudent_accept_invitation: ['prudent_app'],
+      prudent_audit_heads_to_seal: ['prudent_worker'], // ADR-039
       prudent_create_invited_login: ['prudent_app'],
       prudent_current_org_type: ['prudent_app'],
       prudent_guard_same_tenant: [], // a trigger function
@@ -235,6 +236,7 @@ describe('SECURITY DEFINER functions', () => {
       prudent_login_eligible: ['prudent_auth'],
       prudent_login_exists_in_tenant: ['prudent_app'],
       prudent_revoke_organization_sessions: ['prudent_app'],
+      prudent_record_audit_seal: ['prudent_worker'], // ADR-039: refuses a seal that is not a stored record's
       prudent_revoke_user_sessions: ['prudent_app'],
       prudent_sweep_rate_limit_buckets: ['prudent_worker'],
       prudent_tenant_ids: ['prudent_app'],

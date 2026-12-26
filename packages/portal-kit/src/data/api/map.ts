@@ -634,6 +634,6 @@ export function auditEntryView(e: AuditEntry): AuditEntryView {
 
 export function auditVerificationView(v: AuditVerification): AuditVerificationView {
   return v.intact
-    ? { intact: true, length: v.length }
+    ? { intact: true, length: v.length, sealing: { ...v.sealing } }
     : { intact: false, brokenAt: v.brokenAt, reason: v.reason };
 }

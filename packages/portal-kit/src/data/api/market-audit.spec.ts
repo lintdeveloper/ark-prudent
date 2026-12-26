@@ -120,7 +120,18 @@ describe('audit entries', () => {
   });
 
   it('keeps a broken chain broken, with where and why', () => {
-    expect(auditVerificationView({ intact: true, length: 9 })).toEqual({ intact: true, length: 9 });
+    const sealing = {
+      configured: true,
+      seals: 2,
+      sealedThrough: '8',
+      sealedAt: '2026-12-26T10:00:00.000Z',
+      unsealed: 1,
+    };
+    expect(auditVerificationView({ intact: true, length: 9, sealing })).toEqual({
+      intact: true,
+      length: 9,
+      sealing,
+    });
     expect(auditVerificationView({ intact: false, brokenAt: '7', reason: 'hash mismatch' })).toEqual({
       intact: false,
       brokenAt: '7',

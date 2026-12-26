@@ -1,5 +1,6 @@
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { developmentAuditSealKey } from '@ark-prudent/database';
 import { loadPlatformConfig } from './config';
 
 const SECRET = 'a'.repeat(48);
@@ -8,6 +9,9 @@ const KEY = 'k'.repeat(40);
 // Generated per run, never written down: a literal shaped like a secret reads as one to a scanner.
 const RANDOM_SECRET = randomBytes(36).toString('base64');
 const RANDOM_KEY = randomBytes(24).toString('base64url');
+const SEAL_PUBLIC_KEY = (
+  generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' }) as Buffer
+).toString('base64');
 const base = {
   APP_ENV: 'development',
   PORT: '3100',
@@ -32,6 +36,7 @@ const deployed = {
   S3_ACCESS_KEY_ID: 'id',
   S3_SECRET_ACCESS_KEY: 'secret',
   CORS_ORIGINS: 'https://admin.example.com',
+  AUDIT_SEAL_PUBLIC_KEYS: SEAL_PUBLIC_KEY,
 };
 
 describe('loadPlatformConfig', () => {
@@ -71,6 +76,23 @@ describe('loadPlatformConfig', () => {
 
   it('accepts a complete production config', () => {
     expect(loadPlatformConfig(deployed).PORTAL_KEYS).toEqual([RANDOM_KEY, `${RANDOM_KEY}2`]);
+  });
+
+  it('refuses to deploy without a seal public key to check the audit trail with, or with a bad one (ADR-039)', () => {
+    expect(() => loadPlatformConfig({ ...deployed, AUDIT_SEAL_PUBLIC_KEYS: '' })).toThrow(
+      /AUDIT_SEAL_PUBLIC_KEYS: required in staging and production/,
+    );
+    expect(() => loadPlatformConfig({ ...deployed, AUDIT_SEAL_PUBLIC_KEYS: 'bm90LWEta2V5' })).toThrow(
+      /AUDIT_SEAL_PUBLIC_KEYS: holds a key that is not/,
+    );
+    expect(() =>
+      loadPlatformConfig({
+        ...deployed,
+        AUDIT_SEAL_PUBLIC_KEYS: `${SEAL_PUBLIC_KEY},${developmentAuditSealKey().publicKey}`,
+      }),
+    ).toThrow(/AUDIT_SEAL_PUBLIC_KEYS: includes the published development key/);
+    // Development and test check seals with the development key, so local seals always verify.
+    expect(loadPlatformConfig(base).AUDIT_SEAL_PUBLIC_KEYS).toBe(developmentAuditSealKey().publicKey);
   });
 
   it('refuses plain-http public URLs and missing portal keys in production', () => {
