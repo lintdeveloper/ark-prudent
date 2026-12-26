@@ -5,7 +5,7 @@
  */
 const BACKEND = '^(apps/(prudent-platform|prudent-worker)|packages/(contracts|validation|auth|database))/';
 const DOMAIN = '^apps/prudent-platform/src/(domain|modules/[^/]+/domain)/';
-const FRONTEND_ONLY = '^packages/(ui|api-client)/|node_modules/(react|react-dom|next)/';
+const FRONTEND_ONLY = '^packages/(ui|api-client|portal-kit)/|node_modules/(react|react-dom|next)/';
 
 module.exports = {
   forbidden: [
