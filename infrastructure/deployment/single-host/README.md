@@ -18,16 +18,24 @@ What it keeps from ADR-036 and ADR-037:
   verifies its certificate and name (`sslmode=verify-full`) against a CA made for this deployment.
 - Migrations run as `prudent_owner`, which is **not** a superuser; the superuser exists only to
   bootstrap the database once. The API, worker and auth each use their own runtime role.
-- PostgreSQL and the processes holding a database credential share a network with no internet
-  route; only the worker has a way out (market data, mail).
-- Secrets are generated **on the host**, into `secrets/` (mode 0700), and never leave it.
+- PostgreSQL is on a network with no internet route and publishes no port.
+- **Not isolated:** the API and the portals join the proxy's network, an ordinary bridge with a
+  route out that other stacks on the host share. A compromised API could reach the internet, and
+  another stack could reach its port without passing through Traefik. A dedicated proxy would close
+  this; on a shared host it is the accepted cost.
+- Secrets are generated **on the host**, into a directory outside the source tree (mode 0700), and
+  never leave it. `.dockerignore` keeps them out of every build context and image.
 - HSTS at the edge, HTTP redirected to HTTPS.
 
 ## First deployment
 
-Paths are on the host. `DOMAIN` is the base domain; `PROXY_NETWORK` is the proxy's Docker network.
+Paths are on the host. Every `docker compose` command needs these three variables, so export them
+first and pass them through `sudo -E`:
 
 ```bash
+export DOMAIN=arkprudent.duckdns.org       # the base domain
+export PROXY_NETWORK=coolify               # the proxy's Docker network
+export SECRETS_DIR=/opt/ark-prudent/secrets   # OUTSIDE src/, which an update replaces
 cd /opt/ark-prudent/src
 # 1. Images, built on the host (one at a time: a Next.js build is the memory peak).
 for app in prudent-platform prudent-worker; do
@@ -40,20 +48,19 @@ sudo docker build -f infrastructure/docker/Dockerfile.tools -t ark-prudent/tools
 
 # 2. Secrets, once.
 cd infrastructure/deployment/single-host
-sudo ./generate-secrets.sh "$DOMAIN"
+sudo ./generate-secrets.sh "$DOMAIN" "$SECRETS_DIR"
 ```
 
-3. **Add by hand** to the files in `secrets/` (as root; never echo them):
+3. **Add by hand** to the files in `$SECRETS_DIR` (as root; never echo them):
    - `api.env`: `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (the R2
      bucket, ADR-032).
    - `worker.env`: `SMTP_URL` (`smtps://…:465`) and `MAIL_FROM`.
    - The audit seal key pair (ADR-039): run
-     `sudo docker compose run --rm tools node packages/database/dist/cli/audit-seal-key.js /out/seal.key`,
+     `sudo -E docker compose run --rm --no-deps tools node packages/database/dist/cli/audit-seal-key.js /out/seal.key`,
      put the file's contents in `worker.env` as `AUDIT_SEAL_PRIVATE_KEY`, the printed public key in
-     `api.env` as `AUDIT_SEAL_PUBLIC_KEYS`, then delete `secrets/out/seal.key`.
+     `api.env` as `AUDIT_SEAL_PUBLIC_KEYS`, then delete `$SECRETS_DIR/out/seal.key`.
 
 ```bash
-export DOMAIN PROXY_NETWORK
 # 4. Database, migrations (as the owner), the demo tenant.
 sudo -E docker compose up -d postgres
 sudo -E docker compose run --rm tools pnpm db:migrate
@@ -67,7 +74,7 @@ sudo -E docker compose up -d api worker admin investor investee
 sudo -E docker compose run --rm tools pnpm db:story -- --deployed-demo --credentials /out/demo-credentials.txt
 ```
 
-`secrets/out/demo-credentials.txt` holds the demo passwords: it goes into the submission form and
+`$SECRETS_DIR/out/demo-credentials.txt` holds the demo passwords: it goes into the submission form and
 nowhere else.
 
 ## Checks
@@ -83,10 +90,11 @@ timestamps, session expiry and seal times depend on it (ARK-43).
 
 ## Updating
 
-Copy the new source to `src/`, rebuild the images that changed, run the migrations, then
-`sudo -E docker compose up -d`. Migrations run before the new versions start.
+Replace `src/` with the new source (the secrets are outside it), rebuild the images that changed,
+run the migrations, then `sudo -E docker compose up -d`. Migrations run before the new versions
+start.
 
 ## Removing it
 
 `sudo -E docker compose down -v` stops everything and **deletes the database**; then remove
-`/opt/ark-prudent`. Nothing else on the host is touched: the stack shares only the proxy network.
+`/opt/ark-prudent`, secrets included. Nothing else on the host is touched: the stack shares only the proxy network.

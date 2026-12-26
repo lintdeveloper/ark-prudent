@@ -10,8 +10,11 @@ ADR-036 and ADR-037 require of any host:
 - PostgreSQL publishes no port, accepts TLS only, and every client verifies its certificate and
   name;
 - migrations run as a non-superuser owner;
-- secrets are generated on the host and never leave it;
+- secrets are generated on the host, outside the source tree, and never enter an image;
 - HSTS is set at the edge.
+
+PostgreSQL has no internet route. The API and the portals share the proxy's network, which has one
+and is shared with other stacks on the host: a dedicated proxy would close that.
 
 **Still open for production:**
 

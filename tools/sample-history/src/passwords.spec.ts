@@ -1,8 +1,18 @@
+import { SAMPLE_USERS } from '@ark-prudent/database';
 import { describe, expect, it } from 'vitest';
 import { historyPasswords } from './passwords';
 
-const FILE =
-  '[prudent-analyst]\nemail    = a@x.ng\npassword = AAAA-BBBB\n\n[investor-a]\npassword = CCCC-DDDD\n';
+/** A credentials file for every sample account, as `demo:credentials` writes it. */
+function credentialsFile(skip: string[] = []): string {
+  return SAMPLE_USERS.filter((u) => !skip.includes(u.key))
+    .map((u, i) => {
+      const password =
+        u.key === 'prudent-analyst' ? 'AAAA-BBBB' : u.key === 'investor-a' ? 'CCCC-DDDD' : `PASS-${i}`;
+      return `[${u.key}]\nemail    = ${u.mailbox}@x.ng\npassword = ${password}\n`;
+    })
+    .join('\n');
+}
+const FILE = credentialsFile();
 
 describe('historyPasswords', () => {
   it('uses the shared SEED_PASSWORD in development and test, and requires it', () => {
@@ -36,6 +46,15 @@ describe('historyPasswords', () => {
     if (typeof password === 'string') throw new Error('expected a password per account');
     expect(password('prudent-analyst')).toBe('AAAA-BBBB');
     expect(password('investor-a')).toBe('CCCC-DDDD');
-    expect(() => password('prudent-admin')).toThrow('no password for prudent-admin');
+  });
+
+  it('refuses a credentials file missing an account before anything is written', () => {
+    expect(() =>
+      historyPasswords({
+        env: 'production',
+        deployedDemo: true,
+        credentials: credentialsFile(['investor-b']),
+      }),
+    ).toThrow('the credentials file has no password for investor-b');
   });
 });

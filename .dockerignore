@@ -8,3 +8,6 @@
 !**/.env.example
 .git
 docs/architecture/research
+# Deployment secrets must never enter a build context or an image layer.
+**/secrets
+**/demo-credentials*.txt

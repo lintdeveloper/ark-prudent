@@ -16,8 +16,9 @@ is released yet.
   - secrets are generated on the host;
   - HSTS is set at the edge.
 
-  Private networks keep the database off the internet; only the worker has a route out. ADR-019 is
-  amended; production hosting stays open.
+  PostgreSQL sits on a network with no internet route. The API and portals share the proxy's
+  network, which does have one; the runbook says so. Secrets live outside the source tree and are
+  excluded from every Docker build context. ADR-019 is amended; production hosting stays open.
 
 - **Added: `Dockerfile.tools`**, the image for a deployment's one-off jobs: migrations, the demo
   seed, demo credentials and the demo history. pnpm is fetched at build time, because the jobs run

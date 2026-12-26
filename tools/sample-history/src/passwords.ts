@@ -1,4 +1,4 @@
-import { parseDemoCredentials } from '@ark-prudent/database';
+import { SAMPLE_USERS, parseDemoCredentials } from '@ark-prudent/database';
 import type { SampleUserKey } from './history';
 
 export type PasswordSource = {
@@ -29,6 +29,9 @@ export function historyPasswords(source: PasswordSource): string | ((person: Sam
   if (source.credentials === undefined)
     throw new Error('--deployed-demo needs --credentials <file>, the file `demo:credentials` wrote');
   const passwords = parseDemoCredentials(source.credentials);
+  // Every account up front: a missing one found at its sign-in would stop the run part-way.
+  const missing = SAMPLE_USERS.map((u) => u.key).filter((key) => !passwords.has(key));
+  if (missing.length > 0) throw new Error(`the credentials file has no password for ${missing.join(', ')}`);
   return (person) => {
     const password = passwords.get(person);
     if (!password) throw new Error(`the credentials file has no password for ${person}`);
