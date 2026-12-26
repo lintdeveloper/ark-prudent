@@ -109,8 +109,9 @@ api-client, as the signed-in person (their session token, the portal key, their 
   page, so it starts again at page 1; a page past the end shows the last page. Transactions,
   reports, alerts, recommendations, milestones (paged in reading order, then grouped) and activity
   page this way; the audit trail pages by the API's own sequence cursor. An empty list shows an
-  empty state, not a blank panel. Organisations, people and invitations are short admin lists and
-  are not paged.
+  empty state, not a blank panel. A transaction's Activity tab pages the same way (`?tab=activity&page=`)
+  over every event; its other tabs (reports, repayments, milestones, recommendations) show the
+  transaction's complete list unpaged, as do organisations, people and invitations: short lists.
 - **The portals' acceptance (S1/session-33, ARK-27–29)** is driven end to end over the built apps:
   the empty states and paging above; Investor A sees exactly their two transactions and their totals
   (₦150m deployed, ₦20m repaid, ₦130m outstanding), and Investor B's transaction as not found with

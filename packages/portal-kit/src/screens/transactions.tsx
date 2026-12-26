@@ -106,10 +106,11 @@ export async function TransactionScreen({
     data.milestones({ transactionId: id }),
     data.recommendations({ transactionId: id }),
     data.market(id),
-    data.activity({ transactionId: id, limit: 50 }),
+    data.activity({ transactionId: id, limit: Number.POSITIVE_INFINITY }),
   ]);
   const asked = one(q.tab) ?? '';
   const tab: TxTab = (TX_TABS as readonly string[]).includes(asked) ? (asked as TxTab) : 'overview';
+  const activityPage = paginate(activity, one(q.page));
   const [amendments, grants] =
     tab === 'history' ? await Promise.all([data.amendments(id), data.accessGrants(id)]) : [[], []];
   const admin = portal === 'admin';
@@ -329,7 +330,8 @@ export async function TransactionScreen({
 
         {tab === 'activity' ? (
           <ListPanel>
-            <ActivityList items={activity} showTransaction={false} />
+            <ActivityList items={activityPage.items} showTransaction={false} />
+            <Pager base={base} query={{ tab: 'activity' }} paged={activityPage} />
           </ListPanel>
         ) : null}
       </div>

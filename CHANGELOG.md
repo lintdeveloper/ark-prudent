@@ -11,7 +11,9 @@ is released yet.
 - **Added: on-screen paging on every list.** Transactions, reports, alerts, recommendations,
   milestones and activity show 25 at a time with Previous and Next (`?page=`), over the complete
   list the API returns, so the filter counts stay true. A filter starts again at page 1; a page past
-  the end shows the last one. Activity is no longer cut off at its latest 100 events.
+  the end shows the last one. Activity is no longer cut off: the Activity page kept the latest
+  100 events and a transaction's Activity tab the latest 50; both now page over all of them. An
+  action on a filtered alerts list returns to the same filter and page.
 - **Added: an end-to-end proof of the portals' acceptance criteria.** Empty states and paging;
   Investor A's exact two transactions and totals, and Investor B's transaction refused as not
   found; the market price's freshness label; an investee seeing nothing beyond its own financing,

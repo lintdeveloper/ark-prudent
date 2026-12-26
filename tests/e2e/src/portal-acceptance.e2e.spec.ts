@@ -201,8 +201,28 @@ describe('ARK-27: every list pages, and an empty list says so', () => {
     expect(p2.size).toBe(1);
     expect([...p2].filter((n) => p1.has(n))).toEqual([]);
     expect(new Set([...p1, ...p2]).size).toBe(26);
-    expect(hrefs(second.html)).toContain('/recommendations?status=all');
+    // Previous goes back to page 1 and keeps the filter (read from the pager, not the Filter tabs).
+    expect(/<a href="([^"]+)" rel="prev"/.exec(second.html)?.[1]?.replace(/&amp;/g, '&')).toBe(
+      '/recommendations?status=all',
+    );
     expect(second.html).not.toContain('rel="next"');
+
+    // The transaction's own Activity tab pages too, over every event, the 26 new ones included.
+    const alpha = `/transactions/${tx('TX-ALPHA-SESAME')}`;
+    const tab1 = await page(ADMIN, admin, `${alpha}?tab=activity`);
+    const total = Number(/Showing 1–25 of (\d+)/.exec(text(tab1.html))?.[1]);
+    expect(total).toBeGreaterThan(25);
+    const last = Math.ceil(total / 25);
+    expect(hrefs(tab1.html)).toContain(`${alpha}?tab=activity&page=2`);
+    const tabLast = await page(ADMIN, admin, `${alpha}?tab=activity&page=${last}`);
+    expect(text(tabLast.html)).toContain(`Showing ${(last - 1) * 25 + 1}–${total} of ${total}`);
+
+    // An action on a filtered list comes back to the same filtered page.
+    const runRules = formsWith(
+      (await page(ADMIN, await as(ADMIN, 'prudent-admin'), '/alerts?status=open')).html,
+      'back',
+    )[0];
+    expect(runRules?.fields.back).toBe('/alerts?status=open');
 
     // A page past the end shows the last page, not an empty list.
     const past = await page(ADMIN, admin, '/recommendations?status=all&page=99');
@@ -323,11 +343,20 @@ describe('ARK-29: the investee sees only their own financing, and may change onl
   it('is refused every other change to an organisation, its own included, by the API behind the portal', async () => {
     const alpha = sampleOrgId(T, 'alpha');
     const horizon = sampleOrgId(T, 'horizon');
+    const [membership] = await owner.$queryRaw<{ id: string }[]>`
+      SELECT id::text FROM organization_memberships
+       WHERE tenant_id = ${T}::uuid AND organization_id = ${alpha}::uuid LIMIT 1`;
     const refused: [string, string, unknown][] = [
+      ['POST', '/v1/organizations', { type: 'investee', name: 'Shadow Trading' }],
       ['PATCH', `/v1/organizations/${alpha}`, { name: 'Alpha Renamed' }],
       ['POST', `/v1/organizations/${alpha}/verify`, {}],
       ['POST', `/v1/organizations/${alpha}/suspend`, { reason: 'x' }],
+      ['POST', `/v1/organizations/${alpha}/reactivate`, { reason: 'x' }],
+      ['POST', `/v1/organizations/${alpha}/archive`, { reason: 'x' }],
       ['PATCH', `/v1/organizations/${horizon}/contact`, { email: 'x@horizon.example' }],
+      ['PATCH', `/v1/memberships/${membership!.id}`, { role: 'investee_admin' }],
+      ['POST', `/v1/memberships/${membership!.id}/suspend`, { reason: 'x' }],
+      ['POST', `/v1/memberships/${membership!.id}/end`, { reason: 'x' }],
     ];
     for (const [method, path, body] of refused) {
       const res = await call('alpha-user', path, { method, body: JSON.stringify(body) });
@@ -338,6 +367,11 @@ describe('ARK-29: the investee sees only their own financing, and may change onl
     >`
       SELECT id::text, name, contact_email, status FROM organizations WHERE id IN (${alpha}::uuid, ${horizon}::uuid)`;
     expect(rows.find((r) => r.id === alpha)).toMatchObject({ name: 'Alpha Commodities', status: 'active' });
+    const after = await owner.$queryRaw<{ verified: boolean; orgs: bigint; membership: string }[]>`
+      SELECT (SELECT verified_at IS NOT NULL FROM organizations WHERE id = ${alpha}::uuid) AS verified,
+             (SELECT count(*) FROM organizations WHERE tenant_id = ${T}::uuid) AS orgs,
+             (SELECT status FROM organization_memberships WHERE id = ${membership!.id}::uuid) AS membership`;
+    expect(after[0]).toEqual({ verified: false, orgs: 6n, membership: 'active' });
     expect(rows.find((r) => r.id === horizon)?.contact_email).not.toBe('x@horizon.example');
   });
 });
