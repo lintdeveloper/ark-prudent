@@ -41,13 +41,15 @@ commit as the ADR's Status line.** The process is in [README.md](README.md) and
 | [ADR-033](ADR-033-transaction-closure-and-historical-access.md)          | A transaction closes when nothing is owed or open, and its investor keeps reading it                                | Accepted — built in S1/session-17 and merged to develop (PR #13); hardened in S1/session-17.1; not deployed yet; amended by ADR-034                                            |
 | [ADR-034](ADR-034-repayment-reversal.md)                                 | A repayment recorded in error is reversed by a compensating entry, never edited                                     | Accepted — built in S1/session-18 and merged to develop (PR #15); not deployed yet                                                                                             |
 | [ADR-035](ADR-035-backend-readiness-for-the-portals.md)                  | Portals build on a typed client, keyset paging and tenant-safe references                                           | Accepted — built in S1/session-19 and merged to develop (PR #16); not deployed yet                                                                                             |
-| [ADR-036](ADR-036-authentication-tables-isolated-by-role.md)             | The authentication tables are isolated by role; only active people get sessions or reset links                      | Accepted — built in S1/session-21; not merged or deployed yet                                                                                                                  |
-| [ADR-037](ADR-037-deployed-transport-secrets-and-migration-ownership.md) | Deployed transport, secrets, non-superuser migrations and HSTS at the edge                                          | Accepted — provider-independent parts built in S1/session-21, not merged; provider acceptance awaits ADR-019                                                                   |
+| [ADR-036](ADR-036-authentication-tables-isolated-by-role.md)             | The authentication tables are isolated by role; only active people get sessions or reset links                      | Accepted — built in S1/session-21 and merged to develop (PR #18); not deployed yet                                                                                             |
+| [ADR-037](ADR-037-deployed-transport-secrets-and-migration-ownership.md) | Deployed transport, secrets, non-superuser migrations and HSTS at the edge                                          | Accepted — provider-independent parts built in S1/session-21 and merged to develop (PR #18); not deployed; provider acceptance awaits ADR-019                                  |
 
 ## Compact log
 
 Newest first; one line per change of status.
 
+- 2026-12-26 · S1/session-21.1 · ADR-036 and ADR-037 status corrected: merged to develop in PR #18,
+  not deployed.
 - 2026-12-25 · S1/session-21 · ADR-036 Accepted and built (not merged): role `prudent_auth` alone
   touches the authentication tables; five tenant-bound definer functions for the API; sessions and
   reset links only for active people; lifecycle changes end sessions; reset limits per caller and

@@ -1,6 +1,6 @@
 # ADR-036: The authentication tables are isolated by role, and only active people get sessions or reset links
 
-**Status:** Accepted — built in S1/session-21; not merged or deployed yet
+**Status:** Accepted — built in S1/session-21 and merged to develop (PR #18); not deployed yet
 **Date:** 2026-12-25 · **Session:** S1/session-21
 **Supersedes / amends:** amends ADR-013 (§4 sessions, §9 rate limits and password reset: who may
 hold a session, how reset requests are limited and processed); amends ADR-007 (a third runtime role)
