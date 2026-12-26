@@ -249,6 +249,25 @@ describe("Alpha's milestones, step by step", () => {
           basis: { kind: 'repayment', repaymentId: res.body.id, receivedOn: TODAY },
         },
       });
+
+    // Met by data, so final like a confirmed activity (ADR-030 §3), though never stored as achieved.
+    const repay = byTitle(await milestonesOn('prudent-admin'), REPAY).id;
+    const cancelledBefore = (await audit('milestone.cancelled')).length;
+    const revisedBefore = (await audit('milestone.revised')).length;
+    const cancel = await post('prudent-admin', `/v1/milestones/${repay}/cancel`, {
+      reason: 'No longer needed',
+    });
+    expect(cancel.status).toBe(409);
+    expect(cancel.body).toMatchObject({ code: 'milestone_not_open', meta: { status: 'achieved' } });
+    const raise = await send('prudent-admin', 'PATCH', `/v1/milestones/${repay}`, {
+      targetAmount: '9000000000',
+      reason: 'Raise the bar after it was met',
+    });
+    expect(raise.status).toBe(409);
+    expect(raise.body.code).toBe('milestone_not_open');
+    expect(byTitle(await milestonesOn('alpha-user'), REPAY).status).toBe('achieved');
+    expect((await audit('milestone.cancelled')).length).toBe(cancelledBefore);
+    expect((await audit('milestone.revised')).length).toBe(revisedBefore);
   });
 
   it('a reschedule is recorded with its reason and old date; achieved and cancelled are final', async () => {

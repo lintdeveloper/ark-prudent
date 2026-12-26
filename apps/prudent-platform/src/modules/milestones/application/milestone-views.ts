@@ -27,6 +27,22 @@ export async function milestoneViews(
   return filter.status ? views.filter((v) => v.status === filter.status) : views;
 }
 
+/**
+ * Refuses a change to a milestone its verified data has already met. A procurement or repayment
+ * milestone is never STORED as achieved (ADR-030 §2), so the aggregate's own check sees it open;
+ * this reads the computed status, as of now, so "achieved is final" holds for every kind. Called
+ * after the milestone's row lock. A report published in the same instant is not waited for: the
+ * change is judged on what was verified when it was made.
+ */
+export async function requireNotMet(tx: Tx, member: Member, id: string, today: string): Promise<void> {
+  const view = await milestoneView(tx, member, id, today);
+  if (view.status === 'achieved')
+    throw new ApiException('milestone_not_open', {
+      message: 'This milestone is achieved: the verified record met it.',
+      meta: { status: 'achieved' },
+    });
+}
+
 export async function milestoneView(
   tx: Tx,
   member: Member,

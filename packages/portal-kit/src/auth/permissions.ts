@@ -32,7 +32,9 @@ export type Permission =
   | 'completeRecommendation'
   | 'withdrawRecommendation'
   | 'raiseAlert'
-  | 'runAlertRules';
+  | 'runAlertRules'
+  | 'setMilestone'
+  | 'changeMilestone';
 
 const ROLES: Record<Permission, readonly string[]> = {
   draftReport: PRUDENT_OPERATORS, // draft-report.handler: requirePrudentOperator
@@ -50,6 +52,8 @@ const ROLES: Record<Permission, readonly string[]> = {
   withdrawRecommendation: PRUDENT_OPERATORS, // withdraw-recommendation.handler: requirePrudentOperator
   raiseAlert: PRUDENT_OPERATORS, // raise-alert.handler: requirePrudentOperator
   runAlertRules: PRUDENT_ADMINS, // evaluate-alert-rules.handler: requirePrudentAdmin
+  setMilestone: PRUDENT_OPERATORS, // set-milestone.handler: requirePrudentOperator
+  changeMilestone: PRUDENT_OPERATORS, // revise-, achieve- and cancel-milestone handlers: requirePrudentOperator
 };
 
 /** Whether this person's role may do this at all. Record-level rules (state, maker-checker) are separate. */

@@ -276,9 +276,12 @@ export const MILESTONE_TONE: Record<MilestoneView['status'], TileTone> = {
 export function MilestoneList({
   items,
   showTransaction = true,
+  linked = true,
 }: {
   items: MilestoneView[];
   showTransaction?: boolean;
+  /** Each row opens the milestone's page. */
+  linked?: boolean;
 }) {
   if (items.length === 0)
     return <EmptyState title="No milestones" description="Milestones agreed on a transaction appear here." />;
@@ -286,8 +289,8 @@ export function MilestoneList({
     <ul className="flex flex-col divide-y divide-surface-faint">
       {items.map((m) => {
         const tone = MILESTONE_TONE[m.status];
-        return (
-          <li key={m.id} className="flex items-center gap-3.5 px-4 py-3">
+        const row = (
+          <span className="flex items-center gap-3.5 px-4 py-3">
             <IconTile icon={m.status === 'achieved' ? IconCheckCircle : IconMilestones} tone={tone} />
             <span className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_11rem] sm:items-center sm:gap-6">
               <span className="flex min-w-0 flex-col gap-0.5">
@@ -327,8 +330,9 @@ export function MilestoneList({
                 />
               </span>
             </span>
-          </li>
+          </span>
         );
+        return <li key={m.id}>{linked ? <RowLink href={`/milestones/${m.id}`}>{row}</RowLink> : row}</li>;
       })}
     </ul>
   );

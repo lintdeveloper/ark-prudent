@@ -250,6 +250,51 @@ describe('milestoneView', () => {
       progressPct: 40,
     });
   });
+  it('carries the basis as parts, a revision in its label, and the raw target for a revision form', () => {
+    const met = milestone({
+      status: 'achieved',
+      progress: {
+        actual: '130',
+        progressBps: 10000,
+        achievedOn: '2026-12-31',
+        late: false,
+        basis: {
+          kind: 'report',
+          report: { id: 'r-9', reference: 'PMR-2026-0009', revision: 2 },
+          periodEnd: '2026-12-31',
+          publishedAt: '2027-01-02T10:00:00.000Z',
+        },
+      },
+    });
+    expect(milestoneView(met)).toMatchObject({
+      status: 'achieved',
+      targetVolume: '100',
+      targetAmount: null,
+      achievedOn: '2026-12-31',
+      late: false,
+      basis: {
+        kind: 'report',
+        report: { id: 'r-9', reference: 'PMR-2026-0009 r2' },
+        periodEnd: '2026-12-31',
+      },
+    });
+    const repaid = milestone({
+      kind: 'repayment',
+      target: { volume: null, unit: null, amount: '5000000000', currency: 'NGN' },
+      progress: {
+        actual: '5000000000',
+        progressBps: 10000,
+        achievedOn: '2026-12-20',
+        late: true,
+        basis: { kind: 'repayment', repaymentId: 'p-1', receivedOn: '2026-12-20' },
+      },
+    });
+    expect(milestoneView(repaid)).toMatchObject({
+      targetAmount: '5000000000',
+      late: true,
+      basis: { kind: 'repayment', receivedOn: '2026-12-20' },
+    });
+  });
 });
 
 describe('marketView', () => {

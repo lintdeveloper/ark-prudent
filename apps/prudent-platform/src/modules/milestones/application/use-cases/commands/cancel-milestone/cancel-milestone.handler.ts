@@ -7,7 +7,7 @@ import { MembershipService } from '../../../../../organizations/application/memb
 import { requirePrudentOperator } from '../../../../../organizations/domain/membership';
 import { type IMilestoneRepository, MILESTONE_REPOSITORY } from '../../../../domain/repositories';
 import { MilestoneId } from '../../../../domain/value-objects';
-import { milestoneNotFound, milestoneView } from '../../../milestone-views';
+import { milestoneNotFound, milestoneView, requireNotMet } from '../../../milestone-views';
 import { CancelMilestoneCommand } from './cancel-milestone.command';
 
 /** A milestone that no longer applies is cancelled with a reason, never deleted. */
@@ -24,6 +24,7 @@ export class CancelMilestoneHandler implements IUseCase<CancelMilestoneCommand, 
       requirePrudentOperator(member);
       const milestone = await this.milestones.findByIdForUpdate(MilestoneId.fromString(milestoneId), tx);
       if (!milestone) throw milestoneNotFound();
+      await requireNotMet(tx, member, milestoneId, todayUtc());
       milestone.cancel(reason, member.userId, new Date());
       await this.milestones.saveInTransaction(milestone, tx);
       await this.audit.recordEvents(tx, scope, milestone);

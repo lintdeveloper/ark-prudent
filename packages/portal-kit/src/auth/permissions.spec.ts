@@ -16,6 +16,8 @@ const EXPECTED: Record<Permission, readonly (typeof ROLES)[number][]> = {
   withdrawRecommendation: ['prudent_admin', 'prudent_analyst'],
   raiseAlert: ['prudent_admin', 'prudent_analyst'],
   runAlertRules: ['prudent_admin'],
+  setMilestone: ['prudent_admin', 'prudent_analyst'],
+  changeMilestone: ['prudent_admin', 'prudent_analyst'],
   submitReport: ['prudent_admin', 'prudent_analyst'],
   publishReport: ['prudent_admin', 'prudent_verifier'],
   returnReport: ['prudent_admin', 'prudent_verifier'],

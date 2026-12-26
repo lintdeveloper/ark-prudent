@@ -46,6 +46,26 @@ export function refusal(error: unknown): ActionResult {
   throw error;
 }
 
+/**
+ * A milestone write's refusal. The API checks a due date against the transaction's term, a repayment
+ * target against the capital and a cited report against the transaction as field errors
+ * (`validation_failed`); each becomes a code the form can explain, rather than "some fields".
+ */
+export function milestoneRefusal(error: unknown): ActionResult {
+  if (error instanceof PrudentApiError && error.code === 'validation_failed') {
+    // The domain's rules are `invalid_value` on a named field; a bad format or length has its own code.
+    const ruled = new Set(
+      (error.error?.fields ?? []).filter((f) => f.code === 'invalid_value').map((f) => f.field),
+    );
+    if (ruled.has('dueDate')) return { ok: false, error: 'due_outside_term' };
+    if (ruled.has('targetAmount')) return { ok: false, error: 'target_above_capital' };
+    if (ruled.has('reportId')) return { ok: false, error: 'report_not_citable' };
+    // The aggregate's "Nothing would change." (milestone.aggregate.ts, revise).
+    if (ruled.has('title')) return { ok: false, error: 'nothing_changed' };
+  }
+  return refusal(error);
+}
+
 /** A read of something the viewer cannot see, or that is not there, is `undefined`: the page shows not-found. */
 async function orMissing<T>(read: Promise<T>): Promise<T | undefined> {
   try {
@@ -236,6 +256,41 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
           )
         : await collect((cursor) => api.milestones.list({ perPage: MAX_PER_PAGE, cursor }));
       return list.map(milestoneView).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    },
+    async milestone(id) {
+      const m = await orMissing(api.milestones.get(id));
+      return m ? milestoneView(m) : undefined;
+    },
+    async setMilestone(transactionId, input) {
+      const common = {
+        title: input.title,
+        dueDate: input.dueDate,
+        ...(input.description ? { description: input.description } : {}),
+      };
+      const body =
+        input.kind === 'procurement'
+          ? { kind: 'procurement' as const, ...common, targetVolume: input.targetVolume! }
+          : input.kind === 'repayment'
+            ? { kind: 'repayment' as const, ...common, targetAmount: input.targetAmount! }
+            : { kind: 'activity' as const, ...common };
+      return api.milestones
+        .set(transactionId, body)
+        .then((m) => ({ ok: true as const, notice: 'milestone_set', id: m.id }), milestoneRefusal);
+    },
+    async reviseMilestone(id, input) {
+      return api.milestones
+        .revise(id, input)
+        .then(() => ({ ok: true as const, notice: 'milestone_revised' }), milestoneRefusal);
+    },
+    async confirmMilestone(id, reportId, note) {
+      return api.milestones
+        .achieve(id, { reportId, ...(note ? { note } : {}) })
+        .then(() => ({ ok: true as const, notice: 'milestone_confirmed' }), milestoneRefusal);
+    },
+    async cancelMilestone(id, reason) {
+      return api.milestones
+        .cancel(id, reason)
+        .then(() => ({ ok: true as const, notice: 'milestone_cancelled' }), milestoneRefusal);
     },
     async market(transactionId) {
       const m = await orMissing(api.transactions.market(transactionId));

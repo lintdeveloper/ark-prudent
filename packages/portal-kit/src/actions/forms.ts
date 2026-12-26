@@ -6,6 +6,8 @@ import type {
   FindingView,
   FormErrorCode,
   Kobo,
+  MilestoneInput,
+  MilestoneRevision,
   ReportContentInput,
 } from '../data/types.js';
 
@@ -273,4 +275,90 @@ export function readShownFinding(form: FormData, prefix: string): Parsed<Finding
     unit: nullable('unit'),
     condition: nullable('condition'),
   });
+}
+
+const MILESTONE_KINDS = ['procurement', 'repayment', 'activity'] as const;
+
+/** A positive volume, canonical ("100.500" and "100.5" are one value), or undefined. */
+function positiveVolume(input: string): string | undefined {
+  const v = readDecimal(input);
+  if (v === undefined || !/[1-9]/.test(v)) return undefined;
+  const whole = v.replace(/^0+(?=\d)/, '');
+  return whole.includes('.') ? whole.replace(/0+$/, '').replace(/\.$/, '') : whole;
+}
+
+function positiveAmount(input: string): Kobo | undefined {
+  const k = parseNaira(input);
+  return k !== undefined && BigInt(k) > 0n ? k : undefined;
+}
+
+/**
+ * A new milestone. Each kind has its own target and only that one: a volume for procurement, an
+ * amount for repayment, none for an activity. A target typed for another kind is refused, not
+ * dropped, since the person meant something by it.
+ */
+export function readMilestone(form: FormData): Parsed<{ transactionId: string } & MilestoneInput> {
+  const transactionId = field(form, 'transactionId');
+  const kind = oneOf(MILESTONE_KINDS, field(form, 'kind'));
+  const title = field(form, 'title').trim();
+  const description = field(form, 'description').trim();
+  const dueDate = field(form, 'dueDate');
+  if (!transactionId || !kind || !title || !isIsoDate(dueDate)) return fail('missing_fields');
+  if (title.length > 160 || description.length > 2000) return fail('too_long');
+  const volume = field(form, 'targetVolume').trim();
+  const amount = field(form, 'targetAmount').trim();
+  if ((kind !== 'procurement' && volume) || (kind !== 'repayment' && amount))
+    return fail('target_not_applicable');
+  const base = { transactionId, kind, title, dueDate, ...(description ? { description } : {}) };
+  if (kind === 'procurement') {
+    const targetVolume = positiveVolume(volume);
+    return targetVolume ? okay({ ...base, targetVolume }) : fail('invalid_target');
+  }
+  if (kind === 'repayment') {
+    const targetAmount = positiveAmount(amount);
+    return targetAmount ? okay({ ...base, targetAmount }) : fail('invalid_target');
+  }
+  return okay(base);
+}
+
+/**
+ * A revision: the form shows the milestone's values and carries them as `was.*`; only what the
+ * person changed is sent, with the reason the API records. A target is compared by value, so
+ * "1,000" against a stored "1000" is no change.
+ */
+export function readMilestoneRevision(form: FormData): Parsed<MilestoneRevision> {
+  const reason = field(form, 'reason').trim();
+  if (!reason) return fail('reason_required');
+  const out: MilestoneRevision = { reason };
+  const title = field(form, 'title').trim();
+  const dueDate = field(form, 'dueDate');
+  if (!title || !isIsoDate(dueDate)) return fail('missing_fields');
+  if (title.length > 160 || reason.length > 2000) return fail('too_long');
+  if (title !== field(form, 'was.title')) out.title = title;
+  if (dueDate !== field(form, 'was.dueDate')) out.dueDate = dueDate;
+  const description = field(form, 'description').trim();
+  if (description.length > 2000) return fail('too_long');
+  if (description !== field(form, 'was.description')) out.description = description || null;
+  const wasVolume = field(form, 'was.targetVolume');
+  if (wasVolume) {
+    const v = positiveVolume(field(form, 'targetVolume'));
+    if (!v) return fail('invalid_target');
+    if (v !== positiveVolume(wasVolume)) out.targetVolume = v;
+  }
+  const wasAmount = field(form, 'was.targetAmount');
+  if (wasAmount) {
+    const k = positiveAmount(field(form, 'targetAmount'));
+    if (!k) return fail('invalid_target');
+    if (BigInt(k) !== BigInt(wasAmount)) out.targetAmount = k;
+  }
+  return Object.keys(out).length === 1 ? fail('nothing_changed') : okay(out);
+}
+
+/** An activity confirmed: the published report it rests on, and an optional note. */
+export function readConfirmation(form: FormData): Parsed<{ reportId: string; note?: string }> {
+  const reportId = field(form, 'reportId');
+  const note = field(form, 'note').trim();
+  if (!reportId) return fail('missing_fields');
+  if (note.length > 2000) return fail('too_long');
+  return okay({ reportId, ...(note ? { note } : {}) });
 }

@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27; not deployed
+**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28; not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -132,8 +132,16 @@ api-client, as the signed-in person (their session token, the portal key, their 
   sees the alerts on its own transactions (ADR-027 §6) and responds to each recommendation once;
   the form is offered only while it is open and unanswered, and a replay is refused
   `recommendation_already_answered`. The investor's alert page and the investee's are read-only.
-- **Not built (deferred by design for the assessment):** in the portals — setting and confirming milestones,
-  transaction amendments and closure, organisation and membership administration beyond invitations. The API has all of them; only the screens are missing.
+- **Milestones complete (S1/session-28):** an analyst or administrator sets a milestone
+  (`/milestones/new`, linked from the transaction's Milestones tab) of each kind with only its own
+  target, revises an open one (only the changed fields are sent, with the reason), confirms an
+  activity by citing a published report on its transaction, and cancels with a reason. Every portal
+  lists milestones and opens each one with its progress, the report or repayment it rests on, and
+  how it was confirmed or cancelled; the investor and investee read only. The API's field refusals
+  (a due date outside the term, a target above the capital, a report that cannot be cited) are
+  shown as what to fix. A milestone met by its verified data offers no change, and the API now
+  refuses one (ADR-030, S1/session-28).
+- **Not built (deferred by design for the assessment):** in the portals — transaction amendments and closure, organisation and membership administration beyond invitations. The API has all of them; only the screens are missing.
 - **Cost:** the activity feed reads each visible transaction's history (the API keeps it per
   transaction, oldest first) and merges it; fine for the assessment's book, a feed endpoint if the
   book grows.
