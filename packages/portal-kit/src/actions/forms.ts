@@ -85,7 +85,7 @@ export function readNewReport(form: FormData): Parsed<{
 export function readRequiredText(
   form: FormData,
   name: string,
-  error: 'remarks_required' | 'note_required',
+  error: 'remarks_required' | 'note_required' | 'reason_required' | 'response_required',
 ): Parsed<string> {
   const text = field(form, name).trim();
   return text ? okay(text) : fail(error);
@@ -112,6 +112,7 @@ export function readRecommendation(form: FormData): Parsed<{
   priority: (typeof PRIORITIES)[number];
   responsible: (typeof PARTIES)[number];
   dueDate?: string;
+  alertId?: string;
 }> {
   const title = field(form, 'title').trim();
   // The API refuses an empty action, so the form does too, before asking.
@@ -131,7 +132,22 @@ export function readRecommendation(form: FormData): Parsed<{
     priority,
     responsible,
     ...(due ? { dueDate: due } : {}),
+    ...(field(form, 'alertId') ? { alertId: field(form, 'alertId') } : {}),
   });
+}
+
+const ALERT_SEVERITIES = ['medium', 'high'] as const;
+/** A manual alert: what Prudent saw, in a title and an account, at a severity. */
+export function readAlert(
+  form: FormData,
+): Parsed<{ transactionId: string; title: string; detail: string; severity: 'medium' | 'high' }> {
+  const transactionId = field(form, 'transactionId');
+  const title = field(form, 'title').trim();
+  const detail = field(form, 'detail').trim();
+  const severity = oneOf(ALERT_SEVERITIES, field(form, 'severity'));
+  if (!transactionId || !title || !detail || !severity) return fail('missing_fields');
+  if (title.length > 200 || detail.length > 4000) return fail('too_long');
+  return okay({ transactionId, title, detail, severity });
 }
 
 const DECIMAL = /^\d{1,12}(\.\d{1,3})?$/;

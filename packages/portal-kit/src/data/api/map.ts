@@ -125,6 +125,7 @@ export function reportView(
     id: r.id,
     reference: r.reference,
     revision: r.revision,
+    version: r.updatedAt,
     transaction: tx,
     status: r.status,
     period: { from: r.periodStart, to: r.periodEnd },
@@ -193,7 +194,8 @@ function readingText(a: RiskAlert): AlertView['observations'] {
     const m = a.milestone;
     return [{ on, detail: `${m.title}: due ${m.dueDate}, ${m.daysOverdue} days overdue.`, report: null }];
   }
-  return a.detail ? [{ on: day(a.raisedAt), detail: a.detail, report: null }] : [];
+  // A manual alert's account is its `detail`, shown as what Prudent saw: repeating it here said it twice.
+  return [];
 }
 
 export function alertView(a: RiskAlert, tx: TxRef): AlertView {
@@ -213,7 +215,10 @@ export function alertView(a: RiskAlert, tx: TxRef): AlertView {
     severity: a.severity,
     status: a.status,
     raisedOn: day(a.raisedAt),
+    raisedBy: a.raisedBy?.name ?? null,
+    detail: a.detail,
     observations,
+    cleared: a.cleared ? { on: day(a.cleared.at), report: a.cleared.report?.reference ?? null } : null,
     acknowledged: a.acknowledged
       ? { by: a.acknowledged.by.name, on: day(a.acknowledged.at), note: a.acknowledged.note }
       : null,
@@ -231,9 +236,14 @@ export function recommendationView(r: Recommendation, reference: string): Recomm
     responsible: r.responsibleParty,
     dueDate: r.dueDate,
     status: r.status,
+    overdue: r.overdue,
+    alertId: r.alertId,
     recordedBy: r.createdBy.name,
     recordedOn: day(r.createdAt),
-    closureNote: r.closed?.note ?? null,
+    response: r.investeeResponse
+      ? { by: r.investeeResponse.by.name, on: day(r.investeeResponse.at), text: r.investeeResponse.text }
+      : null,
+    closed: r.closed ? { by: r.closed.by.name, on: day(r.closed.at), note: r.closed.note } : null,
   };
 }
 

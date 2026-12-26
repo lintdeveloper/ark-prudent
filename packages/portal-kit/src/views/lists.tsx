@@ -355,13 +355,21 @@ export const PRIORITY_TILE: Record<RecommendationView['priority'], TileTone> = {
 export function RecommendationList({
   items,
   action,
+  showTransaction = false,
+  empty,
 }: {
   items: RecommendationView[];
   action?: (r: RecommendationView) => ReactNode;
+  /** In a book-wide list, which transaction each is on. */
+  showTransaction?: boolean;
+  empty?: string;
 }) {
   if (items.length === 0)
     return (
-      <EmptyState title="No recommendations" description="What Prudent's monitoring asks for appears here." />
+      <EmptyState
+        title="No recommendations"
+        description={empty ?? "What Prudent's monitoring asks for appears here."}
+      />
     );
   return (
     <ul className="flex flex-col divide-y divide-surface-faint">
@@ -388,6 +396,8 @@ export function RecommendationList({
                   <StatusText tone="success">Done</StatusText>
                 ) : r.status === 'withdrawn' ? (
                   <StatusText tone="neutral">Withdrawn</StatusText>
+                ) : r.overdue ? (
+                  <StatusText tone="negative">Overdue</StatusText>
                 ) : (
                   <StatusText
                     tone={PRIORITY[r.priority]}
@@ -397,9 +407,30 @@ export function RecommendationList({
               {r.detail && !done ? (
                 <span className="text-body-sm-normal text-surface-subtle">{r.detail}</span>
               ) : null}
+              {r.response ? (
+                <span className="border-l-2 border-surface-faint pl-3 text-body-sm-normal text-surface-bold">
+                  “{r.response.text}”
+                  <span className="block text-label-xs-normal text-surface-subtle">
+                    {r.response.by} responded, {shortDate(r.response.on)}
+                  </span>
+                </span>
+              ) : null}
+              {r.closed ? (
+                <span className="text-label-xs-normal text-surface-subtle">
+                  {r.status === 'done' ? 'Confirmed' : 'Withdrawn'} by {r.closed.by}, {shortDate(r.closed.on)}
+                  : {r.closed.note}
+                </span>
+              ) : null}
               <span className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-label-xs-normal text-surface-subtle">
                 <span>
-                  For {PARTY[r.responsible]} · {r.recordedBy}, {shortDate(r.recordedOn)}
+                  {showTransaction ? (
+                    <>
+                      <Ref className="text-surface-subtle">{r.transaction.reference}</Ref> ·{' '}
+                    </>
+                  ) : null}
+                  For {PARTY[r.responsible]}
+                  {r.dueDate ? ` · due ${shortDate(r.dueDate)}` : ''} · {r.recordedBy},{' '}
+                  {shortDate(r.recordedOn)}
                 </span>
                 {action && r.status === 'open' ? action(r) : null}
               </span>

@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26; not deployed
+**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27; not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -120,11 +120,20 @@ api-client, as the signed-in person (their session token, the portal key, their 
   instead of one silently overwriting the other. Evidence is downloaded through the portal
   as the signed-in person (`/reports/{id}/evidence/{evidenceId}`): the API decides who may see it,
   and the file is served as an attachment under `Content-Security-Policy: sandbox`, never inline on
-  the portal's origin. Uploads go through a server action whose body cap is raised to 11 MB for the
-  API's 10 MB limit; the API still sniffs the bytes.
-- **Not built (deferred by design for the assessment):** in the portals — raising a manual alert, setting and confirming milestones,
-  transaction amendments and closure, an investee's response to a recommendation, organisation and
-  membership administration beyond invitations. The API has all of them; only the screens are missing.
+  the portal's origin. Uploads go through a server action whose two Next body caps (the action's and
+  the request proxy's) are raised to 25 MB, above the API's 10 MB limit, so an oversized file reaches
+  the form's own check and is refused in words; the API still sniffs the bytes.
+- **Alerts and recommendations complete (S1/session-27):** an analyst or administrator raises a
+  manual alert from what a visit showed (`/alerts/new`, linked from the transaction), and answers an
+  alert with a recommendation linked to it (`alertId`); the alert's page lists what answers it. An
+  administrator runs the alert rules on demand ("Run the rules now", `prudent_admin` only, as the API
+  requires). A recommendation is withdrawn with a reason, and every portal has a Recommendations list
+  (open, overdue, done, withdrawn) showing the investee's response and how each closed. The investee
+  sees the alerts on its own transactions (ADR-027 §6) and responds to each recommendation once;
+  the form is offered only while it is open and unanswered, and a replay is refused
+  `recommendation_already_answered`. The investor's alert page and the investee's are read-only.
+- **Not built (deferred by design for the assessment):** in the portals — setting and confirming milestones,
+  transaction amendments and closure, organisation and membership administration beyond invitations. The API has all of them; only the screens are missing.
 - **Cost:** the activity feed reads each visible transaction's history (the API keeps it per
   transaction, oldest first) and merges it; fine for the assessment's book, a feed endpoint if the
   book grows.

@@ -141,11 +141,17 @@ describe('alertView', () => {
     expect(alertView(a, tx).observations[0]!.detail).toMatch(/Now within the threshold\.$/);
   });
 
-  it('shows a manual alert by its detail, since it has no volume observations', () => {
-    const a = alert({ rule: 'manual', observations: [], detail: 'Warehouse roof damaged.' });
-    expect(alertView(a, tx).observations).toEqual([
-      { on: '2026-11-28', detail: 'Warehouse roof damaged.', report: null },
-    ]);
+  it('carries a manual alert by who raised it and what they saw, not as an observation repeating it', () => {
+    const a = alert({
+      rule: 'manual',
+      observations: [],
+      detail: 'Warehouse roof damaged.',
+      raisedBy: { id: 'user-analyst', name: 'Prudent Analyst' },
+    });
+    const v = alertView(a, tx);
+    expect(v.observations).toEqual([]);
+    expect(v.detail).toBe('Warehouse roof damaged.');
+    expect(v.raisedBy).toBe('Prudent Analyst');
   });
 
   it('explains an adverse-price alert from its market reading, since its detail is null', () => {

@@ -1,5 +1,12 @@
 import { MemberShell, type PortalNav } from '@ark-prudent/portal-kit/shell';
-import { IconActivity, IconAlerts, IconPortfolio, IconReports, IconTransactions } from '@ark-prudent/ui';
+import {
+  IconActivity,
+  IconAlerts,
+  IconLightbulb,
+  IconPortfolio,
+  IconReports,
+  IconTransactions,
+} from '@ark-prudent/ui';
 import type { ReactNode } from 'react';
 import { PORTAL } from '../../lib/portal';
 
@@ -13,6 +20,7 @@ const NAV: PortalNav = [
       { href: '/transactions', label: 'Transactions', icon: IconTransactions },
       { href: '/reports', label: 'Reports', icon: IconReports },
       { href: '/alerts', label: 'Alerts', icon: IconAlerts },
+      { href: '/recommendations', label: 'Recommendations', icon: IconLightbulb },
       { href: '/activity', label: 'Activity', icon: IconActivity },
     ],
   },

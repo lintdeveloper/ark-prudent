@@ -23,6 +23,10 @@ export const ACTION_NOTICES: Record<string, string> = {
   repayment_recorded: 'Repayment recorded. Outstanding principal and exposure are updated.',
   recommendation_added: 'Recommendation recorded.',
   recommendation_done: 'Recommendation marked done.',
+  recommendation_withdrawn: 'Recommendation withdrawn.',
+  recommendation_answered: 'Your response is recorded. Prudent sees it with the recommendation.',
+  alert_raised: 'Alert raised. The investor and investee see it on their transaction.',
+  alert_rules_run: 'The alert rules ran across the book. Anything they found is listed below.',
   contact_saved: 'Contact details saved.',
 };
 
@@ -61,6 +65,9 @@ export const ACTION_ERRORS: Partial<Record<ActionError, string>> = {
   file_too_large: 'That file is over 10 MB.',
   file_type_not_allowed: 'Attach a PDF, JPEG, PNG or WEBP file.',
   stale_form: 'The report changed since this page loaded. Look again and retry.',
+  response_required: 'Write your response first.',
+  too_long: 'That is longer than this field allows.',
+  recommendation_already_answered: 'This recommendation already has your response; it can be given once.',
   report_changed: 'Someone changed this report at the same moment. Look again and retry.',
   report_already_amended: 'This report already has a correction in progress. Continue that one instead.',
   report_not_amendable: 'Only a published report can be corrected.',

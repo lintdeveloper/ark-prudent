@@ -192,8 +192,18 @@ export async function InvesteeOverview({ searchParams }: { searchParams: SearchP
         >
           <MilestoneList items={next} />
         </Card>
-        <Card id="asked" title="Asked of you" count={forUs.length} padded={false}>
-          <RecommendationList items={forUs} />
+        <Card
+          id="asked"
+          title="Asked of you"
+          count={forUs.length}
+          actions={
+            <a href="/recommendations" className={MORE}>
+              Respond
+            </a>
+          }
+          padded={false}
+        >
+          <RecommendationList items={forUs} showTransaction />
         </Card>
       </div>
     </>

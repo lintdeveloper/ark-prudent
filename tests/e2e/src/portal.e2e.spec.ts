@@ -705,6 +705,14 @@ describe('reports complete: findings, evidence, edits and a correction, through 
     expect(r.summary).toMatch(/^Two visits/);
     expect((r.findings as unknown[]).length).toBe(1);
     expect(r.evidence.length).toBe(1);
+    // The same page, saved again by someone who loaded it before that save: refused, the save stands.
+    expect(edit.fields.expectedUpdatedAt).toBeTruthy();
+    const stale = await post(analyst, `${at}/edit`, edit, {
+      visitDate: ['2026-12-21'],
+      summary: 'An older copy of the page, saved late.',
+    });
+    expect(stale.searchParams.get('error')).toBe('report_changed');
+    expect((await row(id)).summary).toMatch(/^Two visits/);
 
     // 7. Submit and publish; now the investor may download the evidence.
     expect(
@@ -826,5 +834,276 @@ describe('reports complete: findings, evidence, edits and a correction, through 
     });
     expect(tooBig.searchParams.get('error')).toBe('file_too_large');
     expect((await row(id)).evidence.length).toBe(1);
+  });
+});
+
+describe('alerts and recommendations: raised, answered and closed across the three portals', () => {
+  const ADMIN = 3218;
+  const INVESTOR = 3219;
+  const INVESTEE = 3220;
+  const admin = `http://127.0.0.1:${ADMIN}`;
+  const investor = `http://127.0.0.1:${INVESTOR}`;
+  const investee = `http://127.0.0.1:${INVESTEE}`;
+  let portals: Started[] = [];
+  const alpha = () => sampleTransactionId(T, 'TX-ALPHA-SESAME');
+
+  beforeAll(async () => {
+    portals = [
+      startPortal('prudent-admin-portal', ADMIN),
+      startPortal('investor-portal', INVESTOR),
+      startPortal('investee-portal', INVESTEE),
+    ];
+    await Promise.all([
+      waitFor(httpOk(`${admin}/api/health`), 'prudent-admin-portal'),
+      waitFor(httpOk(`${investor}/api/health`), 'investor-portal'),
+      waitFor(httpOk(`${investee}/api/health`), 'investee-portal'),
+    ]);
+  });
+  afterAll(async () => {
+    await Promise.all(portals.map((p) => p.stop()));
+  });
+
+  const as = async (origin: string, user: Person) => sessionCookie(await signIn(origin, user))!;
+  const page = async (origin: string, cookie: string, path: string) => {
+    const res = await fetch(`${origin}${path}`, { headers: { cookie }, redirect: 'manual' });
+    return { status: res.status, html: await res.text() };
+  };
+  /** Post a page's form to its own portal, as a browser does: `values` fill or override its fields. */
+  const post = async (
+    origin: string,
+    cookie: string,
+    path: string,
+    form: PageForm,
+    values: Record<string, string> = {},
+  ) => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(form.fields))
+      if (!(k in values)) for (const one of Array.isArray(v) ? v : [v]) body.append(k, one);
+    for (const [k, v] of Object.entries(values)) body.append(k, v);
+    const res = await fetch(`${origin}${path}`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { cookie, origin },
+      body,
+    });
+    expect(res.status, `POST ${origin}${path}`).toBe(303);
+    return new URL(res.headers.get('location')!, origin);
+  };
+  const form = async (origin: string, cookie: string, path: string, field: string, at = 0) => {
+    const found = formsWith((await page(origin, cookie, path)).html, field)[at];
+    expect(found, `a form with ${field} on ${origin}${path}`).toBeDefined();
+    return found!;
+  };
+  const recs = () => owner.recommendation.findMany({ where: { tenantId: T }, orderBy: { createdAt: 'asc' } });
+  const alerts = () => owner.riskAlert.findMany({ where: { tenantId: T } });
+
+  it('raises a manual alert, answers it with a recommendation, and takes the investee response once', async () => {
+    const analyst = await as(admin, 'prudent-analyst');
+    const verifier = await as(admin, 'prudent-verifier');
+    const investorA = await as(investor, 'investor-a');
+    const investorB = await as(investor, 'investor-b');
+    const alphaUser = await as(investee, 'alpha-user');
+    const horizonUser = await as(investee, 'horizon-user');
+
+    // 1. The analyst raises it from the transaction page's link, on the form that link opens.
+    expect((await page(admin, analyst, `/transactions/${alpha()}`)).html).toContain(
+      `/alerts/new?transactionId=${alpha()}`,
+    );
+    const newAlert = `/alerts/new?transactionId=${alpha()}`;
+    const raiseForm = await form(admin, analyst, newAlert, 'title');
+    expect(raiseForm.fields.transactionId).toEqual(expect.anything());
+    const before = (await alerts()).length;
+    // An empty account of what was seen is refused before the API is asked.
+    expect(
+      (
+        await post(admin, analyst, newAlert, raiseForm, { transactionId: alpha(), title: 'x', detail: ' ' })
+      ).searchParams.get('error'),
+    ).toBe('missing_fields');
+    const raised = await post(admin, analyst, newAlert, raiseForm, {
+      transactionId: alpha(),
+      title: 'Warehouse access refused at the visit',
+      detail: 'The site manager would not open bay 3; stock there was not counted.',
+      severity: 'high',
+    });
+    expect(raised.searchParams.get('notice')).toBe('alert_raised');
+    const alertId = raised.pathname.split('/')[2]!;
+    const alert = await owner.riskAlert.findUniqueOrThrow({ where: { id: alertId } });
+    expect(alert).toMatchObject({
+      transactionId: alpha(),
+      rule: 'manual',
+      status: 'open',
+      severity: 'high',
+      raisedByUserId: sampleUserId(T, 'prudent-analyst'),
+      detail: 'The site manager would not open bay 3; stock there was not counted.',
+    });
+    expect((await alerts()).length).toBe(before + 1);
+
+    // 2. A verifier sees the page say so, and the API refuses the same form posted anyway.
+    expect((await page(admin, verifier, newAlert)).html).toContain('Your role cannot raise alerts');
+    const refusedRaise = await post(admin, verifier, newAlert, raiseForm, {
+      transactionId: alpha(),
+      title: 'Not mine to raise',
+      detail: 'A verifier tries.',
+      severity: 'medium',
+    });
+    expect(refusedRaise.searchParams.get('error')).toBeTruthy();
+    expect((await alerts()).length).toBe(before + 1);
+
+    // 3. Both parties to the transaction see it, with what Prudent saw; the other investor does not.
+    for (const [origin, cookie] of [
+      [investor, investorA],
+      [investee, alphaUser],
+    ] as const) {
+      expect((await page(origin, cookie, '/alerts')).html).toContain('Warehouse access refused at the visit');
+      const detail = await page(origin, cookie, `/alerts/${alertId}`);
+      expect(detail.status).toBe(200);
+      expect(detail.html).toContain('stock there was not counted');
+      // Seen, not acted on: only Prudent acknowledges and resolves (and the forms say so by absence).
+      expect(formsWith(detail.html, 'note')).toHaveLength(0);
+      expect(detail.html).toContain('Resolved');
+    }
+    expect((await page(investor, investorB, '/alerts')).html).not.toContain('Warehouse access refused');
+    expect((await page(investor, investorB, `/alerts/${alertId}`)).status).toBe(404);
+    expect((await page(investee, horizonUser, `/alerts/${alertId}`)).status).toBe(404);
+
+    // 4. From the alert, the analyst asks the investee to act, linked to the alert.
+    const recForm = await form(admin, analyst, `/alerts/${alertId}`, 'alertId');
+    expect(recForm.fields.alertId).toBe(alertId);
+    const recorded = await post(admin, analyst, `/alerts/${alertId}`, recForm, {
+      title: 'Open bay 3 for a recount',
+      detail: 'Give the monitor access to bay 3 within the week.',
+      priority: 'high',
+      responsible: 'investee',
+      dueDate: '2027-01-08',
+    });
+    expect(recorded.searchParams.get('notice')).toBe('recommendation_added');
+    const [rec] = (await recs()).filter((r) => r.alertId === alertId);
+    expect(rec).toMatchObject({
+      transactionId: alpha(),
+      responsibleParty: 'investee',
+      status: 'open',
+      investeeResponse: null,
+    });
+    expect((await page(admin, analyst, `/alerts/${alertId}`)).html).toContain('Open bay 3 for a recount');
+
+    // 5. Another investee's portal offers it nothing, and posting alpha's form from there is refused.
+    expect((await page(investee, horizonUser, '/recommendations')).html).not.toContain('Open bay 3');
+    const respondForm = await form(investee, alphaUser, '/recommendations', 'response');
+    expect(respondForm.fields.id).toBe(rec!.id);
+    expect(
+      (
+        await post(investee, horizonUser, '/recommendations', respondForm, { response: 'Not ours.' })
+      ).searchParams.get('error'),
+    ).toBeTruthy();
+    expect(
+      (await owner.recommendation.findUniqueOrThrow({ where: { id: rec!.id } })).investeeResponse,
+    ).toBeNull();
+
+    // 6. Alpha responds once. The same form replayed is refused and the first answer stands.
+    const answered = await post(investee, alphaUser, '/recommendations', respondForm, {
+      response: 'Bay 3 opens Monday; the keys are with our yard lead.',
+    });
+    expect(answered.searchParams.get('notice')).toBe('recommendation_answered');
+    const replay = await post(investee, alphaUser, '/recommendations', respondForm, {
+      response: 'Changed my mind.',
+    });
+    expect(replay.searchParams.get('error')).toBe('recommendation_already_answered');
+    const after = await owner.recommendation.findUniqueOrThrow({ where: { id: rec!.id } });
+    expect(after).toMatchObject({
+      status: 'open',
+      investeeResponse: 'Bay 3 opens Monday; the keys are with our yard lead.',
+      respondedByUserId: sampleUserId(T, 'alpha-user'),
+    });
+    expect(formsWith((await page(investee, alphaUser, '/recommendations')).html, 'response')).toHaveLength(0);
+
+    // 7. The investor and Prudent see the answer.
+    expect((await page(investor, investorA, '/recommendations')).html).toContain('Bay 3 opens Monday');
+    expect((await page(admin, analyst, '/recommendations')).html).toContain('Bay 3 opens Monday');
+  });
+
+  it('withdraws a recommendation only with a reason, and runs the alert rules for an administrator only', async () => {
+    const analyst = await as(admin, 'prudent-analyst');
+    const prudentAdmin = await as(admin, 'prudent-admin');
+    const investorA = await as(investor, 'investor-a');
+
+    // 1. A recommendation for Prudent itself, recorded on the transaction page.
+    const txPage = `/transactions/${alpha()}`;
+    const addForm = formsWith((await page(admin, analyst, txPage)).html, 'responsible').find(
+      (f) => !('alertId' in f.fields),
+    )!;
+    expect(addForm).toBeDefined();
+    await post(admin, analyst, txPage, addForm, {
+      title: 'Re-weigh the March intake',
+      detail: 'Weigh a sample at the Kano bridge.',
+      priority: 'low',
+      responsible: 'prudent',
+    });
+    const rec = (await recs()).find((r) => r.title === 'Re-weigh the March intake')!;
+    expect(rec.status).toBe('open');
+
+    // 2. Withdrawn without a reason: refused, still open. With one: withdrawn, the reason kept.
+    const withdrawForm = formsWith((await page(admin, analyst, '/recommendations')).html, 'reason').find(
+      (f) => f.fields.id === rec.id,
+    )!;
+    expect(withdrawForm).toBeDefined();
+    expect(
+      (await post(admin, analyst, '/recommendations', withdrawForm, { reason: '  ' })).searchParams.get(
+        'error',
+      ),
+    ).toBe('reason_required');
+    expect((await owner.recommendation.findUniqueOrThrow({ where: { id: rec.id } })).status).toBe('open');
+    const withdrawn = await post(admin, analyst, '/recommendations', withdrawForm, {
+      reason: 'The bridge certificate covers it.',
+    });
+    expect(withdrawn.searchParams.get('notice')).toBe('recommendation_withdrawn');
+    expect(await owner.recommendation.findUniqueOrThrow({ where: { id: rec.id } })).toMatchObject({
+      status: 'withdrawn',
+      closureNote: 'The bridge certificate covers it.',
+      closedByUserId: sampleUserId(T, 'prudent-analyst'),
+    });
+    // A second withdrawal of the same one is refused by the API, and nothing changes.
+    expect(
+      (await post(admin, analyst, '/recommendations', withdrawForm, { reason: 'Again.' })).searchParams.get(
+        'error',
+      ),
+    ).toBe('recommendation_not_open');
+    expect((await page(investor, investorA, '/recommendations?status=withdrawn')).html).toContain(
+      'The bridge certificate covers it.',
+    );
+
+    // 3. A milestone already past due, which only the rules notice.
+    const milestoneId = randomUUID();
+    await owner.milestone.create({
+      data: {
+        id: milestoneId,
+        tenantId: T,
+        transactionId: alpha(),
+        kind: 'activity',
+        title: 'Fumigation certificate filed',
+        dueDate: new Date('2026-12-01'),
+        createdByUserId: sampleUserId(T, 'prudent-admin'),
+      },
+    });
+    const overdue = async () =>
+      (await alerts()).filter((a) => a.rule === 'milestone_overdue' && a.milestoneId === milestoneId);
+    expect(await overdue()).toHaveLength(0);
+
+    // 4. Only the administrator is offered "Run the rules now"; the analyst posting it is refused.
+    const isRun = (f: PageForm) =>
+      Object.keys(f.fields).every((k) => k === 'back' || k.startsWith('$ACTION_'));
+    expect(formsWith((await page(admin, analyst, '/alerts')).html, 'back').filter(isRun)).toHaveLength(0);
+    const runForm = formsWith((await page(admin, prudentAdmin, '/alerts')).html, 'back').find(isRun)!;
+    expect(runForm).toBeDefined();
+    expect((await post(admin, analyst, '/alerts', runForm)).searchParams.get('error')).toBeTruthy();
+    expect(await overdue()).toHaveLength(0);
+
+    // 5. The administrator runs them: one alert for the milestone, and a second run adds none.
+    expect((await post(admin, prudentAdmin, '/alerts', runForm)).searchParams.get('notice')).toBe(
+      'alert_rules_run',
+    );
+    expect(await overdue()).toHaveLength(1);
+    await post(admin, prudentAdmin, '/alerts', runForm);
+    expect(await overdue()).toHaveLength(1);
+    expect((await page(admin, prudentAdmin, '/alerts')).html).toContain('Fumigation certificate filed');
   });
 });

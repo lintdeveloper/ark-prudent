@@ -224,7 +224,9 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
         }),
       );
       return Promise.all(
-        list.map(async (r) => recommendationView(r, (await ref(r.transactionId)).reference)),
+        list
+          .filter((r) => !filter.alertId || r.alertId === filter.alertId)
+          .map(async (r) => recommendationView(r, (await ref(r.transactionId)).reference)),
       );
     },
     async milestones(filter = {}) {
@@ -337,9 +339,9 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
         })
         .then((r) => ({ ok: true as const, notice: 'report_created', id: r.id }), refusal);
     },
-    async updateReport(id, input) {
+    async updateReport(id, input, expected) {
       return api.reports
-        .update(id, content(input))
+        .update(id, { ...content(input), expectedUpdatedAt: expected })
         .then(() => ({ ok: true as const, notice: 'report_updated' }), refusal);
     },
     async amendReport(previousId, input) {
@@ -411,8 +413,27 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
           priority: input.priority,
           responsibleParty: input.responsible,
           ...(input.dueDate ? { dueDate: input.dueDate } : {}),
+          ...(input.alertId ? { alertId: input.alertId } : {}),
         })
         .then(() => ({ ok: true as const, notice: 'recommendation_added' }), refusal);
+    },
+    async raiseAlert(transactionId, input) {
+      return api.alerts
+        .raise(transactionId, input)
+        .then((a) => ({ ok: true as const, notice: 'alert_raised', id: a.id }), refusal);
+    },
+    async runAlertRules() {
+      return api.alerts.evaluate().then(() => ({ ok: true as const, notice: 'alert_rules_run' }), refusal);
+    },
+    async withdrawRecommendation(id, reason) {
+      return api.recommendations
+        .withdraw(id, reason)
+        .then(() => ({ ok: true as const, notice: 'recommendation_withdrawn' }), refusal);
+    },
+    async respondToRecommendation(id, response) {
+      return api.recommendations
+        .respond(id, response)
+        .then(() => ({ ok: true as const, notice: 'recommendation_answered' }), refusal);
     },
     async completeRecommendation(id, note) {
       return api.recommendations

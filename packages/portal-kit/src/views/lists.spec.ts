@@ -15,7 +15,10 @@ const rec = (status: RecommendationView['status']): RecommendationView => ({
   status,
   recordedBy: 'Ada',
   recordedOn: '2026-11-28',
-  closureNote: null,
+  overdue: false,
+  alertId: null,
+  response: null,
+  closed: null,
 });
 
 const render = (r: RecommendationView) =>
@@ -42,5 +45,29 @@ describe('RecommendationList', () => {
     const html = render(rec('done'));
     expect(html).toContain('Done');
     expect(html).not.toContain('Mark done');
+  });
+});
+
+describe('RecommendationList: what was said and how it closed', () => {
+  it('shows the investee response, with who gave it', () => {
+    const html = render({
+      ...rec('open'),
+      response: { by: 'Alpha User', on: '2026-12-01', text: 'Agreed; contracted.' },
+    });
+    expect(html).toContain('Agreed; contracted.');
+    expect(html).toContain('Alpha User responded');
+  });
+  it('says how it closed: confirmed with a note, or withdrawn with a reason', () => {
+    expect(
+      render({ ...rec('done'), closed: { by: 'Ada', on: '2026-12-02', note: 'Receipts seen.' } }),
+    ).toContain('Confirmed by Ada');
+    expect(
+      render({ ...rec('withdrawn'), closed: { by: 'Ada', on: '2026-12-02', note: 'Plan changed.' } }),
+    ).toContain('Withdrawn by Ada');
+  });
+  it('marks an open one past its due date as overdue, in place of its priority', () => {
+    const html = render({ ...rec('open'), overdue: true });
+    expect(html).toContain('Overdue');
+    expect(html).not.toContain('>High<');
   });
 });

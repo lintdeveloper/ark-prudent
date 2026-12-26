@@ -12,6 +12,8 @@ import type { Viewer } from '../data/types.js';
 export const PRUDENT_STAFF = ['prudent_admin', 'prudent_analyst', 'prudent_verifier'] as const;
 /** Prepares the work: drafts and submits reports, records repayments and recommendations. */
 export const PRUDENT_OPERATORS = ['prudent_admin', 'prudent_analyst'] as const;
+/** Runs the platform's scheduled work on demand (the alert rules). */
+export const PRUDENT_ADMINS = ['prudent_admin'] as const;
 /** Checks the work: publishes or returns a submitted report (and never their own: maker-checker). */
 export const PRUDENT_REVIEWERS = ['prudent_admin', 'prudent_verifier'] as const;
 
@@ -27,7 +29,10 @@ export type Permission =
   | 'resolveAlert'
   | 'recordRepayment'
   | 'addRecommendation'
-  | 'completeRecommendation';
+  | 'completeRecommendation'
+  | 'withdrawRecommendation'
+  | 'raiseAlert'
+  | 'runAlertRules';
 
 const ROLES: Record<Permission, readonly string[]> = {
   draftReport: PRUDENT_OPERATORS, // draft-report.handler: requirePrudentOperator
@@ -42,6 +47,9 @@ const ROLES: Record<Permission, readonly string[]> = {
   recordRepayment: PRUDENT_OPERATORS, // record-repayment.handler: requirePrudentOperator
   addRecommendation: PRUDENT_OPERATORS, // record-recommendation.handler: requirePrudentOperator
   completeRecommendation: PRUDENT_OPERATORS, // complete-recommendation.handler: requirePrudentOperator
+  withdrawRecommendation: PRUDENT_OPERATORS, // withdraw-recommendation.handler: requirePrudentOperator
+  raiseAlert: PRUDENT_OPERATORS, // raise-alert.handler: requirePrudentOperator
+  runAlertRules: PRUDENT_ADMINS, // evaluate-alert-rules.handler: requirePrudentAdmin
 };
 
 /** Whether this person's role may do this at all. Record-level rules (state, maker-checker) are separate. */
@@ -55,4 +63,12 @@ export function workedOn(
   viewer: Pick<Viewer, 'userId'>,
 ): boolean {
   return report.contributors.some((c) => c.id === viewer.userId);
+}
+
+/**
+ * The investee answers a recommendation once while it is open (respond-to-recommendation.handler:
+ * requireInvestee; the aggregate refuses a second answer or a closed one).
+ */
+export function canRespond(viewer: Pick<Viewer, 'type'>, r: { status: string; response: unknown }): boolean {
+  return viewer.type === 'investee' && r.status === 'open' && r.response === null;
 }

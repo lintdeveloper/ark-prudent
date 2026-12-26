@@ -492,6 +492,7 @@ export async function EditReportScreen({
       <Card>
         <form action={actions.updateReport} className="flex flex-col gap-5">
           <input type="hidden" name="id" value={report.id} />
+          <input type="hidden" name="expectedUpdatedAt" value={report.version} />
           <input type="hidden" name="back" value={`/reports/${id}/edit`} />
           <ReportContentFields report={report} />
           <div className="flex gap-3">

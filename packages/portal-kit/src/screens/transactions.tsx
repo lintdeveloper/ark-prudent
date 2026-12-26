@@ -9,8 +9,6 @@ import {
   MoneyText,
   PageHeading,
   RecordHeader,
-  SelectField,
-  TextAreaField,
   TextField,
 } from '@ark-prudent/ui';
 import { notFound } from 'next/navigation.js';
@@ -30,11 +28,12 @@ import {
   ReportList,
   TransactionList,
 } from '../views/lists.js';
-import { ActionMessages, Tabs } from '../views/primitives.js';
+import { ActionMessages, Tabs, TextLink } from '../views/primitives.js';
 import { TransactionStatus } from '../views/status.js';
 import { MarketCard, TransactionFacts, VerifiedCard } from '../views/transaction.js';
 import type { ActionFn, IdParams, PortalActions } from './shared.js';
 import { ListCount, repaidPct } from './shared.js';
+import { AddRecommendation, RecommendationActions } from './recommendations.js';
 
 export async function TransactionsScreen({ portal }: { portal: PortalId }) {
   const { data } = await requireMember(portal);
@@ -84,6 +83,7 @@ export async function TransactionScreen({
   const tab: TxTab = (TX_TABS as readonly string[]).includes(asked) ? (asked as TxTab) : 'overview';
   const admin = portal === 'admin';
   const active = tx.status === 'active';
+  const canRaise = admin && active && can(viewer, 'raiseAlert');
   const canRecordRepayment =
     admin && can(viewer, 'recordRepayment') && active && Boolean(actions.recordRepayment);
   const base = `/transactions/${id}`;
@@ -171,9 +171,18 @@ export async function TransactionScreen({
       <div className="flex flex-col gap-6">
         {tab === 'overview' ? (
           <>
-            {openAlerts.length > 0 ? (
-              <Card title="Alerts" count={openAlerts.length} padded={false}>
-                <AlertList items={openAlerts} linked={admin} />
+            {openAlerts.length > 0 || canRaise ? (
+              <Card
+                title="Alerts"
+                count={openAlerts.length}
+                padded={false}
+                actions={
+                  canRaise ? (
+                    <TextLink href={`/alerts/new?transactionId=${id}`}>Raise an alert</TextLink>
+                  ) : undefined
+                }
+              >
+                <AlertList items={openAlerts} empty="Nothing open on this transaction." />
               </Card>
             ) : null}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -187,17 +196,15 @@ export async function TransactionScreen({
             >
               <RecommendationList
                 items={recs}
-                action={
-                  admin && can(viewer, 'completeRecommendation') && actions.completeRecommendation
-                    ? (r) => (
-                        <CompleteRecommendation
-                          id={r.id}
-                          back={back}
-                          action={actions.completeRecommendation!}
-                        />
-                      )
-                    : undefined
-                }
+                action={(r) => (
+                  <RecommendationActions
+                    r={r}
+                    portal={portal}
+                    viewer={viewer}
+                    actions={actions}
+                    back={back}
+                  />
+                )}
               />
               {admin && can(viewer, 'addRecommendation') && active && actions.addRecommendation ? (
                 <AddRecommendation txId={id} back={back} action={actions.addRecommendation} />
@@ -281,68 +288,6 @@ export function RecordRepayment({
         </form>
       </Card>
     </section>
-  );
-}
-
-/** "Mark done" asks how it was confirmed: the API records that note and refuses without one. */
-export function CompleteRecommendation({ id, back, action }: { id: string; back: string; action: ActionFn }) {
-  return (
-    <details className="group">
-      <summary className="cursor-pointer list-none text-label-xs-medium text-surface-bold underline underline-offset-4 hover:text-brand-bold">
-        Mark done
-      </summary>
-      <form action={action} className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
-        <input type="hidden" name="id" value={id} />
-        <input type="hidden" name="back" value={back} />
-        <TextField id={`note-${id}`} label="How was it confirmed?" name="note" required className="flex-1" />
-        <Button type="submit" size="sm">
-          Confirm
-        </Button>
-      </form>
-    </details>
-  );
-}
-
-export function AddRecommendation({ txId, back, action }: { txId: string; back: string; action: ActionFn }) {
-  return (
-    <details className="border-t border-surface-faint">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3 text-label-sm-medium text-surface-subtle hover:text-surface-bold">
-        <IconPlus size={16} />
-        Add a recommendation
-      </summary>
-      <form action={action} className="flex flex-col gap-4 px-5 pb-5">
-        <input type="hidden" name="transactionId" value={txId} />
-        <input type="hidden" name="back" value={back} />
-        <TextField label="Recommendation" name="title" required />
-        <TextAreaField label="Detail" name="detail" rows={3} required />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <SelectField
-            label="Priority"
-            name="priority"
-            defaultValue="medium"
-            options={[
-              { value: 'high', label: 'High' },
-              { value: 'medium', label: 'Medium' },
-              { value: 'low', label: 'Low' },
-            ]}
-          />
-          <SelectField
-            label="For"
-            name="responsible"
-            defaultValue="investee"
-            options={[
-              { value: 'investee', label: 'The investee' },
-              { value: 'prudent', label: 'Prudent' },
-              { value: 'investor', label: 'The investor' },
-            ]}
-          />
-          <TextField label="Due (required for the investee)" name="dueDate" type="date" />
-        </div>
-        <div>
-          <Button type="submit">Record recommendation</Button>
-        </div>
-      </form>
-    </details>
   );
 }
 

@@ -62,3 +62,15 @@ export async function removeFinding(form: FormData) {
 export async function attachEvidence(form: FormData) {
   return kit.attachEvidence(form);
 }
+
+export async function raiseAlert(form: FormData) {
+  return kit.raiseAlert(form);
+}
+
+export async function runAlertRules(form: FormData) {
+  return kit.runAlertRules(form);
+}
+
+export async function withdrawRecommendation(form: FormData) {
+  return kit.withdrawRecommendation(form);
+}
