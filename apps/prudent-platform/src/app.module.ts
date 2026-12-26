@@ -19,6 +19,7 @@ import { TenancyModule } from './modules/tenancy/tenancy.module';
 import { MarketModule } from './modules/market/market.module';
 import { MilestonesModule } from './modules/milestones/milestones.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { TransactionsModule } from './modules/transactions/transactions.module';
 import { RequestBodyInterceptor } from './infrastructure/request-body';
 
@@ -69,6 +70,7 @@ export class AppModule {
         MilestonesModule,
         ActivityModule,
         InvitationsModule,
+        NotificationsModule,
       ],
       controllers: [HealthController],
       providers: [

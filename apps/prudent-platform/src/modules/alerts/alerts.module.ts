@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuditTrailModule } from '../audit/audit-trail.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { AcknowledgeAlertHandler } from './application/use-cases/commands/acknowledge-alert/acknowledge-alert.handler';
+import { AlertEmailNotifier } from './application/alert-email-notifier';
 import { AlertSweepService } from './application/alert-sweep.service';
 import { EvaluateAlertRulesHandler } from './application/use-cases/commands/evaluate-alert-rules/evaluate-alert-rules.handler';
 import { RaiseAlertHandler } from './application/use-cases/commands/raise-alert/raise-alert.handler';
@@ -32,6 +33,7 @@ import { AlertsController } from './presentation/http/controllers/alerts.control
     EvaluateAlertRulesHandler,
     RaiseAlertHandler,
     AlertSweepService,
+    AlertEmailNotifier,
     AcknowledgeAlertHandler,
     ResolveAlertHandler,
     RecordRecommendationHandler,
