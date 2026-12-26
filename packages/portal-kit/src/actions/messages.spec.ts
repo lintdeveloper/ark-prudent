@@ -17,5 +17,6 @@ describe('action error messages', () => {
     for (const code of Object.keys(ACTION_ERRORS)) expect(known.has(code), code).toBe(true);
   });
 
-  it('has nothing to say for a code nobody issues (a crafted ?error=)', () => expect(actionErrorMessage('<script>')).toBeUndefined());
+  it('has nothing to say for a code nobody issues (a crafted ?error=)', () =>
+    expect(actionErrorMessage('<script>')).toBeUndefined());
 });

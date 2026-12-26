@@ -12,7 +12,11 @@ export function Table({ children, caption }: { children: ReactNode; caption?: st
   );
 }
 
-export function Th({ className, align, ...rest }: ThHTMLAttributes<HTMLTableCellElement> & { align?: 'right' }) {
+export function Th({
+  className,
+  align,
+  ...rest
+}: ThHTMLAttributes<HTMLTableCellElement> & { align?: 'right' }) {
   return (
     <th
       scope="col"
@@ -26,7 +30,11 @@ export function Th({ className, align, ...rest }: ThHTMLAttributes<HTMLTableCell
   );
 }
 
-export function Td({ className, align, ...rest }: TdHTMLAttributes<HTMLTableCellElement> & { align?: 'right' }) {
+export function Td({
+  className,
+  align,
+  ...rest
+}: TdHTMLAttributes<HTMLTableCellElement> & { align?: 'right' }) {
   return (
     <td
       className={cx(

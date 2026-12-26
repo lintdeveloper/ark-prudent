@@ -1,7 +1,4 @@
-import {
-  cx,
-  Notice
-} from '@ark-prudent/ui';
+import { cx, Notice } from '@ark-prudent/ui';
 import type { ReactNode } from 'react';
 import { ACTION_NOTICES, actionErrorMessage } from '../actions/messages.js';
 import { pick } from '../lib/pick.js';
@@ -12,7 +9,10 @@ import { FOCUS } from './styles.js';
 /** An inline link inside text: dark, underlined, so it reads as a link without shouting. */
 export function TextLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a href={href} className={cx('rounded-sm text-surface-bold underline underline-offset-4 hover:text-brand-bold', FOCUS)}>
+    <a
+      href={href}
+      className={cx('rounded-sm text-surface-bold underline underline-offset-4 hover:text-brand-bold', FOCUS)}
+    >
       {children}
     </a>
   );
@@ -29,9 +29,25 @@ export function Ref({ children, className }: { children: ReactNode; className?: 
 }
 
 /** A row that is a link as a whole: hover and focus mark the row, not just its first word. */
-export function RowLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+export function RowLink({
+  href,
+  className,
+  children,
+}: {
+  href: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <a href={href} className={cx('group block transition-colors hover:bg-surface-flat-hover focus-visible:bg-surface-flat-hover', FOCUS, 'focus-visible:ring-inset', className)}>
+    <a
+      href={href}
+      className={cx(
+        'group block transition-colors hover:bg-surface-flat-hover focus-visible:bg-surface-flat-hover',
+        FOCUS,
+        'focus-visible:ring-inset',
+        className,
+      )}
+    >
       {children}
     </a>
   );
@@ -55,9 +71,22 @@ export async function ActionMessages({ searchParams }: { searchParams: SearchPar
  * Tabs that are plain links (?tab=…), so each view has a URL and works without JavaScript. Inside a
  * RecordHeader (`inBand`) they sit on the band's bottom edge, so the current tab's underline meets it.
  */
-export function Tabs({ base, current, tabs, inBand = false }: { base: string; current: string; tabs: { value: string; label: string; count?: number }[]; inBand?: boolean }) {
+export function Tabs({
+  base,
+  current,
+  tabs,
+  inBand = false,
+}: {
+  base: string;
+  current: string;
+  tabs: { value: string; label: string; count?: number }[];
+  inBand?: boolean;
+}) {
   return (
-    <nav aria-label="Sections" className={cx('flex gap-6 overflow-x-auto', inBand ? '-mb-5' : '-mb-px border-b border-surface-subtle')}>
+    <nav
+      aria-label="Sections"
+      className={cx('flex gap-6 overflow-x-auto', inBand ? '-mb-5' : '-mb-px border-b border-surface-subtle')}
+    >
       {tabs.map((t) => {
         const active = t.value === current;
         return (
@@ -68,11 +97,17 @@ export function Tabs({ base, current, tabs, inBand = false }: { base: string; cu
             className={cx(
               'flex h-11 shrink-0 items-center gap-1.5 border-b-2 text-label-base-medium',
               FOCUS,
-              active ? 'border-brand-bold text-surface-bold' : 'border-transparent text-surface-subtle hover:text-surface-bold',
+              active
+                ? 'border-brand-bold text-surface-bold'
+                : 'border-transparent text-surface-subtle hover:text-surface-bold',
             )}
           >
             {t.label}
-            {t.count ? <span className="rounded-md bg-surface-flat px-1.5 text-label-xs-medium text-surface-subtle tabular-nums shadow-xs">{t.count}</span> : null}
+            {t.count ? (
+              <span className="rounded-md bg-surface-flat px-1.5 text-label-xs-medium text-surface-subtle tabular-nums shadow-xs">
+                {t.count}
+              </span>
+            ) : null}
           </a>
         );
       })}
@@ -82,11 +117,36 @@ export function Tabs({ base, current, tabs, inBand = false }: { base: string; cu
 
 // ── status words ─────────────────────────────────────────────────────────────────────────────────
 
-export function ProgressBar({ pct, tone = 'brand', label, thin = false }: { pct: number; tone?: 'brand' | 'negative' | 'success' | 'warning'; label: string; thin?: boolean }) {
-  const fill = { negative: 'bg-negative-bold', success: 'bg-success-bold', warning: 'bg-warning-bold', brand: 'bg-brand-bold' }[tone];
+export function ProgressBar({
+  pct,
+  tone = 'brand',
+  label,
+  thin = false,
+}: {
+  pct: number;
+  tone?: 'brand' | 'negative' | 'success' | 'warning';
+  label: string;
+  thin?: boolean;
+}) {
+  const fill = {
+    negative: 'bg-negative-bold',
+    success: 'bg-success-bold',
+    warning: 'bg-warning-bold',
+    brand: 'bg-brand-bold',
+  }[tone];
   return (
-    <div role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className={cx('w-full overflow-hidden rounded-full bg-surface-subtle', thin ? 'h-1' : 'h-1.5')}>
-      <div className={cx('h-full rounded-full', fill)} style={{ width: `${Math.max(pct > 0 ? 2 : 0, Math.min(100, pct))}%` }} />
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuenow={pct}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className={cx('w-full overflow-hidden rounded-full bg-surface-subtle', thin ? 'h-1' : 'h-1.5')}
+    >
+      <div
+        className={cx('h-full rounded-full', fill)}
+        style={{ width: `${Math.max(pct > 0 ? 2 : 0, Math.min(100, pct))}%` }}
+      />
     </div>
   );
 }

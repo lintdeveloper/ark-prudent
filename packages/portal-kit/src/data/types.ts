@@ -80,7 +80,14 @@ export type PersonRef = { id: string; name: string };
 
 export type ReportStatus = 'draft' | 'submitted' | 'published' | 'superseded';
 
-export type EvidenceView = { id: string; name: string; type: string; sizeBytes: number; addedBy: string; addedOn: string };
+export type EvidenceView = {
+  id: string;
+  name: string;
+  type: string;
+  sizeBytes: number;
+  addedBy: string;
+  addedOn: string;
+};
 
 export type ReportView = {
   id: string;
@@ -162,7 +169,13 @@ export type MarketView = {
   coverPct: number;
 };
 
-export type ActivityView = { id: string; on: string; actor: string; text: string; transaction: string | null };
+export type ActivityView = {
+  id: string;
+  on: string;
+  actor: string;
+  text: string;
+  transaction: string | null;
+};
 
 export type Portfolio = {
   transactionCount: number;
@@ -178,13 +191,26 @@ export type Portfolio = {
  * and the API. Everything a data source refuses is an API error code (`ErrorCode`, from the
  * contracts' catalogue), so the portal never invents a state the API cannot report.
  */
-export const FORM_ERROR_CODES = ['missing_fields', 'invalid_amount', 'invalid_volume', 'invalid_email', 'remarks_required', 'note_required'] as const;
+export const FORM_ERROR_CODES = [
+  'missing_fields',
+  'invalid_amount',
+  'invalid_volume',
+  'invalid_email',
+  'remarks_required',
+  'note_required',
+] as const;
 export type FormErrorCode = (typeof FORM_ERROR_CODES)[number];
 export type ActionError = ErrorCode | FormErrorCode;
 
 export type ActionResult = { ok: true; notice: string } | { ok: false; error: ActionError };
 
-export type Viewer = { userId: string; name: string; organizationId: string; type: OrganizationType; role: string };
+export type Viewer = {
+  userId: string;
+  name: string;
+  organizationId: string;
+  type: OrganizationType;
+  role: string;
+};
 
 export interface PortalData {
   portfolio(): Promise<Portfolio>;
@@ -205,12 +231,29 @@ export interface PortalData {
   submitReport(id: string): Promise<ActionResult>;
   returnReport(id: string, remarks: string): Promise<ActionResult>;
   publishReport(id: string, issuesFound: boolean): Promise<ActionResult>;
-  createReport(input: { transactionId: string; visitDate: string; procuredVolume: number; stockOnHand: number; summary: string }): Promise<ActionResult & { id?: string }>;
+  createReport(input: {
+    transactionId: string;
+    visitDate: string;
+    procuredVolume: number;
+    stockOnHand: number;
+    summary: string;
+  }): Promise<ActionResult & { id?: string }>;
   acknowledgeAlert(id: string, note: string): Promise<ActionResult>;
   resolveAlert(id: string, note: string): Promise<ActionResult>;
   /** `amount` is already parsed and positive, in kobo: the action validated the form. */
-  recordRepayment(transactionId: string, input: { reference: string; amount: Kobo; receivedOn: string }): Promise<ActionResult>;
-  addRecommendation(transactionId: string, input: { title: string; detail: string; priority: 'high' | 'medium' | 'low'; responsible: 'investee' | 'prudent' | 'investor' }): Promise<ActionResult>;
+  recordRepayment(
+    transactionId: string,
+    input: { reference: string; amount: Kobo; receivedOn: string },
+  ): Promise<ActionResult>;
+  addRecommendation(
+    transactionId: string,
+    input: {
+      title: string;
+      detail: string;
+      priority: 'high' | 'medium' | 'low';
+      responsible: 'investee' | 'prudent' | 'investor';
+    },
+  ): Promise<ActionResult>;
   /** `note` says how the action was confirmed; the API refuses an empty one. */
   completeRecommendation(id: string, note: string): Promise<ActionResult>;
   updateContact(input: { email: string; phone: string; address: string }): Promise<ActionResult>;

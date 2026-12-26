@@ -1,7 +1,4 @@
-import {
-  ListPanel,
-  PageHeading
-} from '@ark-prudent/ui';
+import { ListPanel, PageHeading } from '@ark-prudent/ui';
 import type { PortalId } from '../lib/portals.js';
 import { requireMember } from '../server/member.js';
 import { ActivityList } from '../views/lists.js';

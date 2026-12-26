@@ -19,7 +19,7 @@ import {
   Th,
   type Icon,
   type TileTone,
-  type Tone
+  type Tone,
 } from '@ark-prudent/ui';
 import type { ReactNode } from 'react';
 import type {
@@ -29,7 +29,7 @@ import type {
   RecommendationView,
   RepaymentView,
   ReportView,
-  TransactionSummary
+  TransactionSummary,
 } from '../data/types.js';
 import { formatDate, pctOf, shortDate } from './format.js';
 import { ProgressBar, Ref, RowLink } from './primitives.js';
@@ -37,9 +37,26 @@ import { ALERT, ReportStatusText } from './status.js';
 import { FOCUS } from './styles.js';
 
 /** Transactions as a table on wide screens and as rows on a phone, where columns would squeeze. */
-export function TransactionList({ items, show }: { items: TransactionSummary[]; show: 'investor' | 'investee' | 'both' }) {
-  if (items.length === 0) return <EmptyState title="No transactions yet" description="A transaction appears here once Prudent records it." />;
-  const party = (t: TransactionSummary) => (show === 'investor' ? t.investee.name : show === 'investee' ? t.investor.name : `${t.investor.name} → ${t.investee.name}`);
+export function TransactionList({
+  items,
+  show,
+}: {
+  items: TransactionSummary[];
+  show: 'investor' | 'investee' | 'both';
+}) {
+  if (items.length === 0)
+    return (
+      <EmptyState
+        title="No transactions yet"
+        description="A transaction appears here once Prudent records it."
+      />
+    );
+  const party = (t: TransactionSummary) =>
+    show === 'investor'
+      ? t.investee.name
+      : show === 'investee'
+        ? t.investor.name
+        : `${t.investor.name} → ${t.investee.name}`;
   return (
     <>
       <div className="hidden md:block">
@@ -59,7 +76,14 @@ export function TransactionList({ items, show }: { items: TransactionSummary[]; 
               return (
                 <tr key={t.id} className="relative transition-colors hover:bg-surface-flat-hover">
                   <Td>
-                    <a href={`/transactions/${t.id}`} className={cx('flex flex-col gap-0.5 after:absolute after:inset-0', FOCUS, 'rounded-sm')}>
+                    <a
+                      href={`/transactions/${t.id}`}
+                      className={cx(
+                        'flex flex-col gap-0.5 after:absolute after:inset-0',
+                        FOCUS,
+                        'rounded-sm',
+                      )}
+                    >
                       <Ref>{t.reference}</Ref>
                       <span className="text-body-sm-normal text-surface-subtle">
                         {t.commodity} · {party(t)}
@@ -70,7 +94,8 @@ export function TransactionList({ items, show }: { items: TransactionSummary[]; 
                     <span className="flex flex-col gap-1.5 pt-1">
                       <ProgressBar pct={paid} thin label={`${paid}% repaid`} />
                       <span className="text-label-xs-normal text-surface-subtle tabular-nums">
-                        {paid}% of <MoneyText amount={t.capitalDeployed} currency={t.currency} size="xs" compact />
+                        {paid}% of{' '}
+                        <MoneyText amount={t.capitalDeployed} currency={t.currency} size="xs" compact />
                       </span>
                     </span>
                   </Td>
@@ -85,7 +110,12 @@ export function TransactionList({ items, show }: { items: TransactionSummary[]; 
                     )}
                   </Td>
                   <Td align="right">
-                    <MoneyText amount={t.outstandingPrincipal} currency={t.currency} size="sm" className="font-medium" />
+                    <MoneyText
+                      amount={t.outstandingPrincipal}
+                      currency={t.currency}
+                      size="sm"
+                      className="font-medium"
+                    />
                   </Td>
                 </tr>
               );
@@ -99,13 +129,21 @@ export function TransactionList({ items, show }: { items: TransactionSummary[]; 
             <RowLink href={`/transactions/${t.id}`} className="flex flex-col gap-1 px-4 py-3.5">
               <span className="flex items-center justify-between gap-2">
                 <Ref>{t.reference}</Ref>
-                <MoneyText amount={t.outstandingPrincipal} currency={t.currency} size="sm" compact className="font-medium" />
+                <MoneyText
+                  amount={t.outstandingPrincipal}
+                  currency={t.currency}
+                  size="sm"
+                  compact
+                  className="font-medium"
+                />
               </span>
               <span className="flex items-center justify-between gap-2 text-body-sm-normal text-surface-subtle">
                 <span className="truncate">
                   {t.commodity} · {party(t)}
                 </span>
-                {t.openAlerts > 0 ? <StatusText tone="negative">{`${t.openAlerts} alert${t.openAlerts > 1 ? 's' : ''}`}</StatusText> : null}
+                {t.openAlerts > 0 ? (
+                  <StatusText tone="negative">{`${t.openAlerts} alert${t.openAlerts > 1 ? 's' : ''}`}</StatusText>
+                ) : null}
               </span>
             </RowLink>
           </li>
@@ -123,7 +161,10 @@ export const REPORT_TILE: Record<ReportView['status'], [Icon, TileTone]> = {
 };
 
 export function ReportList({ items, empty }: { items: ReportView[]; empty?: string }) {
-  if (items.length === 0) return <EmptyState title="No reports" description={empty ?? 'Published monitoring reports appear here.'} />;
+  if (items.length === 0)
+    return (
+      <EmptyState title="No reports" description={empty ?? 'Published monitoring reports appear here.'} />
+    );
   return (
     <ul className="flex flex-col divide-y divide-surface-faint">
       {items.map((r) => {
@@ -131,15 +172,21 @@ export function ReportList({ items, empty }: { items: ReportView[]; empty?: stri
         return (
           <li key={r.id}>
             <RowLink href={`/reports/${r.id}`} className="flex items-center gap-3.5 px-4 py-3">
-              <IconTile icon={icon} tone={r.status === 'published' && r.issuesFound === true ? 'warning' : tone} />
+              <IconTile
+                icon={icon}
+                tone={r.status === 'published' && r.issuesFound === true ? 'warning' : tone}
+              />
               <span className="grid min-w-0 flex-1 grid-cols-1 gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="flex items-baseline gap-2">
                     <Ref>{r.reference}</Ref>
-                    {r.revision > 1 ? <span className="text-label-xs-normal text-surface-subtle">rev. {r.revision}</span> : null}
+                    {r.revision > 1 ? (
+                      <span className="text-label-xs-normal text-surface-subtle">rev. {r.revision}</span>
+                    ) : null}
                   </span>
                   <span className="truncate text-body-sm-normal text-surface-subtle">
-                    {r.transaction.investee}, {r.transaction.commodity.toLowerCase()} · visited {shortDate(r.visitDate)}
+                    {r.transaction.investee}, {r.transaction.commodity.toLowerCase()} · visited{' '}
+                    {shortDate(r.visitDate)}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
@@ -155,22 +202,46 @@ export function ReportList({ items, empty }: { items: ReportView[]; empty?: stri
   );
 }
 
-export const SEVERITY_TILE: Record<AlertView['severity'], TileTone> = { high: 'negative', medium: 'warning', low: 'neutral' };
+export const SEVERITY_TILE: Record<AlertView['severity'], TileTone> = {
+  high: 'negative',
+  medium: 'warning',
+  low: 'neutral',
+};
 
-export function AlertList({ items, linked = true, empty }: { items: AlertView[]; linked?: boolean; empty?: string }) {
-  if (items.length === 0) return <EmptyState title="No alerts" description={empty ?? 'Nothing needs attention.'} />;
+export function AlertList({
+  items,
+  linked = true,
+  empty,
+}: {
+  items: AlertView[];
+  linked?: boolean;
+  empty?: string;
+}) {
+  if (items.length === 0)
+    return <EmptyState title="No alerts" description={empty ?? 'Nothing needs attention.'} />;
   return (
     <ul className="flex flex-col divide-y divide-surface-faint">
       {items.map((a) => {
         const resolved = a.status === 'resolved';
         const body = (
           <span className="flex items-center gap-3.5 px-4 py-3">
-            <IconTile icon={resolved ? IconCheckCircle : IconWarning} tone={resolved ? 'success' : SEVERITY_TILE[a.severity]} />
+            <IconTile
+              icon={resolved ? IconCheckCircle : IconWarning}
+              tone={resolved ? 'success' : SEVERITY_TILE[a.severity]}
+            />
             <span className="grid min-w-0 flex-1 grid-cols-1 gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className={cx('truncate text-label-base-medium', resolved ? 'text-surface-subtle' : 'text-surface-bold')}>{a.title}</span>
+                <span
+                  className={cx(
+                    'truncate text-label-base-medium',
+                    resolved ? 'text-surface-subtle' : 'text-surface-bold',
+                  )}
+                >
+                  {a.title}
+                </span>
                 <span className="truncate text-body-sm-normal text-surface-subtle">
-                  <Ref className="text-surface-subtle">{a.transaction.reference}</Ref> · {a.severity} · raised {formatDate(a.raisedOn)}
+                  <Ref className="text-surface-subtle">{a.transaction.reference}</Ref> · {a.severity} · raised{' '}
+                  {formatDate(a.raisedOn)}
                   {a.observations.length > 1 ? ` · seen ${a.observations.length} times` : ''}
                 </span>
               </span>
@@ -189,14 +260,27 @@ export function AlertList({ items, linked = true, empty }: { items: AlertView[];
 export function dueText(m: MilestoneView): string {
   if (m.status === 'achieved') return `Achieved · due ${shortDate(m.dueDate)}`;
   if (m.status === 'overdue') return `${-m.daysToDue} day${m.daysToDue === -1 ? '' : 's'} late`;
-  if (m.status === 'upcoming') return m.daysToDue === 0 ? 'Due today' : `Due in ${m.daysToDue} day${m.daysToDue === 1 ? '' : 's'}`;
+  if (m.status === 'upcoming')
+    return m.daysToDue === 0 ? 'Due today' : `Due in ${m.daysToDue} day${m.daysToDue === 1 ? '' : 's'}`;
   return 'Cancelled';
 }
 
-export const MILESTONE_TONE: Record<MilestoneView['status'], TileTone> = { overdue: 'negative', achieved: 'success', upcoming: 'brand', cancelled: 'neutral' };
+export const MILESTONE_TONE: Record<MilestoneView['status'], TileTone> = {
+  overdue: 'negative',
+  achieved: 'success',
+  upcoming: 'brand',
+  cancelled: 'neutral',
+};
 
-export function MilestoneList({ items, showTransaction = true }: { items: MilestoneView[]; showTransaction?: boolean }) {
-  if (items.length === 0) return <EmptyState title="No milestones" description="Milestones agreed on a transaction appear here." />;
+export function MilestoneList({
+  items,
+  showTransaction = true,
+}: {
+  items: MilestoneView[];
+  showTransaction?: boolean;
+}) {
+  if (items.length === 0)
+    return <EmptyState title="No milestones" description="Milestones agreed on a transaction appear here." />;
   return (
     <ul className="flex flex-col divide-y divide-surface-faint">
       {items.map((m) => {
@@ -219,8 +303,21 @@ export function MilestoneList({ items, showTransaction = true }: { items: Milest
               </span>
               <span className="flex flex-col gap-1.5">
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className={cx('text-label-xs-medium', m.status === 'overdue' ? 'text-negative-bold' : m.status === 'achieved' ? 'text-success-bold' : 'text-surface-subtle')}>{dueText(m)}</span>
-                  <span className="text-label-xs-medium text-surface-bold tabular-nums">{m.progressPct}%</span>
+                  <span
+                    className={cx(
+                      'text-label-xs-medium',
+                      m.status === 'overdue'
+                        ? 'text-negative-bold'
+                        : m.status === 'achieved'
+                          ? 'text-success-bold'
+                          : 'text-surface-subtle',
+                    )}
+                  >
+                    {dueText(m)}
+                  </span>
+                  <span className="text-label-xs-medium text-surface-bold tabular-nums">
+                    {m.progressPct}%
+                  </span>
                 </span>
                 <ProgressBar
                   pct={m.progressPct}
@@ -236,27 +333,66 @@ export function MilestoneList({ items, showTransaction = true }: { items: Milest
   );
 }
 
-export const PARTY: Record<RecommendationView['responsible'], string> = { investee: 'the investee', prudent: 'Prudent', investor: 'the investor' };
+export const PARTY: Record<RecommendationView['responsible'], string> = {
+  investee: 'the investee',
+  prudent: 'Prudent',
+  investor: 'the investor',
+};
 
-export const PRIORITY: Record<RecommendationView['priority'], Tone> = { high: 'negative', medium: 'warning', low: 'neutral' };
+export const PRIORITY: Record<RecommendationView['priority'], Tone> = {
+  high: 'negative',
+  medium: 'warning',
+  low: 'neutral',
+};
 
-export const PRIORITY_TILE: Record<RecommendationView['priority'], TileTone> = { high: 'negative', medium: 'warning', low: 'neutral' };
+export const PRIORITY_TILE: Record<RecommendationView['priority'], TileTone> = {
+  high: 'negative',
+  medium: 'warning',
+  low: 'neutral',
+};
 
-export function RecommendationList({ items, action }: { items: RecommendationView[]; action?: (r: RecommendationView) => ReactNode }) {
-  if (items.length === 0) return <EmptyState title="No recommendations" description="What Prudent's monitoring asks for appears here." />;
+export function RecommendationList({
+  items,
+  action,
+}: {
+  items: RecommendationView[];
+  action?: (r: RecommendationView) => ReactNode;
+}) {
+  if (items.length === 0)
+    return (
+      <EmptyState title="No recommendations" description="What Prudent's monitoring asks for appears here." />
+    );
   return (
     <ul className="flex flex-col divide-y divide-surface-faint">
       {items.map((r) => {
         const done = r.status === 'done';
         return (
           <li key={r.id} className="flex items-start gap-3.5 px-4 py-3">
-            <IconTile icon={done ? IconCheckCircle : IconLightbulb} tone={done ? 'success' : PRIORITY_TILE[r.priority]} />
+            <IconTile
+              icon={done ? IconCheckCircle : IconLightbulb}
+              tone={done ? 'success' : PRIORITY_TILE[r.priority]}
+            />
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="flex items-start justify-between gap-4">
-                <span className={cx('text-label-base-medium', done ? 'text-surface-subtle line-through' : 'text-surface-bold')}>{r.title}</span>
-                {done ? <StatusText tone="success">Done</StatusText> : <StatusText tone={PRIORITY[r.priority]}>{`${r.priority[0]!.toUpperCase()}${r.priority.slice(1)}`}</StatusText>}
+                <span
+                  className={cx(
+                    'text-label-base-medium',
+                    done ? 'text-surface-subtle line-through' : 'text-surface-bold',
+                  )}
+                >
+                  {r.title}
+                </span>
+                {done ? (
+                  <StatusText tone="success">Done</StatusText>
+                ) : (
+                  <StatusText
+                    tone={PRIORITY[r.priority]}
+                  >{`${r.priority[0]!.toUpperCase()}${r.priority.slice(1)}`}</StatusText>
+                )}
               </span>
-              {r.detail && !done ? <span className="text-body-sm-normal text-surface-subtle">{r.detail}</span> : null}
+              {r.detail && !done ? (
+                <span className="text-body-sm-normal text-surface-subtle">{r.detail}</span>
+              ) : null}
               <span className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-label-xs-normal text-surface-subtle">
                 <span>
                   For {PARTY[r.responsible]} · {r.recordedBy}, {shortDate(r.recordedOn)}
@@ -286,7 +422,13 @@ export function activityKind(text: string): [Icon, TileTone] {
 }
 
 /** What happened, grouped by day, newest first: a timeline, one icon per kind of event. */
-export function ActivityList({ items, showTransaction = true }: { items: ActivityView[]; showTransaction?: boolean }) {
+export function ActivityList({
+  items,
+  showTransaction = true,
+}: {
+  items: ActivityView[];
+  showTransaction?: boolean;
+}) {
   if (items.length === 0) return <EmptyState title="No activity yet" />;
   const days: { day: string; items: ActivityView[] }[] = [];
   for (const a of items) {
@@ -305,7 +447,9 @@ export function ActivityList({ items, showTransaction = true }: { items: Activit
               const [icon, tone] = activityKind(a.text);
               return (
                 <li key={a.id} className="relative flex gap-3 pb-3">
-                  {i < d.items.length - 1 ? <span aria-hidden className="absolute top-8 bottom-0.5 left-3.5 w-px bg-surface-subtle" /> : null}
+                  {i < d.items.length - 1 ? (
+                    <span aria-hidden className="absolute top-8 bottom-0.5 left-3.5 w-px bg-surface-subtle" />
+                  ) : null}
                   <IconTile icon={icon} tone={tone} size="sm" />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="text-body-sm-medium text-surface-bold">{a.text}</span>
@@ -356,7 +500,12 @@ export function RepaymentTable({ items }: { items: RepaymentView[] }) {
             </Td>
             <Td className="text-surface-subtle">{r.recordedBy}</Td>
             <Td align="right">
-              <MoneyText amount={r.kind === 'reversal' ? `-${r.amount}` : r.amount} currency="NGN" size="sm" className="font-medium" />
+              <MoneyText
+                amount={r.kind === 'reversal' ? `-${r.amount}` : r.amount}
+                currency="NGN"
+                size="sm"
+                className="font-medium"
+              />
             </Td>
           </tr>
         ))}

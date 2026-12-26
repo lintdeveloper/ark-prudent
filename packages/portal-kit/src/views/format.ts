@@ -1,4 +1,3 @@
-
 /**
  * The building blocks every portal's pages are made of. Read-only: what a person may DO is passed
  * in by the page (an `actions` slot), so the same transaction looks the same to Prudent, the
@@ -34,6 +33,7 @@ export function shortDate(iso: string): string {
   return `${Number(d)} ${MONTHS[Number(m) - 1]}`;
 }
 
-export const pctOf = (part: string, whole: string) => (Number(whole) > 0 ? Math.round((Number(part) / Number(whole)) * 100) : 0);
+export const pctOf = (part: string, whole: string) =>
+  Number(whole) > 0 ? Math.round((Number(part) / Number(whole)) * 100) : 0;
 
 // ── lists ────────────────────────────────────────────────────────────────────────────────────────

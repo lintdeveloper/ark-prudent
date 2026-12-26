@@ -26,7 +26,8 @@ export const ACTION_NOTICES: Record<string, string> = {
  * a bare identifier. Keys are typed: a code the API does not have cannot be added here.
  */
 export const ACTION_ERRORS: Partial<Record<ActionError, string>> = {
-  maker_checker_required: 'You worked on this report, so you cannot verify it. Another verifier must publish or return it.',
+  maker_checker_required:
+    'You worked on this report, so you cannot verify it. Another verifier must publish or return it.',
   forbidden: 'Your role cannot do that.',
   not_found: 'That record no longer exists, or you cannot see it.',
   report_not_editable: 'Only a draft can be changed or submitted.',
@@ -52,4 +53,3 @@ export function actionErrorMessage(code: string): string | undefined {
   if (own) return own;
   return code in ERROR_CATALOGUE ? ERROR_CATALOGUE[code as keyof typeof ERROR_CATALOGUE].message : undefined;
 }
-

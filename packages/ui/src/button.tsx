@@ -35,10 +35,19 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 export function Button({ variant, size, fullWidth, className, type = 'button', ...rest }: ButtonProps) {
-  return <button type={type} className={buttonClasses(variant, size, cx(fullWidth && 'w-full', className))} {...rest} />;
+  return (
+    <button
+      type={type}
+      className={buttonClasses(variant, size, cx(fullWidth && 'w-full', className))}
+      {...rest}
+    />
+  );
 }
 
-export type ButtonLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: ButtonVariant; size?: ButtonSize };
+export type ButtonLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+};
 
 /** A link that looks like a button, for navigation (a button is for actions). */
 export function ButtonLink({ variant, size, className, ...rest }: ButtonLinkProps) {

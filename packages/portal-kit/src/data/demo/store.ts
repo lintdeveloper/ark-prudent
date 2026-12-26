@@ -3,10 +3,7 @@ import type { OrganizationType } from '@ark-prudent/contracts';
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type {
-  OrganizationView,
-  Viewer
-} from '../types.js';
+import type { OrganizationView, Viewer } from '../types.js';
 import type { Store } from './model.js';
 import { seed } from './seed.js';
 
@@ -26,7 +23,8 @@ export function store(): Store {
   const path = demoBookPath();
   try {
     const { mtimeMs } = statSync(path);
-    if (!cached || cached.mtimeMs !== mtimeMs) cached = { mtimeMs, store: JSON.parse(readFileSync(path, 'utf8')) as Store };
+    if (!cached || cached.mtimeMs !== mtimeMs)
+      cached = { mtimeMs, store: JSON.parse(readFileSync(path, 'utf8')) as Store };
     return cached.store;
   } catch {
     const fresh = seed();
@@ -45,11 +43,24 @@ export function save(s: Store) {
 }
 
 /** The sample people a reviewer can sign in as, per organisation type. */
-export function demoPersonas(type: OrganizationType): { key: string; name: string; email: string; organization: string; role: string }[] {
+export function demoPersonas(
+  type: OrganizationType,
+): { key: string; name: string; email: string; organization: string; role: string }[] {
   const s = store();
   return s.people
-    .filter((p) => p.status === 'active' && s.orgs.find((o) => o.id === p.organizationId)?.type === type && p.email.endsWith('@demo.arkprudent.app'))
-    .map((p) => ({ key: p.key, name: p.name, email: p.email, organization: s.orgs.find((o) => o.id === p.organizationId)!.name, role: p.role }));
+    .filter(
+      (p) =>
+        p.status === 'active' &&
+        s.orgs.find((o) => o.id === p.organizationId)?.type === type &&
+        p.email.endsWith('@demo.arkprudent.app'),
+    )
+    .map((p) => ({
+      key: p.key,
+      name: p.name,
+      email: p.email,
+      organization: s.orgs.find((o) => o.id === p.organizationId)!.name,
+      role: p.role,
+    }));
 }
 
 export function demoViewer(key: string): Viewer | undefined {

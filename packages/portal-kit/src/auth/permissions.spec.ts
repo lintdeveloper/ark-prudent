@@ -22,7 +22,9 @@ const EXPECTED: Record<Permission, readonly (typeof ROLES)[number][]> = {
 
 describe('can', () => {
   for (const [permission, allowed] of Object.entries(EXPECTED) as [Permission, readonly string[]][]) {
-    it.each(ROLES)(`${permission}: %s`, (role) => expect(can(prudent(role), permission)).toBe(allowed.includes(role)));
+    it.each(ROLES)(`${permission}: %s`, (role) =>
+      expect(can(prudent(role), permission)).toBe(allowed.includes(role)),
+    );
   }
 
   it('never lets an investor or investee act, whatever their role string says', () => {

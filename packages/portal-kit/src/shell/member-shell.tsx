@@ -18,7 +18,15 @@ export type PortalNav = ReadonlyArray<{
  * The signed-in frame for one portal. Admission happens here (requireMember redirects anyone who
  * does not belong), so every page under a portal's (app) layout is protected by construction.
  */
-export async function MemberShell({ portal, nav, children }: { portal: PortalId; nav: PortalNav; children: ReactNode }) {
+export async function MemberShell({
+  portal,
+  nav,
+  children,
+}: {
+  portal: PortalId;
+  nav: PortalNav;
+  children: ReactNode;
+}) {
   const { me, env, viewer } = await requireMember(portal);
   const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === 'collapsed';
   const initials = me.user.displayName
@@ -31,7 +39,12 @@ export async function MemberShell({ portal, nav, children }: { portal: PortalId;
   const links = nav.map((section, i) => (
     <NavSection key={section.label ?? i} label={section.label}>
       {section.items.map(({ href, label, icon: I }) => (
-        <NavLink key={href} href={href} icon={<I size={20} weight="duotone" />} activeIcon={<I size={20} weight="fill" />}>
+        <NavLink
+          key={href}
+          href={href}
+          icon={<I size={20} weight="duotone" />}
+          activeIcon={<I size={20} weight="fill" />}
+        >
           {label}
         </NavLink>
       ))}

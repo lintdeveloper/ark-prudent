@@ -45,6 +45,9 @@ export function can(viewer: Pick<Viewer, 'type' | 'role'>, permission: Permissio
 }
 
 /** Maker-checker: nobody verifies a report they worked on. Matched by user id, as the API does. */
-export function workedOn(report: { contributors: ReadonlyArray<{ id: string }> }, viewer: Pick<Viewer, 'userId'>): boolean {
+export function workedOn(
+  report: { contributors: ReadonlyArray<{ id: string }> },
+  viewer: Pick<Viewer, 'userId'>,
+): boolean {
   return report.contributors.some((c) => c.id === viewer.userId);
 }

@@ -39,11 +39,22 @@ describe('session cookie seal', () => {
   });
 
   it('refuses an unparseable expiry rather than treating it as "never"', () => {
-    expect(unsealSession(sealSession({ token: 't', expiresAt: 'not a date' }, SECRET), SECRET, NOW)).toBeUndefined();
+    expect(
+      unsealSession(sealSession({ token: 't', expiresAt: 'not a date' }, SECRET), SECRET, NOW),
+    ).toBeUndefined();
   });
 
   it('never throws on garbage: it reads as no session', () => {
-    for (const bad of [undefined, '', 'v1', 'v2.a.b.c', 'v1.a.b', 'v1.!!.!!.!!', 'v1....', `v1.${'A'.repeat(5000)}.x.y`])
+    for (const bad of [
+      undefined,
+      '',
+      'v1',
+      'v2.a.b.c',
+      'v1.a.b',
+      'v1.!!.!!.!!',
+      'v1....',
+      `v1.${'A'.repeat(5000)}.x.y`,
+    ])
       expect(unsealSession(bad, SECRET, NOW)).toBeUndefined();
   });
 });

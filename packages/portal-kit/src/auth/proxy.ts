@@ -3,7 +3,14 @@ import { PATHNAME_HEADER, SESSION_COOKIE } from '../lib/constants.js';
 export { PATHNAME_HEADER, SESSION_COOKIE };
 
 /** Pages anyone may reach. Everything else needs a session cookie (whose validity the API decides). */
-const PUBLIC = [/^\/sign-in$/, /^\/forgot-password$/, /^\/reset$/, /^\/invite$/, /^\/auth\//, /^\/api\/health$/];
+const PUBLIC = [
+  /^\/sign-in$/,
+  /^\/forgot-password$/,
+  /^\/reset$/,
+  /^\/invite$/,
+  /^\/auth\//,
+  /^\/api\/health$/,
+];
 
 export type ProxyDecision = {
   /** Where to send a request that has no session cookie at all; undefined to let it through. */
@@ -22,5 +29,8 @@ export function proxyDecision(pathname: string, search: string, hasSessionCookie
   const noReferrer = pathname === '/reset' || pathname === '/invite';
   if (hasSessionCookie || PUBLIC.some((p) => p.test(pathname))) return { noReferrer };
   const target = `${pathname}${search}`;
-  return { noReferrer, redirectTo: pathname === '/' ? '/sign-in' : `/sign-in?returnTo=${encodeURIComponent(target)}` };
+  return {
+    noReferrer,
+    redirectTo: pathname === '/' ? '/sign-in' : `/sign-in?returnTo=${encodeURIComponent(target)}`,
+  };
 }

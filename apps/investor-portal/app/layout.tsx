@@ -9,7 +9,9 @@ import './globals.css';
 // Self-hosted by next/font at build time: the browser never requests Google's servers.
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 
-export const metadata: Metadata = { title: { default: `ARK Prudent · ${PORTALS[PORTAL].name}`, template: '%s · ARK Prudent' } };
+export const metadata: Metadata = {
+  title: { default: `ARK Prudent · ${PORTALS[PORTAL].name}`, template: '%s · ARK Prudent' },
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

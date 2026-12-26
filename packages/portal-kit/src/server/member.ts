@@ -37,14 +37,22 @@ function demoMember(env: PortalEnv, portal: PortalId, token: string): Outcome {
   const org = demoOrganization(viewer.organizationId)!;
   const me: Me = {
     user: { id: viewer.userId, displayName: viewer.name },
-    organization: { id: org.id, type: org.type, name: org.name, status: org.status, createdAt: '2026-01-01T00:00:00.000Z' },
+    organization: {
+      id: org.id,
+      type: org.type,
+      name: org.name,
+      status: org.status,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
     role: viewer.role,
   };
   return { member: { me, viewer, data: demoData(viewer), env } };
 }
 
 function apiData(): PortalData {
-  throw new Error('PORTAL_DATA=api: the API data source is wired in the integration session; run with PORTAL_DATA=demo.');
+  throw new Error(
+    'PORTAL_DATA=api: the API data source is wired in the integration session; run with PORTAL_DATA=demo.',
+  );
 }
 
 type Outcome = { member: Member } | { go: string };
@@ -78,7 +86,13 @@ async function resolveMember(portal: PortalId): Promise<Outcome> {
   try {
     const me = await api.me();
     if (me.organization.type !== PORTALS[portal].admits) return { go: '/auth/wrong-portal' };
-    const viewer: Viewer = { userId: me.user.id, name: me.user.displayName, organizationId: me.organization.id, type: me.organization.type, role: me.role };
+    const viewer: Viewer = {
+      userId: me.user.id,
+      name: me.user.displayName,
+      organizationId: me.organization.id,
+      type: me.organization.type,
+      role: me.role,
+    };
     return { member: { me, viewer, data: apiData(), env } };
   } catch (error) {
     if (error instanceof PrudentApiError && error.status === 401) return { go: `/auth/expired${query}` };

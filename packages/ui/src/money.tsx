@@ -51,7 +51,13 @@ export function formatCompact(amount: string, currency: string): string {
   };
   const body =
     // Each threshold is where the smaller unit would round up to "1000" (₦999,960 is ₦1m, not ₦1000k).
-    whole >= 999_995_000n ? scale(1_000_000_000n, 'bn') : whole >= 999_950n ? scale(1_000_000n, 'm') : whole >= 1_000n ? scale(1_000n, 'k') : whole.toString();
+    whole >= 999_995_000n
+      ? scale(1_000_000_000n, 'bn')
+      : whole >= 999_950n
+        ? scale(1_000_000n, 'm')
+        : whole >= 1_000n
+          ? scale(1_000n, 'k')
+          : whole.toString();
   return `${negative ? '-' : ''}${symbol}${body}`;
 }
 
@@ -71,7 +77,10 @@ export function MoneyText({
   className?: string;
 }) {
   return (
-    <span className={cx(SIZES[size], 'tabular-nums whitespace-nowrap', className)} title={formatMoney(amount, currency)}>
+    <span
+      className={cx(SIZES[size], 'tabular-nums whitespace-nowrap', className)}
+      title={formatMoney(amount, currency)}
+    >
       {compact ? formatCompact(amount, currency) : formatMoney(amount, currency)}
     </span>
   );

@@ -31,26 +31,43 @@ function withQuery(path: string, query: Record<string, string | undefined>): str
   return qs ? `${path}?${qs}` : path;
 }
 
-function setSession(res: NextResponse, env: PortalEnv, session: Pick<Session, 'token' | 'expiresAt'>): NextResponse {
-  res.cookies.set(SESSION_COOKIE, sealSession({ token: session.token, expiresAt: session.expiresAt }, env.PORTAL_SESSION_SECRET), {
-    httpOnly: true,
-    secure: isDeployed(env),
-    sameSite: 'lax',
-    path: '/',
-    expires: new Date(session.expiresAt),
-  });
+function setSession(
+  res: NextResponse,
+  env: PortalEnv,
+  session: Pick<Session, 'token' | 'expiresAt'>,
+): NextResponse {
+  res.cookies.set(
+    SESSION_COOKIE,
+    sealSession({ token: session.token, expiresAt: session.expiresAt }, env.PORTAL_SESSION_SECRET),
+    {
+      httpOnly: true,
+      secure: isDeployed(env),
+      sameSite: 'lax',
+      path: '/',
+      expires: new Date(session.expiresAt),
+    },
+  );
   return res;
 }
 
 function clearSession(res: NextResponse, env: PortalEnv): NextResponse {
-  res.cookies.set(SESSION_COOKIE, '', { httpOnly: true, secure: isDeployed(env), sameSite: 'lax', path: '/', maxAge: 0 });
+  res.cookies.set(SESSION_COOKIE, '', {
+    httpOnly: true,
+    secure: isDeployed(env),
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
   return res;
 }
 
 function requestContext(req: NextRequest) {
   const env = portalEnv();
   const ip = clientIpFrom(req.headers.get('x-forwarded-for'), req.headers.get('x-real-ip'));
-  const fromHere = sameOrigin(req.headers.get('origin'), req.headers.get('x-forwarded-host') ?? req.headers.get('host'));
+  const fromHere = sameOrigin(
+    req.headers.get('origin'),
+    req.headers.get('x-forwarded-host') ?? req.headers.get('host'),
+  );
   return { env, ip, fromHere };
 }
 
@@ -81,7 +98,13 @@ function passwordProblem(password: string, confirm: string): string | undefined 
  * Signs the person in only if their organisation is the type this portal serves. Another type's
  * session is revoked at the API straight away and never reaches a cookie (ADR-018 W2).
  */
-async function admit(env: PortalEnv, ip: string | undefined, portal: PortalId, session: Session, returnTo: string) {
+async function admit(
+  env: PortalEnv,
+  ip: string | undefined,
+  portal: PortalId,
+  session: Session,
+  returnTo: string,
+) {
   const api = apiAs(env, session.token, ip);
   const me = await api.me().catch(() => undefined);
   if (!me || me.organization.type !== PORTALS[portal].admits) {
@@ -96,7 +119,8 @@ export function signInHandler(portal: PortalId) {
     const { env, ip, fromHere } = requestContext(req);
     const field = await formOf(req);
     const returnTo = safeReturnTo(field('returnTo'));
-    const back = (error: string) => seeOther(withQuery('/sign-in', { error, returnTo: returnTo === '/' ? undefined : returnTo }));
+    const back = (error: string) =>
+      seeOther(withQuery('/sign-in', { error, returnTo: returnTo === '/' ? undefined : returnTo }));
     if (!fromHere) return back('origin');
     if (env.PORTAL_DATA === 'demo') {
       // Sample data: sign in as a sample person of THIS portal's type, no password (ADR-018 demo mode).
@@ -125,7 +149,10 @@ export function signOutHandler() {
     const { env, ip, fromHere } = requestContext(req);
     if (!fromHere) return seeOther('/');
     const session = unsealSession(req.cookies.get(SESSION_COOKIE)?.value, env.PORTAL_SESSION_SECRET);
-    if (session && !isDemoToken(session.token)) await apiAs(env, session.token, ip).auth.signOut().catch(() => undefined);
+    if (session && !isDemoToken(session.token))
+      await apiAs(env, session.token, ip)
+        .auth.signOut()
+        .catch(() => undefined);
     return clearSession(seeOther(withQuery('/sign-in', { notice: 'signed_out' })), env);
   };
 }
@@ -191,7 +218,12 @@ export function sessionExpiredHandler() {
     const env = portalEnv();
     const returnTo = safeReturnTo(req.nextUrl.searchParams.get('returnTo'));
     return clearSession(
-      seeOther(withQuery('/sign-in', { error: 'session_expired', returnTo: returnTo === '/' ? undefined : returnTo })),
+      seeOther(
+        withQuery('/sign-in', {
+          error: 'session_expired',
+          returnTo: returnTo === '/' ? undefined : returnTo,
+        }),
+      ),
       env,
     );
   };
@@ -204,7 +236,9 @@ export function wrongPortalHandler() {
     const session = unsealSession(req.cookies.get(SESSION_COOKIE)?.value, env.PORTAL_SESSION_SECRET);
     if (session && !isDemoToken(session.token)) {
       const ip = clientIpFrom(req.headers.get('x-forwarded-for'), req.headers.get('x-real-ip'));
-      await apiAs(env, session.token, ip).auth.signOut().catch(() => undefined);
+      await apiAs(env, session.token, ip)
+        .auth.signOut()
+        .catch(() => undefined);
     }
     return clearSession(seeOther(withQuery('/sign-in', { error: 'wrong_portal' })), env);
   };

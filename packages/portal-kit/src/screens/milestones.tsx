@@ -1,8 +1,4 @@
-import {
-  Card,
-  EmptyState,
-  PageHeading
-} from '@ark-prudent/ui';
+import { Card, EmptyState, PageHeading } from '@ark-prudent/ui';
 import type { PortalId } from '../lib/portals.js';
 import { requireMember } from '../server/member.js';
 import { MilestoneList } from '../views/lists.js';
@@ -17,7 +13,10 @@ export async function MilestonesScreen({ portal }: { portal: PortalId }) {
   ].filter((g) => g.items.length > 0);
   return (
     <>
-      <PageHeading title="Milestones" description="Progress counts only verified facts: published reports and recorded repayments." />
+      <PageHeading
+        title="Milestones"
+        description="Progress counts only verified facts: published reports and recorded repayments."
+      />
       {groups.length === 0 ? (
         <Card>
           <EmptyState title="No milestones" />
@@ -25,8 +24,8 @@ export async function MilestonesScreen({ portal }: { portal: PortalId }) {
       ) : (
         groups.map((g) => (
           <Card key={g.title} title={g.title} count={g.items.length} padded={false}>
-              <MilestoneList items={g.items} />
-            </Card>
+            <MilestoneList items={g.items} />
+          </Card>
         ))
       )}
     </>

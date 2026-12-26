@@ -37,7 +37,9 @@ export function parseNaira(input: string): Kobo | undefined {
   return (BigInt(whole!) * 100n + BigInt(frac.padEnd(2, '0'))).toString();
 }
 
-export function readRepayment(form: FormData): Parsed<{ transactionId: string; reference: string; amount: Kobo; receivedOn: string }> {
+export function readRepayment(
+  form: FormData,
+): Parsed<{ transactionId: string; reference: string; amount: Kobo; receivedOn: string }> {
   const reference = field(form, 'reference').trim();
   const receivedOn = field(form, 'receivedOn');
   if (!reference || !receivedOn) return fail('missing_fields');
@@ -47,9 +49,13 @@ export function readRepayment(form: FormData): Parsed<{ transactionId: string; r
   return okay({ transactionId: field(form, 'transactionId'), reference, amount, receivedOn });
 }
 
-export function readNewReport(
-  form: FormData,
-): Parsed<{ transactionId: string; visitDate: string; procuredVolume: number; stockOnHand: number; summary: string }> {
+export function readNewReport(form: FormData): Parsed<{
+  transactionId: string;
+  visitDate: string;
+  procuredVolume: number;
+  stockOnHand: number;
+  summary: string;
+}> {
   const summary = field(form, 'summary').trim();
   const visitDate = field(form, 'visitDate');
   if (!summary || !isIsoDate(visitDate)) return fail('missing_fields');
@@ -61,11 +67,21 @@ export function readNewReport(
   const procuredVolume = volume('procuredVolume');
   const stockOnHand = volume('stockOnHand');
   if (procuredVolume === undefined || stockOnHand === undefined) return fail('invalid_volume');
-  return okay({ transactionId: field(form, 'transactionId'), visitDate, procuredVolume, stockOnHand, summary });
+  return okay({
+    transactionId: field(form, 'transactionId'),
+    visitDate,
+    procuredVolume,
+    stockOnHand,
+    summary,
+  });
 }
 
 /** Text a person must write: remarks on a return, the reason an alert is resolved, how a recommendation was met. */
-export function readRequiredText(form: FormData, name: string, error: 'remarks_required' | 'note_required'): Parsed<string> {
+export function readRequiredText(
+  form: FormData,
+  name: string,
+  error: 'remarks_required' | 'note_required',
+): Parsed<string> {
   const text = field(form, name).trim();
   return text ? okay(text) : fail(error);
 }
@@ -97,5 +113,11 @@ export function readRecommendation(form: FormData): Parsed<{
   const priority = oneOf(PRIORITIES, field(form, 'priority'));
   const responsible = oneOf(PARTIES, field(form, 'responsible'));
   if (!title || !priority || !responsible) return fail('missing_fields');
-  return okay({ transactionId: field(form, 'transactionId'), title, detail: field(form, 'detail').trim(), priority, responsible });
+  return okay({
+    transactionId: field(form, 'transactionId'),
+    title,
+    detail: field(form, 'detail').trim(),
+    priority,
+    responsible,
+  });
 }

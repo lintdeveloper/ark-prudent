@@ -45,7 +45,9 @@ export function PageHeading({
       <div className="flex min-w-0 flex-col gap-1">
         {eyebrow ? <div className="text-label-sm-normal text-surface-subtle">{eyebrow}</div> : null}
         <h1 className={visible ? 'text-display-lg text-surface-bold' : 'sr-only'}>{title}</h1>
-        {description ? <p className="max-w-2xl text-body-base-normal text-surface-subtle">{description}</p> : null}
+        {description ? (
+          <p className="max-w-2xl text-body-base-normal text-surface-subtle">{description}</p>
+        ) : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
@@ -130,7 +132,9 @@ export function Card({
             {title ? (
               <h2 className="flex items-baseline gap-2 text-label-base-semibold text-surface-bold">
                 {title}
-                {count !== undefined ? <span className="text-label-sm-medium text-surface-subtle tabular-nums">{count}</span> : null}
+                {count !== undefined ? (
+                  <span className="text-label-sm-medium text-surface-subtle tabular-nums">{count}</span>
+                ) : null}
               </h2>
             ) : null}
             {description ? <p className="text-body-sm-normal text-surface-subtle">{description}</p> : null}
@@ -138,7 +142,9 @@ export function Card({
           {actions ? <div className="flex shrink-0 items-center gap-3">{actions}</div> : null}
         </header>
       ) : null}
-      <div className={cx('min-w-0 overflow-hidden rounded-xl bg-surface-flat shadow-sm', padded && 'p-4')}>{children}</div>
+      <div className={cx('min-w-0 overflow-hidden rounded-xl bg-surface-flat shadow-sm', padded && 'p-4')}>
+        {children}
+      </div>
     </section>
   );
 }
@@ -147,11 +153,24 @@ export function Card({
  * A list page's one panel: an optional toolbar (filters, export) on a tinted strip, then the list on
  * white. Lists and tables are not cards on cards.
  */
-export function ListPanel({ toolbar, children, label }: { toolbar?: ReactNode; children: ReactNode; label?: string }) {
+export function ListPanel({
+  toolbar,
+  children,
+  label,
+}: {
+  toolbar?: ReactNode;
+  children: ReactNode;
+  label?: string;
+}) {
   return (
-    <section aria-label={label} className="overflow-hidden rounded-xl border border-surface-subtle bg-cream-faint shadow-xs">
+    <section
+      aria-label={label}
+      className="overflow-hidden rounded-xl border border-surface-subtle bg-cream-faint shadow-xs"
+    >
       {toolbar ? <div className="flex min-h-14 flex-wrap items-center gap-2 p-3">{toolbar}</div> : null}
-      <div className={cx('bg-surface-flat', toolbar ? 'border-t border-surface-subtle' : null)}>{children}</div>
+      <div className={cx('bg-surface-flat', toolbar ? 'border-t border-surface-subtle' : null)}>
+        {children}
+      </div>
     </section>
   );
 }
@@ -178,7 +197,9 @@ export function Section({
       <header className="flex items-baseline justify-between gap-4">
         <h2 className="flex items-baseline gap-2 text-heading-sm text-surface-bold">
           {title}
-          {count !== undefined ? <span className="text-label-sm-normal text-surface-subtle tabular-nums">{count}</span> : null}
+          {count !== undefined ? (
+            <span className="text-label-sm-normal text-surface-subtle tabular-nums">{count}</span>
+          ) : null}
         </h2>
         {actions ? <div className="flex shrink-0 items-center gap-3">{actions}</div> : null}
       </header>
@@ -187,7 +208,15 @@ export function Section({
   );
 }
 
-export function EmptyState({ title, description, action }: { title: ReactNode; description?: ReactNode; action?: ReactNode }) {
+export function EmptyState({
+  title,
+  description,
+  action,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className="flex flex-col items-start gap-1 px-5 py-6">
       <p className="text-label-base-medium text-surface-bold">{title}</p>
@@ -225,7 +254,15 @@ export function SummaryList({
 }
 
 /** A headline figure. */
-export function StatTile({ label, value, detail }: { label: ReactNode; value: ReactNode; detail?: ReactNode }) {
+export function StatTile({
+  label,
+  value,
+  detail,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  detail?: ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1 rounded-xl border border-surface-subtle bg-surface-flat px-5 py-4">
       <span className="text-semantic-stat-label text-surface-subtle">{label}</span>
@@ -252,11 +289,19 @@ export function Figures({
         <div className="flex flex-col gap-1.5 px-5 py-4 lg:min-w-[34%]">
           <span className="text-label-sm-medium text-surface-subtle">{lead.label}</span>
           <span className="text-amount-xl text-surface-bold tabular-nums">{lead.value}</span>
-          {lead.detail ? <span className="text-body-sm-normal text-surface-subtle">{lead.detail}</span> : null}
+          {lead.detail ? (
+            <span className="text-body-sm-normal text-surface-subtle">{lead.detail}</span>
+          ) : null}
         </div>
         <dl className="grid flex-1 grid-cols-2 border-t border-surface-faint sm:grid-cols-3 lg:border-t-0 lg:border-l">
           {items.map((f, i) => (
-            <div key={i} className={cx('flex flex-col justify-center gap-1 px-5 py-4', i > 0 && 'sm:border-l sm:border-surface-faint')}>
+            <div
+              key={i}
+              className={cx(
+                'flex flex-col justify-center gap-1 px-5 py-4',
+                i > 0 && 'sm:border-l sm:border-surface-faint',
+              )}
+            >
               <dt className="text-label-sm-medium text-surface-subtle">{f.label}</dt>
               <dd className="text-amount-md text-surface-bold tabular-nums">{f.value}</dd>
               {f.detail ? <dd className="text-label-xs-normal text-surface-subtle">{f.detail}</dd> : null}
@@ -283,7 +328,15 @@ const TILE: Record<TileTone, string> = {
  * can be scanned by kind before a word is read. The tone says what it IS (a report, an alert), or
  * how urgent; it is never the only carrier of meaning: the row's text and pill say it too.
  */
-export function IconTile({ icon: I, tone = 'neutral', size = 'md' }: { icon: Icon; tone?: TileTone; size?: 'sm' | 'md' | 'lg' }) {
+export function IconTile({
+  icon: I,
+  tone = 'neutral',
+  size = 'md',
+}: {
+  icon: Icon;
+  tone?: TileTone;
+  size?: 'sm' | 'md' | 'lg';
+}) {
   const box = { sm: 'size-7 rounded-md', md: 'size-9 rounded-lg', lg: 'size-10 rounded-xl' }[size];
   return (
     <span aria-hidden className={cx('grid shrink-0 place-items-center border', box, TILE[tone])}>
@@ -303,16 +356,31 @@ export function Meter({
   height = 'md',
 }: {
   label: string;
-  segments: ReadonlyArray<{ value: number; label: string; tone: 'brand' | 'track' | 'warning' | 'negative' | 'success'; display?: ReactNode }>;
+  segments: ReadonlyArray<{
+    value: number;
+    label: string;
+    tone: 'brand' | 'track' | 'warning' | 'negative' | 'success';
+    display?: ReactNode;
+  }>;
   legend?: boolean;
   height?: 'sm' | 'md';
 }) {
   const total = segments.reduce((n, s) => n + Math.max(0, s.value), 0);
-  const fill = { brand: 'bg-brand-bold', track: 'bg-cream-muted', warning: 'bg-warning-bold', negative: 'bg-negative-bold', success: 'bg-success-bold' };
+  const fill = {
+    brand: 'bg-brand-bold',
+    track: 'bg-cream-muted',
+    warning: 'bg-warning-bold',
+    negative: 'bg-negative-bold',
+    success: 'bg-success-bold',
+  };
   const shown = segments.filter((s) => s.value > 0);
   return (
     <div className="flex flex-col gap-2.5">
-      <div role="img" aria-label={`${label}: ${segments.map((s) => `${s.label} ${total ? Math.round((s.value / total) * 100) : 0}%`).join(', ')}`} className={cx('flex w-full gap-0.5', height === 'sm' ? 'h-1.5' : 'h-2.5')}>
+      <div
+        role="img"
+        aria-label={`${label}: ${segments.map((s) => `${s.label} ${total ? Math.round((s.value / total) * 100) : 0}%`).join(', ')}`}
+        className={cx('flex w-full gap-0.5', height === 'sm' ? 'h-1.5' : 'h-2.5')}
+      >
         {total === 0 ? (
           <span className="h-full w-full rounded-full bg-cream-muted" />
         ) : (
@@ -320,7 +388,12 @@ export function Meter({
             <span
               key={s.label}
               title={`${s.label}: ${Math.round((s.value / total) * 100)}%`}
-              className={cx('h-full min-w-1', fill[s.tone], i === 0 && 'rounded-l-full', i === shown.length - 1 && 'rounded-r-full')}
+              className={cx(
+                'h-full min-w-1',
+                fill[s.tone],
+                i === 0 && 'rounded-l-full',
+                i === shown.length - 1 && 'rounded-r-full',
+              )}
               style={{ width: `${(s.value / total) * 100}%` }}
             />
           ))
@@ -332,7 +405,9 @@ export function Meter({
             <li key={s.label} className="flex items-center gap-1.5 text-label-xs-normal text-surface-subtle">
               <span aria-hidden className={cx('size-2 rounded-full', fill[s.tone])} />
               {s.label}
-              {s.display !== undefined ? <span className="text-label-xs-medium text-surface-bold tabular-nums">{s.display}</span> : null}
+              {s.display !== undefined ? (
+                <span className="text-label-xs-medium text-surface-bold tabular-nums">{s.display}</span>
+              ) : null}
             </li>
           ))}
         </ul>

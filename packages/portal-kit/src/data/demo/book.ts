@@ -11,7 +11,7 @@ import type {
   ReportView,
   TransactionDetail,
   TransactionSummary,
-  Viewer
+  Viewer,
 } from '../types.js';
 import type { Milestone, Report, Store, Tx } from './model.js';
 import { add, days, naira, sub } from './model.js';
@@ -32,7 +32,12 @@ export function currentPublished(s: Store, txId: string): Report | undefined {
 
 export function txRef(s: Store, txId: string) {
   const t = s.txs.find((x) => x.id === txId)!;
-  return { id: t.id, reference: t.reference, commodity: t.commodity, investee: s.orgs.find((o) => o.id === t.investeeId)!.name };
+  return {
+    id: t.id,
+    reference: t.reference,
+    commodity: t.commodity,
+    investee: s.orgs.find((o) => o.id === t.investeeId)!.name,
+  };
 }
 
 export function summary(s: Store, t: Tx): TransactionSummary {
@@ -74,7 +79,9 @@ export function milestoneView(s: Store, m: Milestone): MilestoneView {
     targetLabel = `₦${m.target.toLocaleString('en-NG')}`;
   } else {
     progress = m.confirmed ? 1 : 0;
-    progressLabel = m.confirmed ? `Confirmed by Prudent on ${m.confirmed}` : 'Awaiting Prudent’s confirmation';
+    progressLabel = m.confirmed
+      ? `Confirmed by Prudent on ${m.confirmed}`
+      : 'Awaiting Prudent’s confirmation';
     targetLabel = 'Confirmed by Prudent';
   }
   const achieved = progress >= m.target;
@@ -104,7 +111,8 @@ export const canSee = (s: Store, v: Viewer, txId: string) => {
 };
 
 /** Investors and investees see published and superseded reports only (ADR-026). */
-export const reportVisible = (v: Viewer, r: Report) => isPrudent(v) || r.status === 'published' || r.status === 'superseded';
+export const reportVisible = (v: Viewer, r: Report) =>
+  isPrudent(v) || r.status === 'published' || r.status === 'superseded';
 
 export function refuse(error: ErrorCode): ActionResult {
   return { ok: false, error };
@@ -112,32 +120,69 @@ export function refuse(error: ErrorCode): ActionResult {
 
 /** `internal`: Prudent's own working steps (drafts, submissions, returns), never shown to the parties. */
 export function log(s: Store, v: Viewer, text: string, txId: string | null, internal = false) {
-  s.activity.push({ id: `a${++s.seq}`, on: DEMO_TODAY, actor: v.name, text, txId, transaction: null, internal });
+  s.activity.push({
+    id: `a${++s.seq}`,
+    on: DEMO_TODAY,
+    actor: v.name,
+    text,
+    txId,
+    transaction: null,
+    internal,
+  });
 }
 
 /** Publishing re-evaluates the shortfall rule in the same step, as the API does (ADR-027). */
 export function evaluateShortfall(s: Store, report: Report) {
   const t = s.txs.find((x) => x.id === report.txId)!;
   const pct = shortfallPct(t, report.procuredVolume);
-  const open = s.alerts.find((a) => a.txId === t.id && a.rule === 'procurement_shortfall' && a.status !== 'resolved');
+  const open = s.alerts.find(
+    (a) => a.txId === t.id && a.rule === 'procurement_shortfall' && a.status !== 'resolved',
+  );
   const detail = `${report.procuredVolume} t procured of ${t.expectedVolume} t agreed — ${pct} % short against a ${t.thresholdPct} % threshold.`;
   if (pct > t.thresholdPct) {
     if (open) open.observations.push({ on: DEMO_TODAY, detail, report: report.reference });
     else {
       s.alerts.push({
-        id: `al-${++s.seq}`, txId: t.id, rule: 'procurement_shortfall', title: `Procurement ${pct} % below the agreed volume`, severity: 'high', status: 'open', raisedOn: DEMO_TODAY,
-        observations: [{ on: DEMO_TODAY, detail, report: report.reference }], acknowledged: null, resolved: null,
+        id: `al-${++s.seq}`,
+        txId: t.id,
+        rule: 'procurement_shortfall',
+        title: `Procurement ${pct} % below the agreed volume`,
+        severity: 'high',
+        status: 'open',
+        raisedOn: DEMO_TODAY,
+        observations: [{ on: DEMO_TODAY, detail, report: report.reference }],
+        acknowledged: null,
+        resolved: null,
       });
-      s.activity.push({ id: `a${++s.seq}`, on: DEMO_TODAY, actor: 'System', text: `Raised alert: procurement ${pct} % below the agreed volume`, txId: t.id, transaction: null });
+      s.activity.push({
+        id: `a${++s.seq}`,
+        on: DEMO_TODAY,
+        actor: 'System',
+        text: `Raised alert: procurement ${pct} % below the agreed volume`,
+        txId: t.id,
+        transaction: null,
+      });
     }
   } else if (open) {
-    open.observations.push({ on: DEMO_TODAY, detail: `${detail} Now within the threshold.`, report: report.reference });
+    open.observations.push({
+      on: DEMO_TODAY,
+      detail: `${detail} Now within the threshold.`,
+      report: report.reference,
+    });
   }
 }
 
 export const ACTIONS = [
-  'submitReport', 'returnReport', 'publishReport', 'createReport', 'acknowledgeAlert', 'resolveAlert',
-  'recordRepayment', 'addRecommendation', 'completeRecommendation', 'updateContact',
+  'submitReport',
+  'returnReport',
+  'publishReport',
+  'createReport',
+  'acknowledgeAlert',
+  'resolveAlert',
+  'recordRepayment',
+  'addRecommendation',
+  'completeRecommendation',
+  'updateContact',
 ] as const satisfies readonly (keyof PortalData)[];
 
 /** The book as one person sees it. Every action that succeeds is written back to the shared file. */
@@ -165,7 +210,9 @@ export function book(s: Store, v: Viewer): PortalData {
 
   return {
     async portfolio() {
-      const list = visibleTxs().filter((t) => !t.closed).map((t) => summary(s, t));
+      const list = visibleTxs()
+        .filter((t) => !t.closed)
+        .map((t) => summary(s, t));
       return {
         transactionCount: list.length,
         capitalDeployed: add(...list.map((t) => t.capitalDeployed)),
@@ -190,9 +237,16 @@ export function book(s: Store, v: Viewer): PortalData {
         projectedSalePrice: t.projectedSalePrice,
         shortfallThresholdPct: t.thresholdPct,
         verified: pub
-          ? { report: { id: pub.id, reference: pub.reference, publishedOn: pub.publishedOn! }, procuredVolume: pub.procuredVolume, stockOnHand: pub.stockOnHand, procurementShortfallPct: shortfallPct(t, pub.procuredVolume) }
+          ? {
+              report: { id: pub.id, reference: pub.reference, publishedOn: pub.publishedOn! },
+              procuredVolume: pub.procuredVolume,
+              stockOnHand: pub.stockOnHand,
+              procurementShortfallPct: shortfallPct(t, pub.procuredVolume),
+            }
           : null,
-        repayments: s.repayments.filter((r) => r.txId === id).sort((a, b) => b.receivedOn.localeCompare(a.receivedOn)),
+        repayments: s.repayments
+          .filter((r) => r.txId === id)
+          .sort((a, b) => b.receivedOn.localeCompare(a.receivedOn)),
         closed: t.closed,
       } satisfies TransactionDetail;
     },
@@ -224,7 +278,9 @@ export function book(s: Store, v: Viewer): PortalData {
       return s.recommendations
         .filter((r) => canSee(s, v, r.txId))
         .filter((r) => !filter.transactionId || r.txId === filter.transactionId)
-        .sort((a, b) => (a.status === b.status ? b.recordedOn.localeCompare(a.recordedOn) : a.status === 'open' ? -1 : 1))
+        .sort((a, b) =>
+          a.status === b.status ? b.recordedOn.localeCompare(a.recordedOn) : a.status === 'open' ? -1 : 1,
+        )
         .map((r) => ({ ...r, transaction: { id: r.txId, reference: txRef(s, r.txId).reference } }));
     },
     async milestones(filter = {}) {
@@ -241,7 +297,8 @@ export function book(s: Store, v: Viewer): PortalData {
       const stock = currentPublished(s, t.id)?.stockOnHand ?? 0;
       const stockValue = naira((Number(m.pricePerTonne) / 100) * stock);
       const outstanding = sub(t.capital, repaid(s, t.id));
-      const coverPct = BigInt(outstanding) > 0n ? Math.round((Number(stockValue) / Number(outstanding)) * 100) : 0;
+      const coverPct =
+        BigInt(outstanding) > 0n ? Math.round((Number(stockValue) / Number(outstanding)) * 100) : 0;
       return { ...m, stockValue, coverPct };
     },
     async activity(filter = {}) {
@@ -251,7 +308,10 @@ export function book(s: Store, v: Viewer): PortalData {
         .slice()
         .reverse()
         .slice(0, filter.limit ?? 50)
-        .map(({ internal: _internal, txId: _txId, ...a }) => ({ ...a, transaction: _txId ? txRef(s, _txId).reference : null }));
+        .map(({ internal: _internal, txId: _txId, ...a }) => ({
+          ...a,
+          transaction: _txId ? txRef(s, _txId).reference : null,
+        }));
     },
     async organizations(filter = {}) {
       const all = isPrudent(v) ? s.orgs : s.orgs.filter((o) => o.id === v.organizationId);
@@ -310,10 +370,26 @@ export function book(s: Store, v: Viewer): PortalData {
       if (t.closed) return refuse('transaction_closed');
       const n = s.reports.length + 1;
       const report: Report = {
-        id: `rep-${String(++s.seq).padStart(4, '0')}`, reference: `PMR-2026-${String(n).padStart(4, '0')}`, revision: 1, txId: t.id, status: 'draft',
-        period: { from: currentPublished(s, t.id)?.period.to ?? t.start, to: input.visitDate }, visitDate: input.visitDate,
-        procuredVolume: input.procuredVolume, stockOnHand: input.stockOnHand, summary: input.summary.trim(), issuesFound: null,
-        author: v.name, contributors: [{ id: v.userId, name: v.name }], submittedOn: null, publishedOn: null, publishedBy: null, returnRemarks: null, supersedes: null, amendmentReason: null, evidence: [],
+        id: `rep-${String(++s.seq).padStart(4, '0')}`,
+        reference: `PMR-2026-${String(n).padStart(4, '0')}`,
+        revision: 1,
+        txId: t.id,
+        status: 'draft',
+        period: { from: currentPublished(s, t.id)?.period.to ?? t.start, to: input.visitDate },
+        visitDate: input.visitDate,
+        procuredVolume: input.procuredVolume,
+        stockOnHand: input.stockOnHand,
+        summary: input.summary.trim(),
+        issuesFound: null,
+        author: v.name,
+        contributors: [{ id: v.userId, name: v.name }],
+        submittedOn: null,
+        publishedOn: null,
+        publishedBy: null,
+        returnRemarks: null,
+        supersedes: null,
+        amendmentReason: null,
+        evidence: [],
       };
       s.reports.push(report);
       log(s, v, `Drafted ${report.reference}`, t.id, true);
@@ -345,10 +421,27 @@ export function book(s: Store, v: Viewer): PortalData {
       if (!can(v, 'recordRepayment')) return refuse('forbidden');
       if (t.closed) return refuse('transaction_closed');
       const amount = input.amount;
-      if (s.repayments.some((r) => r.txId === t.id && r.reference === input.reference.trim())) return refuse('reference_taken');
-      if (BigInt(amount) > BigInt(sub(t.capital, repaid(s, t.id)))) return refuse('repayment_exceeds_outstanding');
-      s.repayments.push({ id: `rp-${++s.seq}`, txId: t.id, reference: input.reference.trim(), amount, receivedOn: input.receivedOn, kind: 'repayment', reverses: null, reversedBy: null, recordedBy: v.name });
-      log(s, v, `Recorded repayment ${input.reference.trim()}: ₦${(Number(amount) / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`, t.id);
+      if (s.repayments.some((r) => r.txId === t.id && r.reference === input.reference.trim()))
+        return refuse('reference_taken');
+      if (BigInt(amount) > BigInt(sub(t.capital, repaid(s, t.id))))
+        return refuse('repayment_exceeds_outstanding');
+      s.repayments.push({
+        id: `rp-${++s.seq}`,
+        txId: t.id,
+        reference: input.reference.trim(),
+        amount,
+        receivedOn: input.receivedOn,
+        kind: 'repayment',
+        reverses: null,
+        reversedBy: null,
+        recordedBy: v.name,
+      });
+      log(
+        s,
+        v,
+        `Recorded repayment ${input.reference.trim()}: ₦${(Number(amount) / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`,
+        t.id,
+      );
       return { ok: true, notice: 'repayment_recorded' };
     },
     async addRecommendation(transactionId, input) {
@@ -356,7 +449,18 @@ export function book(s: Store, v: Viewer): PortalData {
       if (!t || !isPrudent(v)) return refuse('not_found');
       if (!can(v, 'addRecommendation')) return refuse('forbidden');
       if (t.closed) return refuse('transaction_closed');
-      s.recommendations.push({ id: `rec-${++s.seq}`, txId: t.id, title: input.title.trim(), detail: input.detail.trim(), priority: input.priority, responsible: input.responsible, status: 'open', recordedBy: v.name, recordedOn: DEMO_TODAY, closureNote: null });
+      s.recommendations.push({
+        id: `rec-${++s.seq}`,
+        txId: t.id,
+        title: input.title.trim(),
+        detail: input.detail.trim(),
+        priority: input.priority,
+        responsible: input.responsible,
+        status: 'open',
+        recordedBy: v.name,
+        recordedOn: DEMO_TODAY,
+        closureNote: null,
+      });
       log(s, v, `Recorded recommendation: ${input.title.trim()}`, t.id);
       return { ok: true, notice: 'recommendation_added' };
     },
@@ -379,5 +483,5 @@ export function book(s: Store, v: Viewer): PortalData {
   };
 }
 
-export type { AlertStatus,ReportStatus };
+export type { AlertStatus, ReportStatus };
 /* eslint-enable @typescript-eslint/require-await */

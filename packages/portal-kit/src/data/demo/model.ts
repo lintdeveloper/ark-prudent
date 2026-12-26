@@ -8,7 +8,7 @@ import type {
   PersonView,
   RecommendationView,
   RepaymentView,
-  ReportView
+  ReportView,
 } from '../types.js';
 
 /**
@@ -19,14 +19,14 @@ import type {
  * process — restart it to start over.
  */
 
-
-export const naira = (n: number): Kobo => (BigInt(Math.round(n * 100))).toString();
+export const naira = (n: number): Kobo => BigInt(Math.round(n * 100)).toString();
 
 export const add = (...xs: Kobo[]): Kobo => xs.reduce((a, b) => (BigInt(a) + BigInt(b)).toString(), '0');
 
 export const sub = (a: Kobo, b: Kobo): Kobo => (BigInt(a) - BigInt(b)).toString();
 
-export const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+export const days = (from: string, to: string) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 export type Org = OrganizationView;
 

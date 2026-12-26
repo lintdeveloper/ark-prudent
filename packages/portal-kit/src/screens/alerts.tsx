@@ -6,7 +6,7 @@ import {
   PageHeading,
   RecordHeader,
   SummaryList,
-  TextAreaField
+  TextAreaField,
 } from '@ark-prudent/ui';
 import { notFound } from 'next/navigation.js';
 import { PageCrumb } from '../client/index.js';
@@ -27,7 +27,13 @@ export const ALERT_FILTERS: { value?: AlertStatusValue; label: string }[] = [
   { value: 'resolved', label: 'Resolved' },
 ];
 
-export async function AlertsScreen({ portal, searchParams }: { portal: PortalId; searchParams: SearchParams }) {
+export async function AlertsScreen({
+  portal,
+  searchParams,
+}: {
+  portal: PortalId;
+  searchParams: SearchParams;
+}) {
   const q = await searchParams;
   const { data } = await requireMember(portal);
   const all = await data.alerts();
@@ -38,7 +44,16 @@ export async function AlertsScreen({ portal, searchParams }: { portal: PortalId;
       <PageHeading title="Risk alerts" />
       <ListPanel
         label="Risk alerts"
-        toolbar={<Filters base="/alerts" current={status} items={ALERT_FILTERS.map((t) => ({ ...t, count: t.value ? all.filter((a) => a.status === t.value).length : all.length }))} />}
+        toolbar={
+          <Filters
+            base="/alerts"
+            current={status}
+            items={ALERT_FILTERS.map((t) => ({
+              ...t,
+              count: t.value ? all.filter((a) => a.status === t.value).length : all.length,
+            }))}
+          />
+        }
       >
         <AlertList items={items} linked={portal === 'admin'} />
       </ListPanel>
@@ -46,7 +61,15 @@ export async function AlertsScreen({ portal, searchParams }: { portal: PortalId;
   );
 }
 
-export async function AlertScreen({ params, searchParams, actions }: { params: IdParams; searchParams: SearchParams; actions: PortalActions }) {
+export async function AlertScreen({
+  params,
+  searchParams,
+  actions,
+}: {
+  params: IdParams;
+  searchParams: SearchParams;
+  actions: PortalActions;
+}) {
   const { id } = await params;
   const { data } = await requireMember('admin');
   const a = await data.alert(id);
@@ -58,7 +81,12 @@ export async function AlertScreen({ params, searchParams, actions }: { params: I
       <RecordHeader
         chips={
           <>
-            <IdChip label="Transaction" value={<TextLink href={`/transactions/${a.transaction.id}`}>{a.transaction.reference}</TextLink>} />
+            <IdChip
+              label="Transaction"
+              value={
+                <TextLink href={`/transactions/${a.transaction.id}`}>{a.transaction.reference}</TextLink>
+              }
+            />
             <Severity level={a.severity} />
             <AlertStatusPill status={a.status} />
           </>
@@ -70,27 +98,39 @@ export async function AlertScreen({ params, searchParams, actions }: { params: I
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex flex-col gap-6">
           <Card title="Seen" count={a.observations.length} padded={false}>
-              <ol className="flex flex-col divide-y divide-surface-faint">
-                {a.observations.map((o, i) => (
-                  <li key={i} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 px-5 py-3.5">
-                    <span className="text-label-sm-normal text-surface-subtle">{formatDate(o.on)}</span>
-                    <span className="flex flex-col gap-0.5">
-                      <span className="text-body-sm-medium text-surface-bold">{o.detail}</span>
-                      <span className="text-label-xs-normal text-surface-subtle">{o.report ? <Ref className="text-surface-subtle">{o.report}</Ref> : 'Market data check'}</span>
+            <ol className="flex flex-col divide-y divide-surface-faint">
+              {a.observations.map((o, i) => (
+                <li key={i} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 px-5 py-3.5">
+                  <span className="text-label-sm-normal text-surface-subtle">{formatDate(o.on)}</span>
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-body-sm-medium text-surface-bold">{o.detail}</span>
+                    <span className="text-label-xs-normal text-surface-subtle">
+                      {o.report ? <Ref className="text-surface-subtle">{o.report}</Ref> : 'Market data check'}
                     </span>
-                  </li>
-                ))}
-              </ol>
-            </Card>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </Card>
           <Card title="History">
-              <SummaryList
-                columns={1}
-                items={[
-                  { label: 'Acknowledged', value: a.acknowledged ? `${a.acknowledged.by}, ${formatDate(a.acknowledged.on)}${a.acknowledged.note ? `: ${a.acknowledged.note}` : ''}` : 'Not yet' },
-                  { label: 'Resolved', value: a.resolved ? `${a.resolved.by}, ${formatDate(a.resolved.on)}: ${a.resolved.note}` : 'Not yet' },
-                ]}
-              />
-            </Card>
+            <SummaryList
+              columns={1}
+              items={[
+                {
+                  label: 'Acknowledged',
+                  value: a.acknowledged
+                    ? `${a.acknowledged.by}, ${formatDate(a.acknowledged.on)}${a.acknowledged.note ? `: ${a.acknowledged.note}` : ''}`
+                    : 'Not yet',
+                },
+                {
+                  label: 'Resolved',
+                  value: a.resolved
+                    ? `${a.resolved.by}, ${formatDate(a.resolved.on)}: ${a.resolved.note}`
+                    : 'Not yet',
+                },
+              ]}
+            />
+          </Card>
         </div>
         {a.status !== 'resolved' ? (
           <aside className="flex flex-col gap-6 lg:sticky lg:top-6">
@@ -98,18 +138,32 @@ export async function AlertScreen({ params, searchParams, actions }: { params: I
               <form action={actions.resolveAlert} className="flex flex-col gap-3">
                 <input type="hidden" name="id" value={a.id} />
                 <input type="hidden" name="back" value={back} />
-                <TextAreaField id="resolve-note" label="How it was resolved" name="note" rows={3} placeholder="e.g. PMR-2026-0007 verifies 98 t" required />
+                <TextAreaField
+                  id="resolve-note"
+                  label="How it was resolved"
+                  name="note"
+                  rows={3}
+                  placeholder="e.g. PMR-2026-0007 verifies 98 t"
+                  required
+                />
                 <Button type="submit" fullWidth>
                   Resolve
                 </Button>
               </form>
               {a.status === 'open' ? (
                 <details className="mt-4 border-t border-surface-faint pt-4">
-                  <summary className="cursor-pointer list-none text-label-sm-medium text-surface-subtle hover:text-surface-bold">Acknowledge it for now</summary>
+                  <summary className="cursor-pointer list-none text-label-sm-medium text-surface-subtle hover:text-surface-bold">
+                    Acknowledge it for now
+                  </summary>
                   <form action={actions.acknowledgeAlert} className="mt-3 flex flex-col gap-3">
                     <input type="hidden" name="id" value={a.id} />
                     <input type="hidden" name="back" value={back} />
-                    <TextAreaField id="acknowledge-note" label="What you are doing about it" name="note" rows={3} />
+                    <TextAreaField
+                      id="acknowledge-note"
+                      label="What you are doing about it"
+                      name="note"
+                      rows={3}
+                    />
                     <Button type="submit" variant="secondary" fullWidth>
                       Acknowledge
                     </Button>

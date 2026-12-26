@@ -6,7 +6,14 @@ const CONTROL =
 
 type Common = { label: string; name: string; hint?: ReactNode; error?: string; className?: string };
 
-function FieldFrame({ id, label, hint, error, className, children }: Omit<Common, 'name'> & { id: string; children: ReactNode }) {
+function FieldFrame({
+  id,
+  label,
+  hint,
+  error,
+  className,
+  children,
+}: Omit<Common, 'name'> & { id: string; children: ReactNode }) {
   return (
     <div className={cx('flex flex-col gap-1.5', className)}>
       <label htmlFor={id} className="text-label-base-medium text-surface-bold">
@@ -48,9 +55,19 @@ export function TextField({ label, name, hint, error, className, id, ...input }:
   );
 }
 
-export type TextAreaFieldProps = Common & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'name' | 'className'>;
+export type TextAreaFieldProps = Common &
+  Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'name' | 'className'>;
 
-export function TextAreaField({ label, name, hint, error, className, id, rows = 4, ...input }: TextAreaFieldProps) {
+export function TextAreaField({
+  label,
+  name,
+  hint,
+  error,
+  className,
+  id,
+  rows = 4,
+  ...input
+}: TextAreaFieldProps) {
   const fieldId = id ?? `field-${name}`;
   return (
     <FieldFrame id={fieldId} label={label} hint={hint} error={error} className={className}>
@@ -73,7 +90,17 @@ export type SelectFieldProps = Common &
     placeholder?: string;
   };
 
-export function SelectField({ label, name, hint, error, className, id, options, placeholder, ...select }: SelectFieldProps) {
+export function SelectField({
+  label,
+  name,
+  hint,
+  error,
+  className,
+  id,
+  options,
+  placeholder,
+  ...select
+}: SelectFieldProps) {
   const fieldId = id ?? `field-${name}`;
   return (
     <FieldFrame id={fieldId} label={label} hint={hint} error={error} className={className}>

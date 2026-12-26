@@ -27,7 +27,11 @@ export function sealSession(payload: SessionPayload, secret: string): string {
  * The payload, or undefined for anything that is not a cookie this portal sealed, has been altered,
  * or has expired. Never throws: a bad cookie is the same as no cookie.
  */
-export function unsealSession(sealed: string | undefined, secret: string, now = new Date()): SessionPayload | undefined {
+export function unsealSession(
+  sealed: string | undefined,
+  secret: string,
+  now = new Date(),
+): SessionPayload | undefined {
   if (!sealed) return undefined;
   const parts = sealed.split('.');
   if (parts.length !== 4 || parts[0] !== VERSION) return undefined;
@@ -35,7 +39,9 @@ export function unsealSession(sealed: string | undefined, secret: string, now = 
     const [, iv, body, tag] = parts as [string, string, string, string];
     const decipher = createDecipheriv('aes-256-gcm', keyFrom(secret), Buffer.from(iv, 'base64url'));
     decipher.setAuthTag(Buffer.from(tag, 'base64url'));
-    const json = Buffer.concat([decipher.update(Buffer.from(body, 'base64url')), decipher.final()]).toString('utf8');
+    const json = Buffer.concat([decipher.update(Buffer.from(body, 'base64url')), decipher.final()]).toString(
+      'utf8',
+    );
     const value: unknown = JSON.parse(json);
     if (
       typeof value !== 'object' ||

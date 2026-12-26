@@ -1,5 +1,13 @@
 import { MemberShell, type PortalNav } from '@ark-prudent/portal-kit/shell';
-import { IconActivity, IconAlerts, IconDashboard, IconMilestones, IconOrganizations, IconReports, IconTransactions } from '@ark-prudent/ui';
+import {
+  IconActivity,
+  IconAlerts,
+  IconDashboard,
+  IconMilestones,
+  IconOrganizations,
+  IconReports,
+  IconTransactions,
+} from '@ark-prudent/ui';
 import type { ReactNode } from 'react';
 import { PORTAL } from '../../lib/portal';
 

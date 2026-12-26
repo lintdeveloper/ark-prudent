@@ -1,6 +1,14 @@
 'use client';
 
-import { IconCaretRight, IconCaretUpDown, IconCheck, IconCopy, IconSidebar, NAV_LINK_CLASSES, cx } from '@ark-prudent/ui';
+import {
+  IconCaretRight,
+  IconCaretUpDown,
+  IconCheck,
+  IconCopy,
+  IconSidebar,
+  NAV_LINK_CLASSES,
+  cx,
+} from '@ark-prudent/ui';
 import NextLink from 'next/link.js';
 import { usePathname } from 'next/navigation.js';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -20,7 +28,17 @@ function isCurrent(pathname: string, href: string): boolean {
  * in — the quiet one and the filled one for the current page — because an icon component cannot
  * cross from the server to the client, but a rendered icon can.
  */
-export function NavLink({ href, icon, activeIcon, children }: { href: string; icon?: ReactNode; activeIcon?: ReactNode; children: string }) {
+export function NavLink({
+  href,
+  icon,
+  activeIcon,
+  children,
+}: {
+  href: string;
+  icon?: ReactNode;
+  activeIcon?: ReactNode;
+  children: string;
+}) {
   const active = isCurrent(usePathname(), href);
   return (
     <li>
@@ -68,7 +86,11 @@ export function PageCrumb({ label }: { label: string }) {
  */
 export function ShellTitle({ items }: { items: { href: string; label: string }[] }) {
   const pathname = usePathname();
-  const current = useSyncExternalStore(subscribeCrumb, () => crumb, () => null);
+  const current = useSyncExternalStore(
+    subscribeCrumb,
+    () => crumb,
+    () => null,
+  );
   const section = items
     .filter((i) => isCurrent(pathname, i.href))
     .sort((a, b) => b.href.length - a.href.length)[0];
@@ -80,7 +102,10 @@ export function ShellTitle({ items }: { items: { href: string; label: string }[]
         <span className="truncate">{section.label}</span>
       ) : (
         <>
-          <Link href={section.href} className={cx('shrink-0 rounded-sm underline-offset-4 hover:underline', FOCUS)}>
+          <Link
+            href={section.href}
+            className={cx('shrink-0 rounded-sm underline-offset-4 hover:underline', FOCUS)}
+          >
             {section.label}
           </Link>
           {current ? (
@@ -96,7 +121,6 @@ export function ShellTitle({ items }: { items: { href: string; label: string }[]
 }
 
 // ── sidebar ──────────────────────────────────────────────────────────────────────────────────────
-
 
 function typingInto(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -138,7 +162,10 @@ export function SidebarToggle({ collapsed: initial }: { collapsed: boolean }) {
       aria-expanded={!collapsed}
       aria-keyshortcuts="["
       title={`${label}  [`}
-      className={cx('flex size-8 shrink-0 items-center justify-center rounded-lg text-surface-subtle transition-colors hover:bg-cream-subtle hover:text-surface-bold', FOCUS)}
+      className={cx(
+        'flex size-8 shrink-0 items-center justify-center rounded-lg text-surface-subtle transition-colors hover:bg-cream-subtle hover:text-surface-bold',
+        FOCUS,
+      )}
     >
       <IconSidebar size={20} weight="duotone" mirrored={collapsed} />
     </button>
@@ -149,7 +176,17 @@ export function SidebarToggle({ collapsed: initial }: { collapsed: boolean }) {
  * The person at the foot of the sidebar: who they are, and a menu that opens upwards with the rest
  * (sign out among it). Closes on a click elsewhere and on Escape, and hands focus back.
  */
-export function AccountMenu({ name, detail, initials, children }: { name: string; detail: string; initials: string; children: ReactNode }) {
+export function AccountMenu({
+  name,
+  detail,
+  initials,
+  children,
+}: {
+  name: string;
+  detail: string;
+  initials: string;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -181,10 +218,16 @@ export function AccountMenu({ name, detail, initials, children }: { name: string
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         title={name}
-        className={cx('flex h-11 w-full items-center overflow-hidden rounded-lg bg-cream-subtle text-left transition-colors hover:bg-cream-muted', FOCUS)}
+        className={cx(
+          'flex h-11 w-full items-center overflow-hidden rounded-lg bg-cream-subtle text-left transition-colors hover:bg-cream-muted',
+          FOCUS,
+        )}
       >
         <span className="grid size-9 shrink-0 place-items-center">
-          <span aria-hidden className="grid size-7 place-items-center rounded-full bg-brand-bold text-label-xs-semibold text-static-white">
+          <span
+            aria-hidden
+            className="grid size-7 place-items-center rounded-full bg-brand-bold text-label-xs-semibold text-static-white"
+          >
             {initials}
           </span>
         </span>
@@ -194,10 +237,18 @@ export function AccountMenu({ name, detail, initials, children }: { name: string
           </span>
           <span className="truncate text-label-xs-normal text-surface-subtle">{detail}</span>
         </span>
-        <IconCaretUpDown size={16} aria-hidden className="mr-2 shrink-0 text-surface-subtle transition-opacity rail:opacity-0" />
+        <IconCaretUpDown
+          size={16}
+          aria-hidden
+          className="mr-2 shrink-0 text-surface-subtle transition-opacity rail:opacity-0"
+        />
       </button>
       {open ? (
-        <div role="menu" aria-label="Account" className="absolute bottom-full left-0 z-30 mb-2 w-64 rounded-xl border border-surface-subtle bg-surface-flat p-1.5 shadow-lg">
+        <div
+          role="menu"
+          aria-label="Account"
+          className="absolute bottom-full left-0 z-30 mb-2 w-64 rounded-xl border border-surface-subtle bg-surface-flat p-1.5 shadow-lg"
+        >
           {children}
         </div>
       ) : null}
@@ -224,9 +275,17 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
           () => undefined,
         );
       }}
-      className={cx('grid size-6 shrink-0 place-items-center border-l border-surface-subtle bg-surface-flat text-surface-subtle hover:text-surface-bold', FOCUS, 'focus-visible:ring-inset')}
+      className={cx(
+        'grid size-6 shrink-0 place-items-center border-l border-surface-subtle bg-surface-flat text-surface-subtle hover:text-surface-bold',
+        FOCUS,
+        'focus-visible:ring-inset',
+      )}
     >
-      {copied ? <IconCheck size={14} weight="bold" aria-hidden className="icon-success-subtle" /> : <IconCopy size={14} aria-hidden />}
+      {copied ? (
+        <IconCheck size={14} weight="bold" aria-hidden className="icon-success-subtle" />
+      ) : (
+        <IconCopy size={14} aria-hidden />
+      )}
       <span role="status" className="sr-only">
         {copied ? 'Copied' : ''}
       </span>

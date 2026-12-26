@@ -27,7 +27,11 @@ const as = (key: string): PortalData => {
 };
 
 /** Change the book on disk, as another portal process would; the store notices by mtime. */
-type Book = { people: { key: string; name: string }[]; txs: { id: string; closed: boolean }[]; repayments: Record<string, unknown>[] };
+type Book = {
+  people: { key: string; name: string }[];
+  txs: { id: string; closed: boolean }[];
+  repayments: Record<string, unknown>[];
+};
 function editBook(change: (book: Book) => void) {
   as('admin'); // make sure the file exists
   const path = process.env.PORTAL_DEMO_BOOK!;
@@ -42,11 +46,18 @@ const refused = (r: ActionResult) => (r.ok ? 'ok' : r.error);
 
 describe('who sees what', () => {
   it('Prudent sees the whole book', async () => {
-    expect((await as('admin').transactions()).map((t) => t.id).sort()).toEqual(['tx-alpha-sesame', 'tx-horizon-soybeans', 'tx-meridian-lithium']);
+    expect((await as('admin').transactions()).map((t) => t.id).sort()).toEqual([
+      'tx-alpha-sesame',
+      'tx-horizon-soybeans',
+      'tx-meridian-lithium',
+    ]);
   });
 
   it('an investor sees only the transactions they funded', async () => {
-    expect((await as('investor-a').transactions()).map((t) => t.id).sort()).toEqual(['tx-alpha-sesame', 'tx-horizon-soybeans']);
+    expect((await as('investor-a').transactions()).map((t) => t.id).sort()).toEqual([
+      'tx-alpha-sesame',
+      'tx-horizon-soybeans',
+    ]);
     expect((await as('investor-b').transactions()).map((t) => t.id)).toEqual(['tx-meridian-lithium']);
   });
 
@@ -61,7 +72,9 @@ describe('who sees what', () => {
 
   it('the parties never see a draft or a submitted report, even by id', async () => {
     const investor = as('investor-a');
-    expect((await investor.reports()).every((r) => r.status === 'published' || r.status === 'superseded')).toBe(true);
+    expect(
+      (await investor.reports()).every((r) => r.status === 'published' || r.status === 'superseded'),
+    ).toBe(true);
     expect(await investor.report('rep-0004')).toBeUndefined(); // draft, on their own transaction
     expect(await investor.report('rep-0005')).toBeUndefined(); // submitted, on their own transaction
   });
@@ -86,14 +99,49 @@ describe('refusals, with the API’s codes', () => {
     expect(refused(await as('investor-a').publishReport('rep-0005', false))).toBe('not_found');
     expect(refused(await as('alpha-user').resolveAlert('al-1', 'done'))).toBe('not_found');
     expect(refused(await as('alpha-user').completeRecommendation('rec-1', 'done'))).toBe('not_found');
-    expect(refused(await as('investor-a').recordRepayment('tx-alpha-sesame', { reference: 'X', amount: '100', receivedOn: '2026-12-20' }))).toBe('not_found');
+    expect(
+      refused(
+        await as('investor-a').recordRepayment('tx-alpha-sesame', {
+          reference: 'X',
+          amount: '100',
+          receivedOn: '2026-12-20',
+        }),
+      ),
+    ).toBe('not_found');
   });
 
   it('a verifier prepares nothing: no drafts, repayments or recommendations', async () => {
     const v = as('verifier');
-    expect(refused(await v.createReport({ transactionId: 'tx-alpha-sesame', visitDate: '2026-12-20', procuredVolume: 1, stockOnHand: 1, summary: 'x' }))).toBe('forbidden');
-    expect(refused(await v.recordRepayment('tx-alpha-sesame', { reference: 'R-V', amount: '100', receivedOn: '2026-12-20' }))).toBe('forbidden');
-    expect(refused(await v.addRecommendation('tx-alpha-sesame', { title: 't', detail: '', priority: 'low', responsible: 'investee' }))).toBe('forbidden');
+    expect(
+      refused(
+        await v.createReport({
+          transactionId: 'tx-alpha-sesame',
+          visitDate: '2026-12-20',
+          procuredVolume: 1,
+          stockOnHand: 1,
+          summary: 'x',
+        }),
+      ),
+    ).toBe('forbidden');
+    expect(
+      refused(
+        await v.recordRepayment('tx-alpha-sesame', {
+          reference: 'R-V',
+          amount: '100',
+          receivedOn: '2026-12-20',
+        }),
+      ),
+    ).toBe('forbidden');
+    expect(
+      refused(
+        await v.addRecommendation('tx-alpha-sesame', {
+          title: 't',
+          detail: '',
+          priority: 'low',
+          responsible: 'investee',
+        }),
+      ),
+    ).toBe('forbidden');
     expect(refused(await v.completeRecommendation('rec-1', 'seen'))).toBe('forbidden');
   });
 
@@ -103,7 +151,13 @@ describe('refusals, with the API’s codes', () => {
   });
 
   it('an analyst records a repayment, as the API allows', async () => {
-    expect(await as('analyst').recordRepayment('tx-alpha-sesame', { reference: 'RCPT-AN-1', amount: '100000', receivedOn: '2026-12-20' })).toEqual({ ok: true, notice: 'repayment_recorded' });
+    expect(
+      await as('analyst').recordRepayment('tx-alpha-sesame', {
+        reference: 'RCPT-AN-1',
+        amount: '100000',
+        receivedOn: '2026-12-20',
+      }),
+    ).toEqual({ ok: true, notice: 'repayment_recorded' });
   });
 
   it('a reference is used once per transaction', async () => {
@@ -116,7 +170,15 @@ describe('refusals, with the API’s codes', () => {
   it('a repayment cannot exceed what is outstanding', async () => {
     const outstanding = (await as('admin').transaction('tx-alpha-sesame'))!.outstandingPrincipal;
     const tooMuch = (BigInt(outstanding) + 1n).toString();
-    expect(refused(await as('admin').recordRepayment('tx-alpha-sesame', { reference: 'R-BIG', amount: tooMuch, receivedOn: '2026-12-20' }))).toBe('repayment_exceeds_outstanding');
+    expect(
+      refused(
+        await as('admin').recordRepayment('tx-alpha-sesame', {
+          reference: 'R-BIG',
+          amount: tooMuch,
+          receivedOn: '2026-12-20',
+        }),
+      ),
+    ).toBe('repayment_exceeds_outstanding');
   });
 
   it('nothing new is recorded on a closed transaction: report, repayment or recommendation', async () => {
@@ -124,15 +186,46 @@ describe('refusals, with the API’s codes', () => {
       b.txs.find((t) => t.id === 'tx-alpha-sesame')!.closed = true;
     });
     const admin = as('admin');
-    expect(refused(await admin.createReport({ transactionId: 'tx-alpha-sesame', visitDate: '2026-12-20', procuredVolume: 1, stockOnHand: 1, summary: 'x' }))).toBe('transaction_closed');
-    expect(refused(await admin.recordRepayment('tx-alpha-sesame', { reference: 'R-C', amount: '100', receivedOn: '2026-12-20' }))).toBe('transaction_closed');
-    expect(refused(await admin.addRecommendation('tx-alpha-sesame', { title: 't', detail: '', priority: 'low', responsible: 'investee' }))).toBe('transaction_closed');
+    expect(
+      refused(
+        await admin.createReport({
+          transactionId: 'tx-alpha-sesame',
+          visitDate: '2026-12-20',
+          procuredVolume: 1,
+          stockOnHand: 1,
+          summary: 'x',
+        }),
+      ),
+    ).toBe('transaction_closed');
+    expect(
+      refused(
+        await admin.recordRepayment('tx-alpha-sesame', {
+          reference: 'R-C',
+          amount: '100',
+          receivedOn: '2026-12-20',
+        }),
+      ),
+    ).toBe('transaction_closed');
+    expect(
+      refused(
+        await admin.addRecommendation('tx-alpha-sesame', {
+          title: 't',
+          detail: '',
+          priority: 'low',
+          responsible: 'investee',
+        }),
+      ),
+    ).toBe('transaction_closed');
   });
 
   it('a closed recommendation cannot be closed again', async () => {
     expect((await as('admin').completeRecommendation('rec-1', 'Signed count seen.')).ok).toBe(true);
-    expect(refused(await as('admin').completeRecommendation('rec-1', 'again'))).toBe('recommendation_not_open');
-    expect((await as('admin').recommendations()).find((r) => r.id === 'rec-1')?.closureNote).toBe('Signed count seen.');
+    expect(refused(await as('admin').completeRecommendation('rec-1', 'again'))).toBe(
+      'recommendation_not_open',
+    );
+    expect((await as('admin').recommendations()).find((r) => r.id === 'rec-1')?.closureNote).toBe(
+      'Signed count seen.',
+    );
   });
 
   it('a report moves draft → submitted → published, each step only once', async () => {
@@ -145,7 +238,11 @@ describe('refusals, with the API’s codes', () => {
   it('every refusal the sample book gives is an API error code', async () => {
     const codes = new Set<string>(ERROR_CODES);
     const results = [
-      await as('verifier').recordRepayment('tx-alpha-sesame', { reference: 'Z', amount: '1', receivedOn: '2026-12-20' }),
+      await as('verifier').recordRepayment('tx-alpha-sesame', {
+        reference: 'Z',
+        amount: '1',
+        receivedOn: '2026-12-20',
+      }),
       await as('analyst').submitReport('rep-0005'),
       await as('admin').completeRecommendation('rec-3', 'x'),
       await as('alpha-user').publishReport('rep-0005', false),
@@ -190,7 +287,15 @@ describe('several portals writing one book', () => {
     editBook((b) => {
       b.repayments.push({ ...b.repayments[0], id: 'rp-elsewhere', reference: 'RCPT-ELSEWHERE' });
     });
-    expect((await admin.recordRepayment('tx-alpha-sesame', { reference: 'RCPT-HERE', amount: '100000', receivedOn: '2026-12-20' })).ok).toBe(true);
+    expect(
+      (
+        await admin.recordRepayment('tx-alpha-sesame', {
+          reference: 'RCPT-HERE',
+          amount: '100000',
+          receivedOn: '2026-12-20',
+        })
+      ).ok,
+    ).toBe(true);
     const refs = (await as('admin').transaction('tx-alpha-sesame'))!.repayments.map((r) => r.reference);
     expect(refs).toEqual(expect.arrayContaining(['RCPT-ELSEWHERE', 'RCPT-HERE']));
   });

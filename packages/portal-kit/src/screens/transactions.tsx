@@ -11,7 +11,7 @@ import {
   RecordHeader,
   SelectField,
   TextAreaField,
-  TextField
+  TextField,
 } from '@ark-prudent/ui';
 import { notFound } from 'next/navigation.js';
 import { can } from '../auth/permissions.js';
@@ -21,7 +21,15 @@ import type { TransactionDetail } from '../data/types.js';
 import type { PortalId } from '../lib/portals.js';
 import { requireMember } from '../server/member.js';
 import { formatDate, one, type SearchParams } from '../views/format.js';
-import { ActivityList, AlertList, MilestoneList, RecommendationList, RepaymentTable, ReportList, TransactionList } from '../views/lists.js';
+import {
+  ActivityList,
+  AlertList,
+  MilestoneList,
+  RecommendationList,
+  RepaymentTable,
+  ReportList,
+  TransactionList,
+} from '../views/lists.js';
 import { ActionMessages, Tabs } from '../views/primitives.js';
 import { TransactionStatus } from '../views/status.js';
 import { MarketCard, TransactionFacts, VerifiedCard } from '../views/transaction.js';
@@ -35,7 +43,10 @@ export async function TransactionsScreen({ portal }: { portal: PortalId }) {
     <>
       <PageHeading title="Transactions" />
       <ListPanel label="Transactions" toolbar={<ListCount n={txs.length} word="transaction" />}>
-        <TransactionList items={txs} show={portal === 'investor' ? 'investor' : portal === 'investee' ? 'investee' : 'both'} />
+        <TransactionList
+          items={txs}
+          show={portal === 'investor' ? 'investor' : portal === 'investee' ? 'investee' : 'both'}
+        />
       </ListPanel>
     </>
   );
@@ -73,11 +84,17 @@ export async function TransactionScreen({
   const tab: TxTab = (TX_TABS as readonly string[]).includes(asked) ? (asked as TxTab) : 'overview';
   const admin = portal === 'admin';
   const active = tx.status === 'active';
-  const canRecordRepayment = admin && can(viewer, 'recordRepayment') && active && Boolean(actions.recordRepayment);
+  const canRecordRepayment =
+    admin && can(viewer, 'recordRepayment') && active && Boolean(actions.recordRepayment);
   const base = `/transactions/${id}`;
   const back = tab === 'overview' ? base : `${base}?tab=${tab}`;
   const openAlerts = alerts.filter((a) => a.status !== 'resolved');
-  const counterparty = portal === 'investor' ? tx.investee.name : portal === 'investee' ? tx.investor.name : `${tx.investor.name} → ${tx.investee.name}`;
+  const counterparty =
+    portal === 'investor'
+      ? tx.investee.name
+      : portal === 'investee'
+        ? tx.investor.name
+        : `${tx.investor.name} → ${tx.investee.name}`;
 
   return (
     <>
@@ -85,7 +102,11 @@ export async function TransactionScreen({
       <RecordHeader
         chips={
           <>
-            <IdChip label="Reference" value={tx.reference} action={<CopyButton value={tx.reference} label="Copy reference" />} />
+            <IdChip
+              label="Reference"
+              value={tx.reference}
+              action={<CopyButton value={tx.reference} label="Copy reference" />}
+            />
             <TransactionStatus status={tx.status} />
           </>
         }
@@ -116,8 +137,15 @@ export async function TransactionScreen({
             detail: `Matures ${formatDate(tx.maturityDate)}`,
           }}
           items={[
-            { label: 'Capital deployed', value: <MoneyText amount={tx.capitalDeployed} currency={tx.currency} size="md" compact /> },
-            { label: 'Repaid', value: <MoneyText amount={tx.principalRepaid} currency={tx.currency} size="md" compact />, detail: `${repaidPct(tx.principalRepaid, tx.capitalDeployed)} %` },
+            {
+              label: 'Capital deployed',
+              value: <MoneyText amount={tx.capitalDeployed} currency={tx.currency} size="md" compact />,
+            },
+            {
+              label: 'Repaid',
+              value: <MoneyText amount={tx.principalRepaid} currency={tx.currency} size="md" compact />,
+              detail: `${repaidPct(tx.principalRepaid, tx.capitalDeployed)} %`,
+            },
             {
               label: 'Verified procured',
               value: tx.verified ? `${tx.verified.procuredVolume} t` : '—',
@@ -145,33 +173,52 @@ export async function TransactionScreen({
           <>
             {openAlerts.length > 0 ? (
               <Card title="Alerts" count={openAlerts.length} padded={false}>
-                  <AlertList items={openAlerts} linked={admin} />
-                </Card>
+                <AlertList items={openAlerts} linked={admin} />
+              </Card>
             ) : null}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <VerifiedCard tx={tx} />
               <MarketCard market={market} />
             </div>
-            <Card title="Recommendations" count={recs.filter((r) => r.status === 'open').length} padded={false}>
-                <RecommendationList
-                  items={recs}
-                  action={
-                    admin && can(viewer, 'completeRecommendation') && actions.completeRecommendation
-                      ? (r) => <CompleteRecommendation id={r.id} back={back} action={actions.completeRecommendation!} />
-                      : undefined
-                  }
-                />
-                {admin && can(viewer, 'addRecommendation') && active && actions.addRecommendation ? <AddRecommendation txId={id} back={back} action={actions.addRecommendation} /> : null}
-              </Card>
+            <Card
+              title="Recommendations"
+              count={recs.filter((r) => r.status === 'open').length}
+              padded={false}
+            >
+              <RecommendationList
+                items={recs}
+                action={
+                  admin && can(viewer, 'completeRecommendation') && actions.completeRecommendation
+                    ? (r) => (
+                        <CompleteRecommendation
+                          id={r.id}
+                          back={back}
+                          action={actions.completeRecommendation!}
+                        />
+                      )
+                    : undefined
+                }
+              />
+              {admin && can(viewer, 'addRecommendation') && active && actions.addRecommendation ? (
+                <AddRecommendation txId={id} back={back} action={actions.addRecommendation} />
+              ) : null}
+            </Card>
             <Card title="Terms">
-                <TransactionFacts tx={tx} />
-              </Card>
+              <TransactionFacts tx={tx} />
+            </Card>
           </>
         ) : null}
 
         {tab === 'reports' ? (
           <ListPanel>
-            <ReportList items={reports} empty={admin ? 'No reports yet. Start one with “New report”.' : 'Reports appear here once Prudent publishes them.'} />
+            <ReportList
+              items={reports}
+              empty={
+                admin
+                  ? 'No reports yet. Start one with “New report”.'
+                  : 'Reports appear here once Prudent publishes them.'
+              }
+            />
           </ListPanel>
         ) : null}
 
@@ -180,7 +227,9 @@ export async function TransactionScreen({
             <ListPanel>
               <RepaymentTable items={tx.repayments} />
             </ListPanel>
-            {canRecordRepayment && actions.recordRepayment ? <RecordRepayment tx={tx} back={back} action={actions.recordRepayment} /> : null}
+            {canRecordRepayment && actions.recordRepayment ? (
+              <RecordRepayment tx={tx} back={back} action={actions.recordRepayment} />
+            ) : null}
           </>
         ) : null}
 
@@ -200,14 +249,23 @@ export async function TransactionScreen({
   );
 }
 
-export function RecordRepayment({ tx, back, action }: { tx: TransactionDetail; back: string; action: ActionFn }) {
+export function RecordRepayment({
+  tx,
+  back,
+  action,
+}: {
+  tx: TransactionDetail;
+  back: string;
+  action: ActionFn;
+}) {
   return (
     <section id="record" className="scroll-mt-6">
       <Card
         title="Record a repayment"
         description={
           <>
-            <MoneyText amount={tx.outstandingPrincipal} currency={tx.currency} size="xs" /> is outstanding. A repayment recorded in error is reversed, never edited.
+            <MoneyText amount={tx.outstandingPrincipal} currency={tx.currency} size="xs" /> is outstanding. A
+            repayment recorded in error is reversed, never edited.
           </>
         }
       >
@@ -230,7 +288,9 @@ export function RecordRepayment({ tx, back, action }: { tx: TransactionDetail; b
 export function CompleteRecommendation({ id, back, action }: { id: string; back: string; action: ActionFn }) {
   return (
     <details className="group">
-      <summary className="cursor-pointer list-none text-label-xs-medium text-surface-bold underline underline-offset-4 hover:text-brand-bold">Mark done</summary>
+      <summary className="cursor-pointer list-none text-label-xs-medium text-surface-bold underline underline-offset-4 hover:text-brand-bold">
+        Mark done
+      </summary>
       <form action={action} className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="back" value={back} />
@@ -256,8 +316,26 @@ export function AddRecommendation({ txId, back, action }: { txId: string; back: 
         <TextField label="Recommendation" name="title" required />
         <TextAreaField label="Detail" name="detail" rows={3} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <SelectField label="Priority" name="priority" defaultValue="medium" options={[{ value: 'high', label: 'High' }, { value: 'medium', label: 'Medium' }, { value: 'low', label: 'Low' }]} />
-          <SelectField label="For" name="responsible" defaultValue="investee" options={[{ value: 'investee', label: 'The investee' }, { value: 'prudent', label: 'Prudent' }, { value: 'investor', label: 'The investor' }]} />
+          <SelectField
+            label="Priority"
+            name="priority"
+            defaultValue="medium"
+            options={[
+              { value: 'high', label: 'High' },
+              { value: 'medium', label: 'Medium' },
+              { value: 'low', label: 'Low' },
+            ]}
+          />
+          <SelectField
+            label="For"
+            name="responsible"
+            defaultValue="investee"
+            options={[
+              { value: 'investee', label: 'The investee' },
+              { value: 'prudent', label: 'Prudent' },
+              { value: 'investor', label: 'The investor' },
+            ]}
+          />
         </div>
         <div>
           <Button type="submit">Record recommendation</Button>

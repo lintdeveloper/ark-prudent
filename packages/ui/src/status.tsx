@@ -21,7 +21,17 @@ const PILL_ICON: Partial<Record<Tone, { icon: typeof IconWarning; className: str
 };
 
 /** A state with its word: colour is never the only signal. */
-export function StatusPill({ tone, children, className, icon = true }: { tone: Tone; children: ReactNode; className?: string; icon?: boolean }) {
+export function StatusPill({
+  tone,
+  children,
+  className,
+  icon = true,
+}: {
+  tone: Tone;
+  children: ReactNode;
+  className?: string;
+  icon?: boolean;
+}) {
   const mark = icon ? PILL_ICON[tone] : undefined;
   const Icon = mark?.icon;
   return (
@@ -41,10 +51,25 @@ export function StatusPill({ tone, children, className, icon = true }: { tone: T
 /** A state in a list row. The same pill as a record's heading, so a state looks one way everywhere. */
 export const StatusText = StatusPill;
 
-const NOTICE: Record<Exclude<Tone, 'brand' | 'neutral'>, { box: string; icon: typeof IconInfo; iconClass: string }> = {
-  success: { box: 'border-success-muted bg-success-faint', icon: IconCheckCircle, iconClass: 'icon-success-bold' },
-  warning: { box: 'border-warning-muted bg-warning-faint', icon: IconWarning, iconClass: 'icon-warning-bold' },
-  negative: { box: 'border-negative-muted bg-negative-faint', icon: IconAlertCircle, iconClass: 'icon-negative-bold' },
+const NOTICE: Record<
+  Exclude<Tone, 'brand' | 'neutral'>,
+  { box: string; icon: typeof IconInfo; iconClass: string }
+> = {
+  success: {
+    box: 'border-success-muted bg-success-faint',
+    icon: IconCheckCircle,
+    iconClass: 'icon-success-bold',
+  },
+  warning: {
+    box: 'border-warning-muted bg-warning-faint',
+    icon: IconWarning,
+    iconClass: 'icon-warning-bold',
+  },
+  negative: {
+    box: 'border-negative-muted bg-negative-faint',
+    icon: IconAlertCircle,
+    iconClass: 'icon-negative-bold',
+  },
   info: { box: 'border-info-muted bg-info-faint', icon: IconInfo, iconClass: 'icon-info-bold' },
 };
 

@@ -21,7 +21,9 @@ export function AuthLayout({
       <aside className="hidden flex-col justify-between bg-brand-inverse p-12 lg:flex">
         <span className="text-heading-md text-static-white">ARK Prudent</span>
         <div className="flex max-w-md flex-col gap-8">
-          <p className="text-display-xl text-static-white">Independent monitoring for trade and commodity finance.</p>
+          <p className="text-display-xl text-static-white">
+            Independent monitoring for trade and commodity finance.
+          </p>
           <ol className="flex flex-col gap-5 border-l-2 border-brand-bold pl-5">
             {[
               ['Visited', 'A Prudent analyst inspects the stock and records what is there.'],
@@ -102,7 +104,10 @@ export function AppShell({
   children: ReactNode;
 }) {
   return (
-    <div data-sidebar={collapsed ? 'collapsed' : 'expanded'} className="flex min-h-screen flex-col bg-cream-faint md:h-screen">
+    <div
+      data-sidebar={collapsed ? 'collapsed' : 'expanded'}
+      className="flex min-h-screen flex-col bg-cream-faint md:h-screen"
+    >
       {sampleData ? (
         <p className="flex shrink-0 items-center justify-center gap-2 bg-info-bold px-4 py-2 text-center text-label-sm-medium text-static-white">
           <IconInfo size={16} weight="fill" aria-hidden />
@@ -114,7 +119,10 @@ export function AppShell({
           <div className="shrink-0 overflow-hidden pt-3 pb-3">
             <Logo portalName={portalName} />
           </div>
-          <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-6 overflow-x-hidden overflow-y-auto pt-3">
+          <nav
+            aria-label="Main"
+            className="flex min-h-0 flex-1 flex-col gap-6 overflow-x-hidden overflow-y-auto pt-3"
+          >
             {nav}
           </nav>
           <div className="shrink-0 pt-2 pb-2.5">{account}</div>
@@ -159,10 +167,15 @@ export function NavSection({ label, children }: { label?: string; children: Reac
     <div className="relative flex flex-col">
       {label ? (
         <>
-          <span aria-hidden className="absolute inset-x-0 -top-3 border-t border-input-faint opacity-0 transition-opacity motion-reduce:transition-none rail:opacity-100" />
+          <span
+            aria-hidden
+            className="absolute inset-x-0 -top-3 border-t border-input-faint opacity-0 transition-opacity motion-reduce:transition-none rail:opacity-100"
+          />
           <div className="grid grid-rows-[1fr] transition-[grid-template-rows] motion-reduce:transition-none rail:grid-rows-[0fr]">
             <div className="min-h-0 overflow-hidden">
-              <p className="pb-1.5 pl-2 text-label-base-medium whitespace-nowrap text-surface-muted transition-opacity rail:opacity-0">{label}</p>
+              <p className="pb-1.5 pl-2 text-label-base-medium whitespace-nowrap text-surface-muted transition-opacity rail:opacity-0">
+                {label}
+              </p>
             </div>
           </div>
         </>
