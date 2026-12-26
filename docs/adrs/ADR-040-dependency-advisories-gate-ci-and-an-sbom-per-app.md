@@ -1,6 +1,6 @@
 # ADR-040: Dependency advisories gate CI, and every build has an SBOM per app
 
-**Status:** Accepted — built in S1/session-37 (ARK-42); not deployed
+**Status:** Accepted — built in S1/session-37 (ARK-42); container image scanning added in S1/session-39
 **Date:** 2026-12-26 · **Session:** S1/session-37
 **Supersedes / amends:** —
 
@@ -62,6 +62,12 @@ does not.
 
 - A newly published high advisory turns the weekly run red, even when nobody has touched the code.
   The fix is an upgrade, an override, or a dated allowlist entry with a reason.
-- Container image scanning is **not** covered (security foundation, gap 6).
+- Container image scanning was added in S1/session-39: CI builds each of the five images and scans it
+  with Trivy (its own digest-pinned image), failing on a HIGH or CRITICAL advisory that has a fix, on
+  every pull request and in the weekly run. The first scan found 56 such advisories in every image, none
+  from our code: 27 in Debian packages of the pinned base image, cleared by moving the pin to the current
+  `node:24-bookworm-slim` digest (Node 24.24.0); and 29 in the npm, corepack and yarn that the Node image
+  bundles, which the runtime never runs and the runtime stage now deletes. Unfixed advisories are not
+  failed on, because nothing can be done about them until a fix ships.
 - The root script is `sbom:build`, not `sbom`: `pnpm sbom` is pnpm's built-in command and shadows
   a root script of that name, silently, which is how the first attempt failed.

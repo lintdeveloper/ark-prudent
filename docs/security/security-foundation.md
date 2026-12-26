@@ -40,7 +40,7 @@ What is **implemented and tested** today, and what is not. The data-access rules
 3. **A secret manager for deployed environments** is not provisioned (it depends on ADR-019). What it must hold, how secrets are injected, rotated and recovered is decided in ADR-037 §2.
 4. **Audit trail export:** an export an auditor can verify offline. (Signed checkpoints are built, ADR-039; shipping the worker's seal log to a store the database owner cannot write is a deployment step.)
 5. **OpenTelemetry**, security alerting, and a cross-tenant canary in production.
-6. **Container image scanning** in CI. (Dependency scanning and an SBOM per app are built, ADR-040.)
+6. ~~**Container image scanning** in CI.~~ Built in S1/session-39: Trivy scans all five images on every pull request and weekly (ADR-040).
 7. **Email in production:** a sending provider and domain (SPF, DKIM, DMARC).
 8. **Clock agreement:** invitation expiry is written from the API host's clock and checked against the database's. They must be kept in sync (NTP).
 9. **Re-inviting a former member** is refused (`already_member`); bringing someone back, or moving them to another organization, needs a reactivation flow.
