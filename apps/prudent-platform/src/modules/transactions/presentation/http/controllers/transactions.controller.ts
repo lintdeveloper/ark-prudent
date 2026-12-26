@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Idempotent } from '../../../../../infrastructure/idempotency.interceptor';
 import type { ActorContext } from '@ark-prudent/auth';
 import {
   CreateTransactionRequestSchema,
@@ -71,6 +72,7 @@ export class TransactionsController {
   }
 
   @Post()
+  @Idempotent()
   @RequireRoles('prudent_admin', 'prudent_analyst')
   @ResponseMessage('Transaction created')
   create(@CurrentActor() actor: ActorContext, @Body() body: unknown) {
@@ -124,6 +126,7 @@ export class TransactionsController {
    * access grant with it; that investor keeps read-only sight of the closed record.
    */
   @Post(':id/close')
+  @Idempotent()
   @HttpCode(200)
   @RequireRoles('prudent_admin')
   @ResponseMessage('Transaction closed')
@@ -134,6 +137,7 @@ export class TransactionsController {
   }
 
   @Post(':id/amendments')
+  @Idempotent()
   @HttpCode(201)
   @RequireRoles('prudent_admin', 'prudent_analyst')
   @ResponseMessage('Transaction amended')
@@ -164,6 +168,7 @@ export class TransactionsController {
    * the ORIGINAL entry and `Idempotent-Replayed: true`, and records nothing.
    */
   @Post(':id/repayments')
+  @Idempotent()
   @HttpCode(201)
   @RequireRoles('prudent_admin', 'prudent_analyst')
   @ResponseMessage('Repayment recorded')
@@ -189,6 +194,7 @@ export class TransactionsController {
    * repayment answers 200 with the ORIGINAL reversal and `Idempotent-Replayed: true`.
    */
   @Post(':id/repayments/:repaymentId/reversal')
+  @Idempotent()
   @HttpCode(201)
   @RequireRoles('prudent_admin')
   @ResponseMessage('Repayment reversed')

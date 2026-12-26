@@ -56,6 +56,7 @@ import {
   type UpdateOrganizationContactRequestSchema,
   type UpdateOrganizationRequestSchema,
   type UpdateReportRequestSchema,
+  IDEMPOTENCY_KEY_HEADER,
 } from '@ark-prudent/contracts';
 import { z } from 'zod';
 import type { PrudentClient } from './client';
@@ -83,6 +84,13 @@ function withQuery(path: string, query: Query = {}): string {
 }
 
 /**
+ * Options of a money write (ADR-009). `idempotencyKey` is sent as `Idempotency-Key`: generate one
+ * per intended write and reuse it on every retry of that write, so a retry after a timeout can never
+ * apply it twice. The replay is reported as `replayed: true` where the method returns it.
+ */
+export type WriteOptions = { idempotencyKey?: string };
+
+/**
  * The prudent-platform API, one method per route, grouped by feature (ADR-024). Every response is
  * validated against its contract; a mismatch is a ContractViolationError, an error status a
  * PrudentApiError with the error envelope. Paths, verbs and roles are in docs/api/api-overview.md.
@@ -90,23 +98,32 @@ function withQuery(path: string, query: Query = {}): string {
 export function createPrudentApi(client: PrudentClient) {
   const get = <S extends z.ZodType>(path: string, schema: S, query?: Query) =>
     client.request(withQuery(path, query), schema);
-  const write = <S extends z.ZodType>(method: 'POST' | 'PATCH', path: string, schema: S, body?: unknown) =>
+  const write = <S extends z.ZodType>(
+    method: 'POST' | 'PATCH',
+    path: string,
+    schema: S,
+    body?: unknown,
+    opts: WriteOptions = {},
+  ) =>
     client.call(path, schema, {
       method,
-      ...(body === undefined
-        ? {}
-        : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      headers: {
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(opts.idempotencyKey === undefined ? {} : { [IDEMPOTENCY_KEY_HEADER]: opts.idempotencyKey }),
+      },
     });
-  const post = async <S extends z.ZodType>(path: string, schema: S, body?: unknown) =>
-    (await write('POST', path, schema, body)).data;
+  const post = async <S extends z.ZodType>(path: string, schema: S, body?: unknown, opts?: WriteOptions) =>
+    (await write('POST', path, schema, body, opts)).data;
   const patch = async <S extends z.ZodType>(path: string, schema: S, body: unknown) =>
     (await write('PATCH', path, schema, body)).data;
   const recorded = async <S extends z.ZodType>(
     path: string,
     schema: S,
     body: unknown,
+    opts?: WriteOptions,
   ): Promise<Recorded<z.infer<S>>> => {
-    const r = await write('POST', path, schema, body);
+    const r = await write('POST', path, schema, body, opts);
     return { data: r.data, replayed: r.replayed };
   };
   async function list<S extends z.ZodType>(
@@ -181,29 +198,35 @@ export function createPrudentApi(client: PrudentClient) {
     transactions: {
       list: (q: PageParams = {}) => list('/v1/transactions', TransactionSchema, q),
       get: (id: string) => get(`/v1/transactions/${enc(id)}`, TransactionSchema),
-      create: (body: In<typeof CreateTransactionRequestSchema>) =>
-        post('/v1/transactions', TransactionSchema, body),
-      close: (id: string, body: In<typeof CloseTransactionRequestSchema>) =>
-        post(`/v1/transactions/${enc(id)}/close`, TransactionSchema, body),
+      create: (body: In<typeof CreateTransactionRequestSchema>, opts?: WriteOptions) =>
+        post('/v1/transactions', TransactionSchema, body, opts),
+      close: (id: string, body: In<typeof CloseTransactionRequestSchema>, opts?: WriteOptions) =>
+        post(`/v1/transactions/${enc(id)}/close`, TransactionSchema, body, opts),
       accessGrants: (id: string, q: PageParams = {}) =>
         list(`/v1/transactions/${enc(id)}/access-grants`, AccessGrantSchema, q),
       amendments: (id: string, q: PageParams = {}) =>
         list(`/v1/transactions/${enc(id)}/amendments`, TransactionAmendmentSchema, q),
-      amend: (id: string, body: In<typeof AmendTransactionRequestSchema>) =>
-        post(`/v1/transactions/${enc(id)}/amendments`, AmendTransactionResponseSchema, body),
+      amend: (id: string, body: In<typeof AmendTransactionRequestSchema>, opts?: WriteOptions) =>
+        post(`/v1/transactions/${enc(id)}/amendments`, AmendTransactionResponseSchema, body, opts),
       activity: (id: string, q: PageParams = {}) =>
         list(`/v1/transactions/${enc(id)}/activity`, ActivityEntrySchema, q),
       market: (id: string) => get(`/v1/transactions/${enc(id)}/market`, TransactionMarketSchema),
       repayments: {
         list: (id: string, q: PageParams = {}) =>
           list(`/v1/transactions/${enc(id)}/repayments`, RepaymentSchema, q),
-        record: (id: string, body: In<typeof RecordRepaymentRequestSchema>) =>
-          recorded(`/v1/transactions/${enc(id)}/repayments`, RecordedRepaymentSchema, body),
-        reverse: (id: string, repaymentId: string, body: In<typeof ReverseRepaymentRequestSchema>) =>
+        record: (id: string, body: In<typeof RecordRepaymentRequestSchema>, opts?: WriteOptions) =>
+          recorded(`/v1/transactions/${enc(id)}/repayments`, RecordedRepaymentSchema, body, opts),
+        reverse: (
+          id: string,
+          repaymentId: string,
+          body: In<typeof ReverseRepaymentRequestSchema>,
+          opts?: WriteOptions,
+        ) =>
           recorded(
             `/v1/transactions/${enc(id)}/repayments/${enc(repaymentId)}/reversal`,
             RecordedRepaymentSchema,
             body,
+            opts,
           ),
       },
     },

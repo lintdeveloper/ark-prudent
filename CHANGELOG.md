@@ -6,6 +6,18 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-34: `Idempotency-Key` on the money writes (ARK-36)
+
+- **Added: an optional `Idempotency-Key` header** on the five money writes: opening, amending and
+  closing a transaction, and recording and reversing a repayment.
+  - A retry with the same key and request replays the first response (`Idempotent-Replayed: true`)
+    with no second effect.
+  - The same key with a different request is `409 idempotency_key_reused`.
+  - A request that fails does not use up its key.
+  - The key is claimed in the request's own transaction, so it commits or rolls back with the effect.
+- **Added: `{ idempotencyKey }`** on the TypeScript client's five money methods.
+- **Changed:** the `idempotency_key_reused` message now covers both the reference and the key.
+
 ### S1/session-33: list paging and the portals' acceptance (ARK-27, ARK-28, ARK-29)
 
 - **Added: on-screen paging on every list.** Transactions, reports, alerts, recommendations,

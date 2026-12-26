@@ -81,7 +81,10 @@ export const ERROR_CATALOGUE = {
   },
   not_found: { status: 404, message: 'Not found.' },
   reference_taken: { status: 409, message: 'That reference is already used.' },
-  idempotency_key_reused: { status: 409, message: 'That reference was already used with different details.' },
+  idempotency_key_reused: {
+    status: 409,
+    message: 'That reference or Idempotency-Key was already used for a different request.',
+  },
   idempotency_in_progress: {
     status: 409,
     message: 'This request is still being processed. Try again shortly.',
