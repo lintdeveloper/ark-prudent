@@ -36,5 +36,7 @@ describe('writeHeartbeat', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+    // 400 atomic rewrites: well under a second alone, but a full parallel build slowed it past the
+    // 5 s default (S1/session-35). What it proves is about ordering, not speed.
+  }, 30_000);
 });

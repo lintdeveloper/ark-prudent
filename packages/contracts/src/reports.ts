@@ -82,7 +82,7 @@ export const UpdateReportRequestSchema = z
      * report has changed since, the update is refused `report_changed` (409) and nothing is written,
      * so two people editing one draft cannot silently overwrite each other (read, change, write).
      */
-    expectedUpdatedAt: TimestampSchema.optional(),
+    expectedUpdatedAt: z.iso.datetime({ offset: true }).max(40).optional(),
   })
   .strict()
   .refine((r) => Object.keys(r).some((k) => k !== 'expectedUpdatedAt'), { message: 'nothing to change' });

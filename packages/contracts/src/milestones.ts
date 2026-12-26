@@ -26,7 +26,8 @@ export type MilestoneKind = (typeof MILESTONE_KINDS)[number];
 export const MILESTONE_STATUSES = ['upcoming', 'overdue', 'achieved', 'cancelled'] as const;
 export type MilestoneStatus = (typeof MILESTONE_STATUSES)[number];
 
-const text = (max: number) => z.string().trim().min(1).max(max);
+// The bound applies to the input as sent, before trimming, so it bounds the request too.
+const text = (max: number) => z.string().max(max).trim().min(1);
 const common = {
   title: text(160),
   description: text(2000).optional(),

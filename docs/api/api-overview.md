@@ -369,7 +369,7 @@ Every response except `/health/*`:
 | `transaction_open_work`             | 409    | A milestone, report or recommendation is still open (counts in `meta`)           |
 | `invitation_unavailable`            | 410    | The invitation link is used, revoked, expired or unknown                         |
 | `reset_link_unavailable`            | 410    | The reset link is used, expired or unknown                                       |
-| `payload_too_large`                 | 413    | The upload is larger than 10 MB                                                  |
+| `payload_too_large`                 | 413    | The body is over its route's limit (`meta.limitBytes`), or the upload over 10 MB |
 | `unsupported_media_type`            | 415    | The file is not a PDF, JPEG, PNG or WebP (judged by its bytes)                   |
 | `invalid_party`                     | 422    | An organization id is not an active organization of the right type               |
 | `role_mismatch_type`                | 422    | The role does not fit the organization's type                                    |
@@ -419,6 +419,18 @@ Every response except `/health/*`:
   - Concurrent requests with one key apply once.
   - Keys are per tenant and are not yet expired.
 - **Business references still apply.** A repayment or reversal re-sent with the same `reference` returns the original, as before.
+
+**Request bodies (ADR-038, ARK-39)**
+
+- **Format.** Write routes take JSON (`application/json`). A form, text or multipart body is
+  `415 unsupported_media_type`. Evidence upload is the one multipart route.
+- **Limits, per route:**
+  - 32 KiB by default;
+  - 1 MiB for creating or updating a report, which holds up to 50 findings.
+- **Escaping is covered.** Each limit allows for every character being sent as a `\uXXXX` escape.
+- **Over the limit** is `413 payload_too_large` with `meta.limitBytes`. Each limit covers the
+  largest body its schema accepts.
+- **Signed-out callers.** A protected route refuses them before reading the body.
 
 **Versioning:** URL major version (`/v1`).
 

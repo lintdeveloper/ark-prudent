@@ -61,12 +61,14 @@ export type ChangeMembershipRequest = z.infer<typeof ChangeMembershipRequestSche
 export const REGISTRATION_TYPES = ['RC', 'BN', 'IT', 'LLP', 'LP'] as const;
 export type RegistrationType = (typeof REGISTRATION_TYPES)[number];
 
-const text = (max: number) => z.string().trim().min(1).max(max);
+// The bound applies to the input as sent, before trimming, so it bounds the request too.
+const text = (max: number) => z.string().max(max).trim().min(1);
 const CountrySchema = z.string().regex(/^[A-Z]{2}$/, 'an ISO 3166 two-letter country code');
 const PREFIX = /^(RC|BN|IT|LLP|LP)[\s-]*/i;
 /** The CAC number as the register prints it, digits only; a pasted "RC 1234567" is accepted. */
 const RegistrationNumberSchema = z
   .string()
+  .max(40)
   .trim()
   .refine((v) => /^[0-9]{1,8}$/.test(v.replace(PREFIX, '').replace(/\s+/g, '')), 'up to 8 digits');
 /** The number without its prefix. */

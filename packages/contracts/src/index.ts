@@ -2,6 +2,7 @@ export * from './canonical-json';
 export * from './events';
 export * from './health';
 export * from './http';
+export * from './body-size';
 export * from './market';
 export * from './milestones';
 export * from './primitives';

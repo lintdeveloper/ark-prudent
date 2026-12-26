@@ -14,10 +14,14 @@ const BIGINT_MAX = 9_223_372_036_854_775_807n;
 const INVALID_AMOUNT = { params: { fieldCode: 'invalid_amount' } } as const;
 
 /** A money amount on the wire: kobo, as a string of digits. JSON numbers are refused. */
-export const MoneySchema = z.custom<string>((v) => typeof v === 'string' && AMOUNT_PATTERN.test(v), {
-  message: 'must be a whole number of kobo, sent as a string of digits',
-  ...INVALID_AMOUNT,
-});
+export const MoneySchema = z
+  .custom<string>((v) => typeof v === 'string' && AMOUNT_PATTERN.test(v), {
+    message: 'must be a whole number of kobo, sent as a string of digits',
+    ...INVALID_AMOUNT,
+  })
+  // A custom check has no JSON Schema of its own; this states the shape for OpenAPI and for
+  // maxJsonBodyBytes, which sizes request bodies from the contract.
+  .meta({ type: 'string', pattern: AMOUNT_PATTERN.source });
 /** A money INPUT: a positive amount the database can store. */
 export const PositiveMoneySchema = MoneySchema.refine((v) => BigInt(v) > 0n && BigInt(v) <= BIGINT_MAX, {
   message: 'must be greater than zero and at most 9223372036854775807 kobo',
