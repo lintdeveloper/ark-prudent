@@ -6,6 +6,28 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-40: the demo deployment (ARK-30)
+
+- **Added: a single-host deployment** (`infrastructure/deployment/single-host`). It runs the API,
+  worker, three portals and PostgreSQL 17 as one Compose stack behind an existing Traefik, which
+  issues the certificates. It keeps the deployed rules of ADR-036 and ADR-037:
+  - PostgreSQL accepts TLS only and is verified by name (`sslmode=verify-full`, its own CA);
+  - migrations run as a non-superuser owner;
+  - secrets are generated on the host;
+  - HSTS is set at the edge.
+
+  PostgreSQL sits on a network with no internet route. The API and portals share the proxy's
+  network, which does have one; the runbook says so. Secrets live outside the source tree and are
+  excluded from every Docker build context. ADR-019 is amended; production hosting stays open.
+
+- **Added: `Dockerfile.tools`**, the image for a deployment's one-off jobs: migrations, the demo
+  seed, demo credentials and the demo history. pnpm is fetched at build time, because the jobs run
+  with no internet route.
+- **Added: the demo history on a deployed demo tenant.** `pnpm db:story -- --deployed-demo
+--credentials <file>` signs each demo account in with its own password from `demo:credentials`
+  (ARK-32), instead of refusing every deployed database. Without `--deployed-demo` a deployed
+  database is still refused, and the shared `SEED_PASSWORD` is never used there.
+
 ### S1/session-37: dependency advisories and an SBOM per build (ARK-42)
 
 - **Fixed: two high-severity advisories in production dependencies.** Both came in through the

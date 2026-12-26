@@ -16,8 +16,11 @@ export type SampleUserKey = (typeof SAMPLE_USERS)[number]['key'];
 
 export type HistoryOptions = {
   apiUrl: string;
-  /** SEED_PASSWORD: every sample account's password. */
-  password: string;
+  /**
+   * Every sample account's password: SEED_PASSWORD in development and test, or, on a deployed demo
+   * tenant, each account's own password from the `demo:credentials` file.
+   */
+  password: string | ((person: SampleUserKey) => string);
   /** SEED_EMAIL_DOMAIN: the domain the sample accounts sign in with. */
   emailDomain: string;
   log?: (line: string) => void;
@@ -98,7 +101,7 @@ export async function writeSampleHistory(options: HistoryOptions): Promise<Histo
     const mailbox = SAMPLE_USERS.find((u) => u.key === key)!.mailbox;
     const session = await client().auth.signIn({
       email: `${mailbox}@${options.emailDomain}`,
-      password: options.password,
+      password: typeof options.password === 'string' ? options.password : options.password(key),
     });
     const api = options.intercept ? options.intercept(client(session.token), key) : client(session.token);
     sessions.set(key, api);

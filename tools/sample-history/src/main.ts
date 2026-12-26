@@ -1,16 +1,27 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { writeSampleHistory } from './history';
+import { historyPasswords } from './passwords';
 
 // `pnpm db:story`: write the sample book's monitoring history through the running API, after
-// `pnpm db:seed`. Development and test only, like the seed it continues; a second run changes nothing.
+// `pnpm db:seed`; a second run changes nothing. Development and test sign in with SEED_PASSWORD. A
+// deployed demo tenant: `pnpm db:story -- --deployed-demo --credentials <file>`, after
+// `db:seed -- --deployed-demo` and `demo:credentials`, signing each account in with its own password.
 config({ path: ['.env', '../../.env'], quiet: true });
 
 async function main(): Promise<void> {
-  const env = process.env.APP_ENV ?? 'development';
-  if (!['development', 'test'].includes(env))
-    throw new Error(`refusing to write sample history with APP_ENV=${env}`);
-  const password = process.env.SEED_PASSWORD;
-  if (!password) throw new Error('SEED_PASSWORD is not set: the sample accounts cannot sign in without it');
+  const at = process.argv.indexOf('--credentials');
+  const file = at === -1 ? undefined : process.argv[at + 1];
+  const password = historyPasswords({
+    env: process.env.APP_ENV ?? 'development',
+    deployedDemo: process.argv.includes('--deployed-demo'),
+    seedPassword: process.env.SEED_PASSWORD,
+    credentials:
+      file === undefined
+        ? undefined
+        : readFileSync(resolve(process.env.INIT_CWD ?? process.cwd(), file), 'utf8'),
+  });
   const apiUrl = process.env.PRUDENT_API_URL ?? 'http://localhost:3100';
   const result = await writeSampleHistory({
     apiUrl,

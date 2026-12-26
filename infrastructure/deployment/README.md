@@ -1,6 +1,6 @@
 # Deployment
 
-Each application produces its own artefact and is deployed on its own. **Hosting targets are not decided** (decision ADR-019), so nothing here provisions infrastructure.
+Each application produces its own artefact and is deployed on its own. **The production hosting target is not decided** (ADR-019). The assessment demo runs on one host: see [single-host/README.md](single-host/README.md).
 
 | App                                                    | Artefact                                                  | How it is built                                                                               | Runtime contract                                                                                                                                                                  |
 | ------------------------------------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

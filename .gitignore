@@ -23,3 +23,6 @@ demo-credentials*.txt
 
 # CycloneDX SBOMs written by `pnpm sbom:build` (ARK-42): build output, archived by CI
 sbom/
+
+# Deployment secrets, written on the host by generate-secrets.sh
+infrastructure/deployment/single-host/secrets/
