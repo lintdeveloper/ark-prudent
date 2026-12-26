@@ -59,6 +59,30 @@ describe('createPrudentApi', () => {
     expect(r).toEqual({ data: repayment, replayed: true });
   });
 
+  it('sends an Idempotency-Key only when one is given, on each money write', async () => {
+    const tx = { id: ID };
+    const { api: a, fetchMock } = api(() => ok(tx));
+    const keyOf = (i: number) => new Headers(fetchMock.mock.calls[i]![1]!.headers).get('idempotency-key');
+    await a.transactions.close(ID, { reason: 'Repaid in full' }).catch(() => undefined);
+    await a.transactions
+      .close(ID, { reason: 'Repaid in full' }, { idempotencyKey: 'k-close' })
+      .catch(() => undefined);
+    await a.transactions
+      .amend(
+        ID,
+        { kind: 'correction', reason: 'typo', changes: { unit: 'tonne' } },
+        { idempotencyKey: 'k-amend' },
+      )
+      .catch(() => undefined);
+    await a.transactions.repayments
+      .record(ID, { amount: '1', receivedOn: '2026-12-20', reference: 'R' }, { idempotencyKey: 'k-rec' })
+      .catch(() => undefined);
+    await a.transactions.repayments
+      .reverse(ID, ID, { reference: 'V', reason: 'bounced' }, { idempotencyKey: 'k-rev' })
+      .catch(() => undefined);
+    expect([0, 1, 2, 3, 4].map(keyOf)).toEqual([null, 'k-close', 'k-amend', 'k-rec', 'k-rev']);
+  });
+
   it('downloads evidence as bytes with its stored file name', async () => {
     const { api: a } = api(
       () =>

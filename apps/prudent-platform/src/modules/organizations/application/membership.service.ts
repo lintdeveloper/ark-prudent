@@ -9,6 +9,7 @@ import {
   tenantScope,
   withTenantTx,
 } from '@ark-prudent/database';
+import { idempotent } from '../../../application/idempotency';
 import { DATABASE } from '../../../infrastructure/database.module';
 import { ApiException } from '../../../infrastructure/api-exception';
 import { type Member, type MembershipRow, evaluateMembership } from '../domain/membership';
@@ -33,7 +34,8 @@ export class MembershipService {
       const member = await this.lookup(tx, actor);
       const scope = organizationScope(tenant, member.organization.id);
       await setOrganizationContext(tx, scope);
-      return fn(tx, { member, scope });
+      // A request's Idempotency-Key is claimed here, in the transaction its effect commits in (ADR-009).
+      return idempotent(tx, tenant, () => fn(tx, { member, scope }));
     });
   }
 

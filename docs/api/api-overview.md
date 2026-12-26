@@ -354,7 +354,7 @@ Every response except `/health/*`:
 | `membership_inactive`               | 403    | The membership, user or organization is not active now                           |
 | `not_found`                         | 404    | No such resource or route, or one the caller may not see                         |
 | `reference_taken`                   | 409    | The reference is already used (transaction or repayment)                         |
-| `idempotency_key_reused`            | 409    | The reference was used with different details                                    |
+| `idempotency_key_reused`            | 409    | The reference or `Idempotency-Key` was used for a different request              |
 | `idempotency_in_progress`           | 409    | The same request is still running (retryable)                                    |
 | `already_member`                    | 409    | The email already belongs to someone in this workspace                           |
 | `invitation_pending`                | 409    | The email already has a pending invitation                                       |
@@ -406,8 +406,19 @@ Every response except `/health/*`:
 
 **Idempotency**
 
-- The persistence layer is implemented: tenant + key scope, request hash, replay, conflict and lease.
-- The `Idempotency-Key` HTTP header is not handled yet. The two writes that exist are idempotent by their business `reference` (ADR-009).
+- **`Idempotency-Key` on the money writes (ADR-009, ARK-36).** These five routes take an optional `Idempotency-Key` header of 1–128 visible ASCII characters:
+  - `POST /v1/transactions`;
+  - `POST /v1/transactions/:id/amendments`;
+  - `POST /v1/transactions/:id/repayments`;
+  - `POST /v1/transactions/:id/repayments/:repaymentId/reversal`;
+  - `POST /v1/transactions/:id/close`.
+- **How a key behaves:**
+  - A retry with the same key and the same request (verb, path, query, caller and body) returns the first response, with its original status and `Idempotent-Replayed: true`, and has no second effect.
+  - The same key with any other request is `409 idempotency_key_reused`. A malformed key is `400 validation_failed`.
+  - A request that fails does not use up its key.
+  - Concurrent requests with one key apply once.
+  - Keys are per tenant and are not yet expired.
+- **Business references still apply.** A repayment or reversal re-sent with the same `reference` returns the original, as before.
 
 **Versioning:** URL major version (`/v1`).
 
