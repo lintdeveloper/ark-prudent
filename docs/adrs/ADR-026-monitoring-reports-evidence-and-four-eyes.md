@@ -1,6 +1,7 @@
 # ADR-026: Monitoring reports are reviewed by a second person, never changed once published, and backed by hashed evidence
 
-**Status:** Accepted — built in S1/session-10 and merged to develop (PR #5); not deployed yet; amended by ADR-032
+**Status:** Accepted — built in S1/session-10 and merged to develop (PR #5); not deployed yet; amended by ADR-032; `contributors` in the response (S1/session-23, not merged)
+**Extended in S1/session-23 (not merged):** the report response now carries `contributors` (§2), so a portal can withhold "Publish" from them rather than let the API refuse it. No change to who is recorded or to the rule.
 **Amended by ADR-032:** evidence may live in a private S3-compatible bucket, Cloudflare R2 deployed — the §Deployment constraint holds only for `EVIDENCE_STORAGE=disk`, still the default.
 **Date:** 2026-12-28 · **Session:** S1/session-10
 **Supersedes / amends:** — Builds on ADR-023 (record-level access) and ADR-025 (aggregates whose
@@ -45,6 +46,8 @@ events are the audit entries).
    database also keeps the contributor list complete, so that check means what it says: the submitter
    must be a contributor (`monitoring_reports_submitter_contributed`), and evidence is refused unless
    its uploader is one (trigger `monitoring_evidence_uploader_contributed`).
+   The list is returned to Prudent as `contributors` (people, in the order they first contributed;
+   S1/session-23) and is empty for investors and investees, like the return remarks.
 3. **Publishing is an attestation**: the publisher states `issuesFound` (true or false), recorded with
    who and when.
 4. **Returning requires remarks.** They are visible to Prudent only (row-level security).
