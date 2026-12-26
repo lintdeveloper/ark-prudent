@@ -1,4 +1,4 @@
-import { OrganizationsScreen } from '@ark-prudent/portal-kit';
+import { OrganizationsScreen } from '@ark-prudent/portal-kit/screens';
 
 export const metadata = { title: 'Organisations' };
 

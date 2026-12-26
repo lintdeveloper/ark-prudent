@@ -1,4 +1,4 @@
-import { PORTALS } from '@ark-prudent/portal-kit';
+import { PORTALS } from '@ark-prudent/portal-kit/portals';
 import { PORTAL_THEME_ATTRIBUTES } from '@ark-prudent/ui';
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';

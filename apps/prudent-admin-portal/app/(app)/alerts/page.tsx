@@ -1,4 +1,4 @@
-import { AlertsScreen } from '@ark-prudent/portal-kit';
+import { AlertsScreen } from '@ark-prudent/portal-kit/screens';
 import { PORTAL } from '../../../lib/portal';
 
 export const metadata = { title: 'Alerts' };

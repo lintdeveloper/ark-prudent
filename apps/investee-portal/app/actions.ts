@@ -1,6 +1,6 @@
 'use server';
 
-import { formActions } from '@ark-prudent/portal-kit';
+import { formActions } from '@ark-prudent/portal-kit/actions';
 import { PORTAL } from '../lib/portal';
 
 // The only change an investee makes: its own contact details. Next checks each call's Origin.

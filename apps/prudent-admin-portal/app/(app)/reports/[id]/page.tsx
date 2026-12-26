@@ -1,4 +1,4 @@
-import { ReportScreen } from '@ark-prudent/portal-kit';
+import { ReportScreen } from '@ark-prudent/portal-kit/screens';
 import { PORTAL } from '../../../../lib/portal';
 import * as actions from '../../../actions';
 

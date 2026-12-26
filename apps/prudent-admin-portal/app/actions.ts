@@ -1,6 +1,6 @@
 'use server';
 
-import { formActions } from '@ark-prudent/portal-kit';
+import { formActions } from '@ark-prudent/portal-kit/actions';
 import { PORTAL } from '../lib/portal';
 
 // Every change Prudent staff make from this portal. Next checks each call's Origin; the data layer

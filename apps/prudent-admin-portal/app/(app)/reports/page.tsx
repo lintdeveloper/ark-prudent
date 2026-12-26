@@ -1,4 +1,4 @@
-import { ReportsScreen } from '@ark-prudent/portal-kit';
+import { ReportsScreen } from '@ark-prudent/portal-kit/screens';
 import { PORTAL } from '../../../lib/portal';
 
 export const metadata = { title: 'Reports' };

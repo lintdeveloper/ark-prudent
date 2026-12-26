@@ -1,4 +1,4 @@
-import { InvestorOverview } from '@ark-prudent/portal-kit';
+import { InvestorOverview } from '@ark-prudent/portal-kit/screens';
 
 export const metadata = { title: 'Overview' };
 

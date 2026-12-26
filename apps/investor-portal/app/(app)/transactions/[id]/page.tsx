@@ -1,4 +1,4 @@
-import { TransactionScreen } from '@ark-prudent/portal-kit';
+import { TransactionScreen } from '@ark-prudent/portal-kit/screens';
 import { PORTAL } from '../../../../lib/portal';
 
 export const metadata = { title: 'Transaction' };
