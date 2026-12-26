@@ -1,21 +1,58 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createDatabaseClient, sampleUserEmail, seedSampleData } from '@ark-prudent/database';
 import { REPO_ROOT, type Started, httpOk, startProcess, waitFor } from './processes';
+import { RUN_PASSWORD, runPasswordHash } from './session';
 
 /**
- * Each portal is started from its STANDALONE output (the deployable artefact), alone, against a
- * running prudent-platform: proof that the portals are independently runnable and that
- * portal -> API communication works through the shared api-client.
+ * Each portal is started from its STANDALONE output (the deployable artefact), alone, and driven
+ * over HTTP the way a browser drives it: the proxy turns a visitor away, the sign-in handler seals
+ * a session cookie, and the next request with that cookie renders the member's own dashboard.
+ *
+ * Two modes (ADR-018). `demo` serves the sample book with no password, so it is driven end to end.
+ * `api` signs in through the real API: proof that portal → API communication works through the
+ * shared api-client. Its pages' data source is wired in the integration session, so in that mode
+ * this suite stops at the session the API issued.
  */
 const API_PORT = 3192;
+const API = `http://127.0.0.1:${API_PORT}`;
 const PORTALS = [
-  { name: 'prudent-admin-portal', title: 'Prudent Admin Portal', port: 3193 },
-  { name: 'investor-portal', title: 'Investor Portal', port: 3194 },
-  { name: 'investee-portal', title: 'Investee Portal', port: 3195 },
-];
+  {
+    name: 'prudent-admin-portal',
+    title: 'Prudent Admin Portal',
+    port: 3193,
+    persona: 'admin',
+    dashboard: 'Ready for you to verify',
+    other: 'investor-a',
+  },
+  {
+    name: 'investor-portal',
+    title: 'Investor Portal',
+    port: 3194,
+    persona: 'investor-a',
+    dashboard: 'Your book',
+    other: 'alpha-user',
+  },
+  {
+    name: 'investee-portal',
+    title: 'Investee Portal',
+    port: 3195,
+    persona: 'alpha-user',
+    dashboard: 'Your financing',
+    other: 'admin',
+  },
+] as const;
 
+const owner = createDatabaseClient({
+  connectionString: process.env.MIGRATION_DATABASE_URL!,
+  applicationName: 'e2e-owner',
+});
+const T = randomUUID();
 let api: Started;
+
 beforeAll(async () => {
+  await seedSampleData(owner, T, `e2e-portal-${T.slice(0, 8)}`, { passwordHash: await runPasswordHash() });
   api = startProcess('apps/prudent-platform/dist/main.js', {
     APP_ENV: 'test',
     PORT: String(API_PORT),
@@ -23,43 +60,163 @@ beforeAll(async () => {
     DATABASE_URL: process.env.DATABASE_URL,
     AUTH_DATABASE_URL: process.env.AUTH_DATABASE_URL,
     AUTH_SECRET: 'e2e-portal-secret-0123456789abcdefghijklmnopq',
+    AUTH_RATE_LIMIT_PER_IP: '10000',
   });
-  await waitFor(httpOk(`http://127.0.0.1:${API_PORT}/health/live`), 'API');
+  await waitFor(httpOk(`${API}/health/live`), 'API');
 });
 afterAll(async () => {
-  await api.stop();
+  expect(await api.stop()).toBe(0);
+  await owner.$disconnect();
 });
 
-describe.each(PORTALS)('$name (standalone build)', ({ name, title, port }) => {
+function startPortal(name: string, port: number, data: 'demo' | 'api'): Started {
   const entry = `apps/${name}/.next/standalone/apps/${name}/server.js`;
+  if (!existsSync(`${REPO_ROOT}/${entry}`)) throw new Error(`${entry} missing: run \`pnpm build\``);
+  return startProcess(entry, {
+    APP_ENV: 'test',
+    PORT: String(port),
+    HOSTNAME: '127.0.0.1',
+    PRUDENT_API_URL: API,
+    PORTAL_DATA: data,
+  });
+}
+
+/** A form POST from the portal's own origin, as its sign-in page sends it; redirects are not followed. */
+const signIn = (origin: string, fields: Record<string, string>, withOrigin = true) =>
+  fetch(`${origin}/auth/sign-in`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: withOrigin ? { origin } : {},
+    body: new URLSearchParams(fields),
+  });
+
+/** The sealed session cookie a response sets, as `name=value`, or undefined. */
+const sessionCookie = (res: Response) =>
+  res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0]!)
+    .find((c) => c.startsWith('__session=') && c.length > '__session='.length);
+
+describe.each(PORTALS)(
+  '$name, demo mode (standalone build)',
+  ({ name, title, port, persona, dashboard, other }) => {
+    const origin = `http://127.0.0.1:${port}`;
+    let portal: Started;
+
+    beforeAll(async () => {
+      portal = startPortal(name, port, 'demo');
+      await waitFor(httpOk(`${origin}/api/health`), name);
+    });
+    afterAll(async () => {
+      await portal.stop();
+    });
+
+    it('serves its own liveness endpoint', async () => {
+      const res = await fetch(`${origin}/api/health`);
+      expect(await res.json()).toMatchObject({ status: 'ok', service: name });
+    });
+
+    it('sends a visitor without a session to sign in, and renders that page framed by nobody', async () => {
+      const home = await fetch(`${origin}/`, { redirect: 'manual' });
+      expect([307, 308]).toContain(home.status);
+      expect(new URL(home.headers.get('location')!, origin).pathname).toBe('/sign-in');
+
+      const page = await fetch(`${origin}/sign-in`);
+      expect(page.status).toBe(200);
+      expect(page.headers.get('x-frame-options')).toBe('DENY');
+      expect(await page.text()).toContain(title);
+    });
+
+    it('signs a person of its own kind in and renders their dashboard', async () => {
+      const res = await signIn(origin, { persona });
+      expect(res.status).toBe(303);
+      expect(res.headers.get('location')).toBe('/');
+      const cookie = sessionCookie(res);
+      expect(cookie).toBeDefined();
+
+      const home = await fetch(`${origin}/`, { headers: { cookie: cookie! }, redirect: 'manual' });
+      expect(home.status).toBe(200);
+      expect(await home.text()).toContain(dashboard);
+    });
+
+    it('refuses a person of another kind, and a sign-in posted from another origin, with no session', async () => {
+      const wrong = await signIn(origin, { persona: other });
+      expect(wrong.status).toBe(303);
+      expect(wrong.headers.get('location')).toBe('/sign-in?error=wrong_portal');
+      expect(sessionCookie(wrong)).toBeUndefined();
+
+      const forged = await signIn(origin, { persona }, false);
+      expect(forged.headers.get('location')).toBe('/sign-in?error=origin');
+      expect(sessionCookie(forged)).toBeUndefined();
+    });
+
+    it('does not take a forged cookie for a session', async () => {
+      const home = await fetch(`${origin}/`, {
+        headers: { cookie: '__session=demo:admin' },
+        redirect: 'manual',
+      });
+      expect([303, 307, 308]).toContain(home.status);
+      expect(new URL(home.headers.get('location')!, origin).pathname).toBe('/sign-in');
+    });
+  },
+);
+
+describe('prudent-admin-portal, api mode: sign-in through the API', () => {
+  const port = 3216;
+  const origin = `http://127.0.0.1:${port}`;
   let portal: Started;
 
   beforeAll(async () => {
-    if (!existsSync(`${REPO_ROOT}/${entry}`)) throw new Error(`${entry} missing: run \`pnpm build\``);
-    portal = startProcess(entry, {
-      APP_ENV: 'test',
-      PORT: String(port),
-      HOSTNAME: '127.0.0.1',
-      PRUDENT_API_URL: `http://127.0.0.1:${API_PORT}`,
-    });
-    await waitFor(httpOk(`http://127.0.0.1:${port}/api/health`), name);
+    portal = startPortal('prudent-admin-portal', port, 'api');
+    await waitFor(httpOk(`${origin}/api/health`), 'prudent-admin-portal (api)');
   });
   afterAll(async () => {
     await portal.stop();
   });
 
-  it('serves its own liveness endpoint', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/health`);
-    expect(await res.json()).toMatchObject({ status: 'ok', service: name });
+  it('admits Prudent staff with the session the API issued', async () => {
+    const res = await signIn(origin, {
+      email: sampleUserEmail(T, 'prudent-admin'),
+      password: RUN_PASSWORD,
+    });
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/');
+    expect(sessionCookie(res)).toBeDefined();
   });
 
-  it('renders its shell and reports the platform as operational via the API', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('x-frame-options')).toBe('DENY');
-    const html = await res.text();
-    expect(html).toContain(title);
-    expect(html).toContain('Operational');
-    expect(html).toContain('Database: <!-- -->up');
+  it('turns away a wrong password, and an investor, without a session', async () => {
+    const bad = await signIn(origin, { email: sampleUserEmail(T, 'prudent-admin'), password: 'not-it' });
+    expect(bad.headers.get('location')).toBe('/sign-in?error=invalid_credentials');
+    expect(sessionCookie(bad)).toBeUndefined();
+
+    // The API accepts the investor's password; the portal asks who they are and signs them out again.
+    const investor = await signIn(origin, {
+      email: sampleUserEmail(T, 'investor-a'),
+      password: RUN_PASSWORD,
+    });
+    expect(investor.headers.get('location')).toBe('/sign-in?error=wrong_portal');
+    expect(sessionCookie(investor)).toBeUndefined();
+  });
+
+  it('never accepts a demo session in api mode', async () => {
+    // A real demo session, sealed by the demo-mode portal of the same app with the same local secret.
+    const demo = startPortal('prudent-admin-portal', 3217, 'demo');
+    try {
+      await waitFor(httpOk('http://127.0.0.1:3217/api/health'), 'prudent-admin-portal (demo)');
+      const cookie = sessionCookie(
+        await fetch('http://127.0.0.1:3217/auth/sign-in', {
+          method: 'POST',
+          redirect: 'manual',
+          headers: { origin: 'http://127.0.0.1:3217' },
+          body: new URLSearchParams({ persona: 'admin' }),
+        }),
+      );
+      expect(cookie).toBeDefined();
+      const home = await fetch(`${origin}/`, { headers: { cookie: cookie! }, redirect: 'manual' });
+      expect([303, 307, 308]).toContain(home.status);
+      expect(new URL(home.headers.get('location')!, origin).pathname).toBe('/auth/expired');
+    } finally {
+      await demo.stop();
+    }
   });
 });
