@@ -1,6 +1,20 @@
 import { allPages, type createPrudentApi, PrudentApiError } from '@ark-prudent/api-client';
-import { ERROR_CODES, type ErrorCode, MAX_PER_PAGE, type Transaction } from '@ark-prudent/contracts';
-import type { ActionResult, ActivityView, PortalData, Viewer } from '../types.js';
+import {
+  ERROR_CODES,
+  type ErrorCode,
+  type Finding as MonitoringReportFinding,
+  MAX_PER_PAGE,
+  type Transaction,
+} from '@ark-prudent/contracts';
+import type {
+  ActionResult,
+  ActivityView,
+  FindingView,
+  PortalData,
+  ReportContentInput,
+  ReportLink,
+  Viewer,
+} from '../types.js';
 import {
   activityView,
   alertView,
@@ -85,8 +99,56 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
     return counts;
   };
 
-  const supersededReference = async (id: string | null) =>
-    id ? ((await orMissing(api.reports.get(id)))?.reference ?? null) : null;
+  /** Another revision, from those already read or else from the API; null when it is not visible. */
+  const linkTo = async (
+    id: string | null,
+    known: ReadonlyMap<string, ReportLink> = new Map(),
+  ): Promise<ReportLink | null> => {
+    if (!id) return null;
+    const hit = known.get(id);
+    if (hit) return hit;
+    const r = await orMissing(api.reports.get(id));
+    return r ? { id: r.id, reference: r.reference, revision: r.revision } : null;
+  };
+  const links = async (
+    r: { supersedesReportId: string | null; supersededByReportId: string | null },
+    known?: ReadonlyMap<string, ReportLink>,
+  ) => ({
+    supersedes: await linkTo(r.supersedesReportId, known),
+    supersededBy: await linkTo(r.supersededByReportId, known),
+  });
+
+  /** The API's report content from what the form gave. */
+  const content = (input: ReportContentInput) => ({
+    periodStart: input.periodStart,
+    periodEnd: input.periodEnd,
+    visitDates: input.visitDates,
+    siteLocation: input.siteLocation,
+    summary: input.summary,
+    verifiedVolume: input.verifiedVolume,
+  });
+
+  /** A finding as the API takes it: absent optional fields left out rather than sent as null. */
+  const findingBody = (f: FindingView) => ({
+    category: f.category,
+    severity: f.severity,
+    note: f.note,
+    ...(f.declaredQuantity !== null ? { declaredQuantity: f.declaredQuantity } : {}),
+    ...(f.verifiedQuantity !== null ? { verifiedQuantity: f.verifiedQuantity } : {}),
+    ...(f.unit !== null ? { unit: f.unit } : {}),
+    ...(f.condition !== null ? { condition: f.condition } : {}),
+  });
+  const sameFinding = (a: FindingView, b: FindingView) =>
+    JSON.stringify(findingBody(a)) === JSON.stringify(findingBody(b));
+  const asFinding = (f: MonitoringReportFinding): FindingView => ({
+    category: f.category,
+    severity: f.severity,
+    note: f.note,
+    declaredQuantity: f.declaredQuantity ?? null,
+    verifiedQuantity: f.verifiedQuantity ?? null,
+    unit: f.unit ?? null,
+    condition: f.condition ?? null,
+  });
 
   return {
     async portfolio() {
@@ -121,23 +183,17 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
           cursor,
         }),
       );
-      const byId = new Map(list.map((r) => [r.id, r.reference]));
+      const known = new Map(
+        list.map((r) => [r.id, { id: r.id, reference: r.reference, revision: r.revision }]),
+      );
       return Promise.all(
-        list.map(async (r) =>
-          reportView(
-            r,
-            await ref(r.transactionId),
-            r.supersedesReportId
-              ? (byId.get(r.supersedesReportId) ?? (await supersededReference(r.supersedesReportId)))
-              : null,
-          ),
-        ),
+        list.map(async (r) => reportView(r, await ref(r.transactionId), await links(r, known))),
       );
     },
     async report(id) {
       const r = await orMissing(api.reports.get(id));
       if (!r) return undefined;
-      return reportView(r, await ref(r.transactionId), await supersededReference(r.supersedesReportId));
+      return reportView(r, await ref(r.transactionId), await links(r));
     },
     async alerts(filter = {}) {
       const list = filter.transactionId
@@ -280,6 +336,56 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
           findings: [],
         })
         .then((r) => ({ ok: true as const, notice: 'report_created', id: r.id }), refusal);
+    },
+    async updateReport(id, input) {
+      return api.reports
+        .update(id, content(input))
+        .then(() => ({ ok: true as const, notice: 'report_updated' }), refusal);
+    },
+    async amendReport(previousId, input) {
+      const previous = await orMissing(api.reports.get(previousId));
+      if (!previous) return { ok: false, error: 'not_found' };
+      return api.reports
+        .draft(previous.transactionId, {
+          ...content(input),
+          // The correction starts from what was published; the author edits findings on the draft.
+          findings: previous.findings.map((f) => findingBody(asFinding(f))),
+          supersedesReportId: previous.id,
+          amendmentReason: input.amendmentReason,
+        })
+        .then((r) => ({ ok: true as const, notice: 'report_amendment_created', id: r.id }), refusal);
+    },
+    async addFinding(reportId, finding) {
+      const r = await orMissing(api.reports.get(reportId));
+      if (!r) return { ok: false, error: 'not_found' };
+      return api.reports
+        .update(reportId, {
+          findings: [...r.findings.map((f) => findingBody(asFinding(f))), findingBody(finding)],
+          // Refused if someone changed the report since the read above, so their edit is not lost.
+          expectedUpdatedAt: r.updatedAt,
+        })
+        .then(() => ({ ok: true as const, notice: 'finding_added' }), refusal);
+    },
+    async removeFinding(reportId, index, expected) {
+      const r = await orMissing(api.reports.get(reportId));
+      if (!r) return { ok: false, error: 'not_found' };
+      const current = r.findings.map(asFinding);
+      const at = current[index];
+      if (!at || !sameFinding(at, expected)) return { ok: false, error: 'stale_form' };
+      return api.reports
+        .update(reportId, {
+          findings: current.filter((_, i) => i !== index).map(findingBody),
+          expectedUpdatedAt: r.updatedAt,
+        })
+        .then(() => ({ ok: true as const, notice: 'finding_removed' }), refusal);
+    },
+    async attachEvidence(reportId, file, kind) {
+      return api.reports
+        .attachEvidence(reportId, file, file.name, { kind })
+        .then(() => ({ ok: true as const, notice: 'evidence_attached' }), refusal);
+    },
+    async evidenceContent(reportId, evidenceId) {
+      return orMissing(api.reports.evidenceContent(reportId, evidenceId));
     },
     async acknowledgeAlert(id, note) {
       return api.alerts

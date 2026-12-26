@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   isIsoDate,
   parseNaira,
+  readAmendment,
+  readDecimal,
+  readEvidence,
+  readFinding,
+  readReportContent,
+  readShownFinding,
   readContact,
   readNewReport,
   readRecommendation,
@@ -133,4 +139,192 @@ describe('readRequiredText and readContact', () => {
       ok: false,
       error: 'missing_fields',
     }));
+});
+
+const content = (over: Record<string, string> = {}, visits: string[] = ['2026-11-20']) => {
+  const f = form({
+    periodStart: '2026-11-01',
+    periodEnd: '2026-11-30',
+    siteLocation: 'Gombe warehouse',
+    summary: 'Counted 82 t.',
+    verifiedVolume: '82.5',
+    ...over,
+  });
+  for (const v of visits) f.append('visitDate', v);
+  return f;
+};
+
+describe("readDecimal: the API's decimal, up to 3 places", () => {
+  it.each([
+    ['82', '82'],
+    ['1,250.125', '1250.125'],
+    [' 0.5 ', '0.5'],
+  ])('reads %j as %j', (input, out) => expect(readDecimal(input)).toBe(out));
+  it.each(['-1', '1.2345', '1e3', 'abc', '.5'])('refuses %j', (input) =>
+    expect(readDecimal(input)).toBeUndefined(),
+  );
+});
+
+describe('readReportContent', () => {
+  it('reads the content, merging and ordering the visit dates and skipping blanks', () => {
+    expect(readReportContent(content({}, ['2026-11-20', '', '2026-11-05', '2026-11-20']))).toEqual({
+      ok: true,
+      value: {
+        periodStart: '2026-11-01',
+        periodEnd: '2026-11-30',
+        visitDates: ['2026-11-05', '2026-11-20'],
+        siteLocation: 'Gombe warehouse',
+        summary: 'Counted 82 t.',
+        verifiedVolume: '82.5',
+      },
+    });
+  });
+  it('reads a blank volume as not measured, never as zero', () => {
+    const parsed = readReportContent(content({ verifiedVolume: '' }));
+    expect(parsed.ok && parsed.value.verifiedVolume).toBeNull();
+  });
+  it.each([
+    ['no visit', content({}, ['']), 'missing_fields'],
+    ['no summary', content({ summary: '  ' }), 'missing_fields'],
+    ['a date that is not one', content({ periodEnd: '2026-11-31' }), 'invalid_date'],
+    [
+      'a period that ends before it starts',
+      content({ periodStart: '2026-12-01' }, ['2026-12-01']),
+      'invalid_period',
+    ],
+    ['a visit outside the period', content({}, ['2026-12-02']), 'invalid_period'],
+    ['a negative volume', content({ verifiedVolume: '-3' }), 'invalid_volume'],
+    ['a volume with 4 decimals', content({ verifiedVolume: '1.2345' }), 'invalid_volume'],
+  ])('refuses %s', (_, f, error) => expect(readReportContent(f)).toEqual({ ok: false, error }));
+});
+
+describe('readAmendment', () => {
+  it('needs a reason, on top of valid content', () => {
+    expect(readAmendment(content({ supersedesReportId: 'r1', amendmentReason: ' ' }))).toEqual({
+      ok: false,
+      error: 'reason_required',
+    });
+    const parsed = readAmendment(
+      content({ supersedesReportId: 'r1', amendmentReason: 'Weighbridge tickets.' }),
+    );
+    expect(parsed.ok && [parsed.value.previousId, parsed.value.amendmentReason]).toEqual([
+      'r1',
+      'Weighbridge tickets.',
+    ]);
+  });
+});
+
+describe('readFinding', () => {
+  const finding = (over: Record<string, string> = {}) =>
+    form({ 'f.category': 'storage', 'f.severity': 'high', 'f.note': 'Damp north wall.', ...over });
+  it('reads a finding with only its required fields, the rest null', () => {
+    expect(readFinding(finding(), 'f.')).toEqual({
+      ok: true,
+      value: {
+        category: 'storage',
+        severity: 'high',
+        note: 'Damp north wall.',
+        declaredQuantity: null,
+        verifiedQuantity: null,
+        unit: null,
+        condition: null,
+      },
+    });
+  });
+  it('records no unit when there is no quantity: the form pre-fills one, and it would measure nothing', () => {
+    const parsed = readFinding(finding({ 'f.unit': 'tonne' }), 'f.');
+    expect(parsed.ok && parsed.value.unit).toBeNull();
+  });
+  it('reads quantities with their unit', () => {
+    const parsed = readFinding(
+      finding({ 'f.declaredQuantity': '100', 'f.verifiedQuantity': '82', 'f.unit': 't' }),
+      'f.',
+    );
+    expect(
+      parsed.ok && [parsed.value.declaredQuantity, parsed.value.verifiedQuantity, parsed.value.unit],
+    ).toEqual(['100', '82', 't']);
+  });
+  it.each([
+    ['a quantity without a unit', { 'f.verifiedQuantity': '82' }, 'invalid_finding'],
+    ['a category the API does not have', { 'f.category': 'weather' }, 'invalid_finding'],
+    ['a severity the API does not have', { 'f.severity': 'critical' }, 'invalid_finding'],
+    ['no note', { 'f.note': '' }, 'missing_fields'],
+    ['a quantity that is not a decimal', { 'f.verifiedQuantity': 'lots', 'f.unit': 't' }, 'invalid_volume'],
+  ])('refuses %s', (_, over, error) =>
+    expect(readFinding(finding(over), 'f.')).toEqual({ ok: false, error }),
+  );
+  it('reads only its own prefix, so two forms on one page cannot mix', () => {
+    expect(readFinding(form({ category: 'storage', severity: 'high', note: 'x' }), 'f.')).toEqual({
+      ok: false,
+      error: 'missing_fields',
+    });
+  });
+});
+
+describe('readEvidence', () => {
+  const upload = (file: File | null, kind = 'photo') => {
+    const f = form({ kind });
+    if (file) f.set('file', file);
+    return f;
+  };
+  it('reads a file and its kind', () => {
+    const file = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], 'tickets.pdf', {
+      type: 'application/pdf',
+    });
+    const parsed = readEvidence(upload(file, 'document'));
+    expect(parsed.ok && [parsed.value.file.name, parsed.value.kind]).toEqual(['tickets.pdf', 'document']);
+  });
+  it.each([
+    ['no file', null, 'photo', 'file_required'],
+    ['an empty file', new File([], 'empty.pdf', { type: 'application/pdf' }), 'photo', 'file_required'],
+    [
+      'a file over 10 MB',
+      new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'big.pdf', { type: 'application/pdf' }),
+      'photo',
+      'file_too_large',
+    ],
+    [
+      'a type the API refuses',
+      new File(['x'], 'notes.docx', { type: 'application/msword' }),
+      'photo',
+      'file_type_not_allowed',
+    ],
+    [
+      'a kind the API does not have',
+      new File(['x'], 'a.png', { type: 'image/png' }),
+      'selfie',
+      'missing_fields',
+    ],
+  ])('refuses %s', (_, file, kind, error) =>
+    expect(readEvidence(upload(file, kind))).toEqual({ ok: false, error }),
+  );
+});
+
+describe('readShownFinding: the finding as the page showed it, verbatim', () => {
+  it('keeps what the entry rules would refuse, since another client may have written it', () => {
+    const shown = form({
+      'e.category': 'storage',
+      'e.severity': 'low',
+      'e.note': 'Bags stacked.',
+      'e.unit': 'bag',
+      'e.declaredQuantity': '',
+      'e.verifiedQuantity': '123456789012345',
+      'e.condition': '',
+    });
+    expect(readShownFinding(shown, 'e.')).toEqual({
+      ok: true,
+      value: {
+        category: 'storage',
+        severity: 'low',
+        note: 'Bags stacked.',
+        declaredQuantity: null,
+        verifiedQuantity: '123456789012345',
+        unit: 'bag',
+        condition: null,
+      },
+    });
+  });
+  it('is stale when the page sent no finding at all', () => {
+    expect(readShownFinding(form({}), 'e.')).toEqual({ ok: false, error: 'stale_form' });
+  });
 });

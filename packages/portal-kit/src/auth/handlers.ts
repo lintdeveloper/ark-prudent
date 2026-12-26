@@ -270,3 +270,41 @@ export function suspendedHandler(portal: PortalId) {
     return clearSession(seeOther(withQuery('/sign-in', { error: 'membership_inactive' })), env, portal);
   };
 }
+
+/**
+ * One evidence file, as the signed-in person: the portal asks the API with THEIR session, so the
+ * API decides whether they may see it (an investor only a published report's). Served as a download
+ * under a sandbox policy: the bytes were sniffed on upload, but a portal never renders a stored file
+ * inline on its own origin.
+ */
+export function evidenceDownloadHandler(portal: PortalId) {
+  return async function GET(
+    req: NextRequest,
+    ctx: { params: Promise<{ id: string; evidenceId: string }> },
+  ): Promise<NextResponse> {
+    const { id, evidenceId } = await ctx.params;
+    // Resolved as the pages resolve it, but answered as a route: a page's redirect() helper is not
+    // available here, so an unusable session is a 303 to where the page would have sent it.
+    const { outcome } = await sessionOutcome(req, portal, safeReturnTo(req.nextUrl.pathname));
+    if (outcome === undefined)
+      return new NextResponse('The service is unavailable.', {
+        status: 503,
+        headers: { 'cache-control': 'no-store' },
+      });
+    if ('go' in outcome) return seeOther(outcome.go);
+    const file = await outcome.member.data.evidenceContent(id, evidenceId);
+    if (!file)
+      return new NextResponse('Not found.', { status: 404, headers: { 'cache-control': 'no-store' } });
+    return new NextResponse(new Blob([file.bytes as Uint8Array<ArrayBuffer>]), {
+      status: 200,
+      headers: {
+        'content-type': file.contentType,
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName ?? 'evidence')}`,
+        'content-length': String(file.bytes.byteLength),
+        'cache-control': 'private, no-store',
+        'content-security-policy': "sandbox; default-src 'none'",
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  };
+}

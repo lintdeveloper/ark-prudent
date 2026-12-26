@@ -18,6 +18,7 @@ import type {
   MilestoneView,
   OrganizationView,
   PersonView,
+  ReportLink,
   RecommendationView,
   RepaymentView,
   ReportView,
@@ -114,7 +115,11 @@ export function transactionDetail(
 const openReturn = (r: MonitoringReport) =>
   r.status === 'draft' && r.returns.length > 0 ? r.returns[r.returns.length - 1]!.remarks : null;
 
-export function reportView(r: MonitoringReport, tx: TxRef, supersedes: string | null): ReportView {
+export function reportView(
+  r: MonitoringReport,
+  tx: TxRef,
+  links: { supersedes: ReportLink | null; supersededBy: ReportLink | null },
+): ReportView {
   const h = r.history;
   return {
     id: r.id,
@@ -126,7 +131,17 @@ export function reportView(r: MonitoringReport, tx: TxRef, supersedes: string | 
     visitDates: r.visitDates,
     siteLocation: r.siteLocation,
     verifiedVolume: r.verifiedVolume === null ? null : num(r.verifiedVolume),
+    unit: r.unit,
     summary: r.summary,
+    findings: r.findings.map((f) => ({
+      category: f.category,
+      severity: f.severity,
+      note: f.note,
+      declaredQuantity: f.declaredQuantity ?? null,
+      verifiedQuantity: f.verifiedQuantity ?? null,
+      unit: f.unit ?? null,
+      condition: f.condition ?? null,
+    })),
     issuesFound: h.issuesFound,
     author: h.createdBy.name,
     draftedOn: day(h.createdAt),
@@ -135,10 +150,12 @@ export function reportView(r: MonitoringReport, tx: TxRef, supersedes: string | 
     publishedOn: h.publishedAt ? day(h.publishedAt) : null,
     publishedBy: h.publishedBy?.name ?? null,
     returnRemarks: openReturn(r),
-    supersedes,
+    supersedes: links.supersedes,
+    supersededBy: links.supersededBy,
     amendmentReason: r.amendmentReason,
     evidence: r.evidence.map((e) => ({
       id: e.id,
+      kind: e.kind,
       name: e.fileName,
       type: e.contentType,
       sizeBytes: e.size,

@@ -62,8 +62,12 @@ let api: Started;
 
 beforeAll(async () => {
   await seedSampleData(owner, T, `e2e-portal-${T.slice(0, 8)}`, { passwordHash: await runPasswordHash() });
+  const { mkdtemp } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
   api = startProcess('apps/prudent-platform/dist/main.js', {
     APP_ENV: 'test',
+    EVIDENCE_DIR: await mkdtemp(join(tmpdir(), 'e2e-portal-evidence-')),
     PORT: String(API_PORT),
     LOG_LEVEL: 'warn',
     DATABASE_URL: process.env.DATABASE_URL,
@@ -286,23 +290,55 @@ describe('prudent-admin-portal: sessions belong to the API', () => {
 });
 
 /** One form on a rendered page, as a browser without JavaScript would post it: its hidden fields. */
-type PageForm = { fields: Record<string, string> };
+type PageForm = { fields: Record<string, string | string[]> };
+
+/** A field seen again (several visit dates) posts every value, in page order, as a browser does. */
+function add(fields: Record<string, string | string[]>, name: string, value: string) {
+  const had = fields[name];
+  fields[name] = had === undefined ? value : [...(Array.isArray(had) ? had : [had]), value];
+}
+
+const decode = (html: string) =>
+  html
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&amp;/g, '&');
 
 /** The forms on a page whose fields include `field`, in page order. */
 function formsWith(html: string, field: string): PageForm[] {
   const forms: PageForm[] = [];
   for (const [, body] of html.matchAll(/<form[^>]*>([\s\S]*?)<\/form>/g)) {
     const fields: Record<string, string> = {};
-    for (const [tag] of body!.matchAll(/<(?:input|textarea|select)\b[^>]*>/g)) {
+    for (const [tag] of body!.matchAll(/<(?:input|select)\b[^>]*>/g)) {
       const name = /\bname="([^"]+)"/.exec(tag)?.[1];
       if (!name) continue;
-      fields[name.replace(/&amp;/g, '&')] = /\bvalue="([^"]*)"/.exec(tag)?.[1]?.replace(/&amp;/g, '&') ?? '';
+      add(
+        fields,
+        name.replace(/&amp;/g, '&'),
+        /\bvalue="([^"]*)"/.exec(tag)?.[1]?.replace(/&amp;/g, '&') ?? '',
+      );
+    }
+    // A textarea posts its text, as a browser sends it.
+    for (const [, attrs, text] of body!.matchAll(/<textarea\b([^>]*)>([\s\S]*?)<\/textarea>/g)) {
+      const name = /\bname="([^"]+)"/.exec(attrs!)?.[1];
+      if (name) add(fields, name, decode(text!));
     }
     if (field in fields && Object.keys(fields).some((k) => k.startsWith('$ACTION_ID_')))
       forms.push({ fields });
   }
   return forms;
 }
+
+/**
+ * A draft's "Submit for verification" form: the one carrying only the report id. The draft page has
+ * other forms with an id (a finding to add or remove, evidence to attach), each with fields of its own.
+ */
+const submitFormOf = (html: string) =>
+  formsWith(html, 'id').find((f) =>
+    Object.keys(f.fields).every((k) => k === 'id' || k === 'back' || k.startsWith('$ACTION_')),
+  );
 
 describe('end to end: a report from draft to the investor, through the portals', () => {
   const ADMIN = 3198;
@@ -341,7 +377,8 @@ describe('end to end: a report from draft to the investor, through the portals',
     values: Record<string, string>,
   ) => {
     const body = new FormData();
-    for (const [k, v] of Object.entries({ ...form.fields, ...values })) body.append(k, v);
+    for (const [k, v] of Object.entries({ ...form.fields, ...values }))
+      for (const one of Array.isArray(v) ? v : [v]) body.append(k, one);
     const res = await fetch(`${origin}${path}`, {
       method: 'POST',
       redirect: 'manual',
@@ -392,7 +429,7 @@ describe('end to end: a report from draft to the investor, through the portals',
     expect((await page(investor, investorA, `/reports/${id}`)).status).toBe(404);
 
     // 2. The drafter submits it.
-    const [submitForm] = formsWith((await page(admin, drafter, `/reports/${id}`)).html, 'id');
+    const submitForm = submitFormOf((await page(admin, drafter, `/reports/${id}`)).html);
     expect((await post(admin, drafter, `/reports/${id}`, submitForm!, {})).searchParams.get('notice')).toBe(
       'report_submitted',
     );
@@ -486,5 +523,308 @@ describe('end to end: a report from draft to the investor, through the portals',
     expect(await owner.principalRepayment.count({ where: { tenantId: T, transactionId: alpha() } })).toBe(
       after._count,
     );
+  });
+});
+
+describe('reports complete: findings, evidence, edits and a correction, through the admin portal', () => {
+  const ADMIN = 3217;
+  const INVESTOR = 3191;
+  const admin = `http://127.0.0.1:${ADMIN}`;
+  const investor = `http://127.0.0.1:${INVESTOR}`;
+  let portals: Started[] = [];
+  const alpha = () => sampleTransactionId(T, 'TX-ALPHA-SESAME');
+
+  beforeAll(async () => {
+    portals = [startPortal('prudent-admin-portal', ADMIN), startPortal('investor-portal', INVESTOR)];
+    await Promise.all([
+      waitFor(httpOk(`${admin}/api/health`), 'prudent-admin-portal'),
+      waitFor(httpOk(`${investor}/api/health`), 'investor-portal'),
+    ]);
+  });
+  afterAll(async () => {
+    await Promise.all(portals.map((p) => p.stop()));
+  });
+
+  const as = async (origin: string, user: Person) => sessionCookie(await signIn(origin, user))!;
+  const page = async (origin: string, cookie: string, path: string) => {
+    const res = await fetch(`${origin}${path}`, { headers: { cookie }, redirect: 'manual' });
+    return { status: res.status, html: await res.text() };
+  };
+  /** Post a page's form: `values` override its fields; an array repeats a field, a Blob is a file. */
+  const post = async (
+    cookie: string,
+    path: string,
+    form: PageForm,
+    values: Record<string, string | string[] | File> = {},
+  ) => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(form.fields))
+      if (!(k in values)) for (const one of Array.isArray(v) ? v : [v]) body.append(k, one);
+    for (const [k, v] of Object.entries(values))
+      for (const one of Array.isArray(v) ? v : [v]) body.append(k, one);
+    const res = await fetch(`${admin}${path}`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { cookie, origin: admin },
+      body,
+    });
+    expect(res.status, `POST ${path}`).toBe(303);
+    return new URL(res.headers.get('location')!, admin);
+  };
+  const form = async (cookie: string, path: string, field: string, at = 0) => {
+    const found = formsWith((await page(admin, cookie, path)).html, field)[at];
+    expect(found, `a form with ${field} on ${path}`).toBeDefined();
+    return found!;
+  };
+  const row = (id: string) =>
+    owner.monitoringReport.findUniqueOrThrow({ where: { id }, include: { evidence: true } });
+  const findingsOf = async (id: string) => (await row(id)).findings as { note: string }[];
+
+  // A real PDF's first bytes: the API sniffs the content, not the name or the declared type.
+  const PDF = new File(
+    [new TextEncoder().encode('%PDF-1.4\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n')],
+    'weighbridge.pdf',
+    {
+      type: 'application/pdf',
+    },
+  );
+
+  it('records findings, evidence and edits on a draft, then corrects it once published', async () => {
+    const analyst = await as(admin, 'prudent-analyst');
+    const verifier = await as(admin, 'prudent-verifier');
+    const investorA = await as(investor, 'investor-a');
+
+    // 1. A draft.
+    const drafted = await post(
+      analyst,
+      '/reports/new',
+      await form(analyst, `/reports/new?transactionId=${alpha()}`, 'verifiedVolume'),
+      {
+        transactionId: alpha(),
+        visitDate: '2026-12-22',
+        siteLocation: 'Alpha warehouse, Kano',
+        verifiedVolume: '95',
+        summary: 'Counted after the second supplier delivered.',
+      },
+    );
+    const id = drafted.pathname.split('/').pop()!;
+    const at = `/reports/${id}`;
+
+    // 2. Findings. A quantity with no unit is refused by the form, before the API is asked.
+    const noUnit = await post(analyst, at, await form(analyst, at, 'finding.note'), {
+      'finding.category': 'procurement',
+      'finding.severity': 'medium',
+      'finding.note': 'Declared more than delivered.',
+      'finding.declaredQuantity': '100',
+      'finding.unit': '',
+    });
+    expect(noUnit.searchParams.get('error')).toBe('invalid_finding');
+    expect(await findingsOf(id)).toEqual([]);
+    for (const [category, severity, note] of [
+      ['storage', 'high', 'Damp along the north wall.'],
+      ['procurement', 'medium', 'Declared 100 t; 95 t counted.'],
+    ] as const) {
+      const added = await post(analyst, at, await form(analyst, at, 'finding.note'), {
+        'finding.category': category,
+        'finding.severity': severity,
+        'finding.note': note,
+        ...(category === 'procurement'
+          ? { 'finding.declaredQuantity': '100', 'finding.verifiedQuantity': '95', 'finding.unit': 't' }
+          : {}),
+      });
+      expect(added.searchParams.get('notice')).toBe('finding_added');
+    }
+    expect(await findingsOf(id)).toEqual([
+      { category: 'storage', severity: 'high', note: 'Damp along the north wall.' },
+      {
+        category: 'procurement',
+        severity: 'medium',
+        note: 'Declared 100 t; 95 t counted.',
+        declaredQuantity: '100',
+        verifiedQuantity: '95',
+        unit: 't',
+      },
+    ]);
+
+    // 3. Remove the first finding. The same form posted again would now point at the OTHER finding:
+    //    it is refused, and nothing more is removed.
+    const removeFirst = await form(analyst, at, 'index', 0);
+    expect((await post(analyst, at, removeFirst)).searchParams.get('notice')).toBe('finding_removed');
+    expect((await findingsOf(id)).map((f) => f.note)).toEqual(['Declared 100 t; 95 t counted.']);
+    expect((await post(analyst, at, removeFirst)).searchParams.get('error')).toBe('stale_form');
+    expect((await findingsOf(id)).map((f) => f.note)).toEqual(['Declared 100 t; 95 t counted.']);
+
+    // 4. Evidence: a real PDF is stored; text dressed as a PDF is refused by the API's sniffing.
+    const attached = await post(analyst, at, await form(analyst, at, 'kind'), {
+      file: PDF,
+      kind: 'document',
+    });
+    expect(attached.searchParams.get('notice')).toBe('evidence_attached');
+    const fake = new File(['not a pdf at all'], 'fake.pdf', { type: 'application/pdf' });
+    const refusedFile = await post(analyst, at, await form(analyst, at, 'kind'), {
+      file: fake,
+      kind: 'document',
+    });
+    expect(refusedFile.searchParams.get('error')).toBe('unsupported_media_type');
+    const [evidence, ...more] = (await row(id)).evidence;
+    expect(more).toEqual([]);
+    expect(evidence!.fileName).toBe('weighbridge.pdf');
+
+    // 5. Download, through the portal, as each person.
+    const download = (origin: string, cookie?: string) =>
+      fetch(`${origin}${at}/evidence/${evidence!.id}`, {
+        headers: cookie ? { cookie } : {},
+        redirect: 'manual',
+      });
+    const got = await download(admin, analyst);
+    expect(got.status).toBe(200);
+    expect(new Uint8Array(await got.arrayBuffer())).toEqual(new Uint8Array(await PDF.arrayBuffer()));
+    expect(got.headers.get('content-type')).toBe('application/pdf');
+    expect(got.headers.get('content-disposition')).toBe("attachment; filename*=UTF-8''weighbridge.pdf");
+    expect(got.headers.get('content-security-policy')).toContain('sandbox');
+    // A draft's evidence is Prudent's: the investor's portal does not have it; nobody signed out does.
+    expect((await download(investor, investorA)).status).toBe(404);
+    const anonymous = await download(admin);
+    expect(new URL(anonymous.headers.get('location')!, admin).pathname).toBe('/sign-in');
+
+    // 6. Edit the content. Findings and evidence stay as they were.
+    const edit = await form(analyst, `${at}/edit`, 'periodStart');
+    const outside = await post(analyst, `${at}/edit`, edit, { visitDate: ['2027-01-15'] });
+    expect(outside.searchParams.get('error')).toBe('invalid_period');
+    const saved = await post(analyst, `${at}/edit`, edit, {
+      visitDate: ['2026-12-22', '2026-12-21', ''],
+      verifiedVolume: '',
+      summary: 'Two visits; the weighbridge was down on the second, so no volume is certified.',
+      siteLocation: 'Alpha warehouse, Kano',
+    });
+    expect(saved.pathname).toBe(at);
+    expect(saved.searchParams.get('notice')).toBe('report_updated');
+    const r = await row(id);
+    expect(r.visitDates.map((d) => d.toISOString().slice(0, 10))).toEqual(['2026-12-21', '2026-12-22']);
+    expect(r.verifiedVolume).toBeNull();
+    expect(r.summary).toMatch(/^Two visits/);
+    expect((r.findings as unknown[]).length).toBe(1);
+    expect(r.evidence.length).toBe(1);
+
+    // 7. Submit and publish; now the investor may download the evidence.
+    expect(
+      (await post(analyst, at, submitFormOf((await page(admin, analyst, at)).html)!)).searchParams.get(
+        'notice',
+      ),
+    ).toBe('report_submitted');
+    const published = await post(verifier, at, await form(verifier, at, 'issuesFound'), {
+      issuesFound: 'yes',
+    });
+    expect(published.searchParams.get('notice')).toBe('report_published');
+    const asInvestor = await download(investor, investorA);
+    expect(asInvestor.status).toBe(200);
+    expect((await asInvestor.arrayBuffer()).byteLength).toBe(PDF.size);
+    const investorView = await page(investor, investorA, at);
+    expect(investorView.html).toContain('Declared 100 t; 95 t counted.');
+    expect(investorView.html).not.toContain('Add a finding');
+
+    // 8. A correction: a reason is required; then it is a new draft that carries the findings.
+    const amend = await form(analyst, `${at}/amend`, 'amendmentReason');
+    expect(
+      (await post(analyst, `${at}/amend`, amend, { amendmentReason: ' ' })).searchParams.get('error'),
+    ).toBe('reason_required');
+    const corrected = await post(analyst, `${at}/amend`, amend, {
+      amendmentReason: 'Weighbridge restored; the second visit is now certified.',
+      verifiedVolume: '96',
+    });
+    expect(corrected.searchParams.get('notice')).toBe('report_amendment_created');
+    const id2 = corrected.pathname.split('/').pop()!;
+    const r2 = await row(id2);
+    expect(r2).toMatchObject({
+      status: 'draft',
+      supersedesReportId: id,
+      amendmentReason: 'Weighbridge restored; the second visit is now certified.',
+    });
+    expect(r2.verifiedVolume?.toString()).toBe('96');
+    expect((r2.findings as { note: string }[]).map((f) => f.note)).toEqual(['Declared 100 t; 95 t counted.']);
+    expect(r2.evidence).toEqual([]);
+    // The same correction form posted again: one correction per report, so the API refuses it.
+    expect(
+      (await post(analyst, `${at}/amend`, amend, { amendmentReason: 'Again.' })).searchParams.get('error'),
+    ).toBe('report_already_amended');
+    expect(await owner.monitoringReport.count({ where: { tenantId: T, supersedesReportId: id } })).toBe(1);
+    expect((await row(id)).status).toBe('published');
+
+    // 9. Once the correction is published, the original is superseded and says where to read on.
+    const at2 = `/reports/${id2}`;
+    await post(analyst, at2, await form(analyst, at2, 'kind'), { file: PDF, kind: 'document' });
+    await post(analyst, at2, submitFormOf((await page(admin, analyst, at2)).html)!);
+    expect(
+      (
+        await post(verifier, at2, await form(verifier, at2, 'issuesFound'), { issuesFound: 'no' })
+      ).searchParams.get('notice'),
+    ).toBe('report_published');
+    expect((await row(id)).status).toBe('superseded');
+    const old = await page(investor, investorA, at);
+    expect(old.html).toContain('A correction replaced this report');
+    expect(old.html).toContain(`href="/reports/${id2}"`);
+    const current = await page(investor, investorA, at2);
+    expect(current.html).toContain('Corrects revision 1');
+    expect(current.html).toContain('Weighbridge restored');
+  });
+
+  it('removes a finding another client wrote, and takes a file just under the 10 MB limit', async () => {
+    const analyst = await as(admin, 'prudent-analyst');
+    const drafted = await post(
+      analyst,
+      '/reports/new',
+      await form(analyst, `/reports/new?transactionId=${alpha()}`, 'verifiedVolume'),
+      {
+        transactionId: alpha(),
+        visitDate: '2026-12-23',
+        siteLocation: 'Alpha warehouse, Kano',
+        verifiedVolume: '95',
+        summary: 'A visit to test the limits.',
+      },
+    );
+    const id = drafted.pathname.split('/').pop()!;
+    const at = `/reports/${id}`;
+
+    // The API allows a unit with no quantity and 15 integer digits; the portal's entry form does
+    // not. A finding written that way must still be removable from the page that shows it.
+    await owner.monitoringReport.update({
+      where: { id },
+      data: {
+        findings: [
+          { category: 'storage', severity: 'low', note: 'Bags stacked.', unit: 'bag' },
+          {
+            category: 'other',
+            severity: 'low',
+            note: 'Big count.',
+            verifiedQuantity: '123456789012345',
+            unit: 'kg',
+          },
+        ],
+      },
+    });
+    for (const at0 of [0, 0]) {
+      const removed = await post(analyst, at, await form(analyst, at, 'index', at0));
+      expect(removed.searchParams.get('notice')).toBe('finding_removed');
+    }
+    expect(await findingsOf(id)).toEqual([]);
+
+    // A PDF of 10,400,000 bytes: under the API's 10 MiB, but over 10 MB once framed as multipart,
+    // which Next's request proxy cut off by default.
+    const big = new Uint8Array(10_400_000);
+    big.set(new TextEncoder().encode('%PDF-1.4\n'));
+    const attached = await post(analyst, at, await form(analyst, at, 'kind'), {
+      file: new File([big], 'site-photos.pdf', { type: 'application/pdf' }),
+      kind: 'document',
+    });
+    expect(attached.searchParams.get('notice')).toBe('evidence_attached');
+    expect((await row(id)).evidence.map((e) => e.sizeBytes)).toEqual([10_400_000]);
+
+    // Over the limit: refused in words by the form, not by Next's error page.
+    const tooBig = await post(analyst, at, await form(analyst, at, 'kind'), {
+      file: new File([new Uint8Array(12_000_000)], 'too-big.pdf', { type: 'application/pdf' }),
+      kind: 'document',
+    });
+    expect(tooBig.searchParams.get('error')).toBe('file_too_large');
+    expect((await row(id)).evidence.length).toBe(1);
   });
 });

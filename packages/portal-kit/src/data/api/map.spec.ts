@@ -80,17 +80,19 @@ describe('transactionDetail', () => {
   });
 });
 
+const NO_LINKS = { supersedes: null, supersededBy: null };
+
 describe('reportView', () => {
   const tx = txRef(transaction());
 
   it('carries the contributors the API sends, which the publish button checks (maker-checker)', () => {
-    expect(reportView(report(), tx, null).contributors).toEqual([
+    expect(reportView(report(), tx, NO_LINKS).contributors).toEqual([
       { id: report().contributors[0]!.id, name: 'Ada Analyst' },
     ]);
   });
 
   it('maps the history onto who and when', () => {
-    const v = reportView(report(), tx, null);
+    const v = reportView(report(), tx, NO_LINKS);
     expect(v).toMatchObject({
       author: 'Ada Analyst',
       draftedOn: '2026-11-24',
@@ -109,14 +111,14 @@ describe('reportView', () => {
       { by: VERIFIER, at: '2026-11-26T10:00:00.000Z', remarks: 'Count the second store' },
       { by: VERIFIER, at: '2026-11-27T10:00:00.000Z', remarks: 'Attach the photos' },
     ];
-    expect(reportView(report({ status: 'draft', returns }), tx, null).returnRemarks).toBe(
+    expect(reportView(report({ status: 'draft', returns }), tx, NO_LINKS).returnRemarks).toBe(
       'Attach the photos',
     );
-    expect(reportView(report({ status: 'submitted', returns }), tx, null).returnRemarks).toBeNull();
+    expect(reportView(report({ status: 'submitted', returns }), tx, NO_LINKS).returnRemarks).toBeNull();
   });
 
   it('keeps a report that did not measure a volume as not measured, not zero', () => {
-    expect(reportView(report({ verifiedVolume: null }), tx, null).verifiedVolume).toBeNull();
+    expect(reportView(report({ verifiedVolume: null }), tx, NO_LINKS).verifiedVolume).toBeNull();
   });
 });
 

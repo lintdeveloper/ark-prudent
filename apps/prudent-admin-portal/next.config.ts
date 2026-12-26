@@ -9,6 +9,15 @@ const config: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, '../../'),
   poweredByHeader: false,
   reactStrictMode: true,
+  experimental: {
+    // Evidence is uploaded through a server action; the API takes files up to 10 MB
+    // (EVIDENCE_MAX_BYTES). Two Next caps sit in front: the action's body (1 MB by default) and the
+    // body the request proxy (proxy.ts) buffers (10 MB by default, which a 10 MB file plus the
+    // multipart framing exceeds). Both are set above the API's limit, so a file up to 25 MB reaches
+    // the form's own check and is refused in words ("over 10 MB") rather than by Next's error page.
+    serverActions: { bodySizeLimit: '25mb' },
+    proxyClientMaxBodySize: '25mb',
+  },
   async headers() {
     return [
       {

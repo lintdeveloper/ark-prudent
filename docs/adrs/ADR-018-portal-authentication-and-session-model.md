@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API in S1/session-6; portals in S1/session-22 (PR #64); pages on the API in S1/session-24 (PR #68); sample book retired in S1/session-25 (not merged); not deployed
+**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26; not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -110,8 +110,19 @@ api-client, as the signed-in person (their session token, the portal key, their 
   the verifier publishes, the shortfall alert is raised in the same step, and the investor's portal
   shows report and alert (a 404 for the draft before). A repayment posted twice is recorded once, and
   the same reference with another amount is refused `reference_taken`; each asserted on database rows.
-- **Not built (deferred by design for the assessment):** in the portals — evidence upload and
-  download, amending a published report, raising a manual alert, setting and confirming milestones,
+- **Reports complete (S1/session-26):** on a draft, an analyst or administrator edits its content
+  (period, several visit dates, site, volume or "not measured", summary), adds and removes structured
+  findings and attaches evidence; a published report is corrected by a new revision that carries its
+  findings and needs a reason (ADR-026 §amendment). Each revision links to the other. Removing a
+  finding posts the finding as the page showed it, so a list someone else changed meanwhile is
+  refused (`stale_form`) rather than losing the wrong one, and every findings write names the
+  `updatedAt` it read (ADR-026, S1/session-26), so two people editing at once get `report_changed`
+  instead of one silently overwriting the other. Evidence is downloaded through the portal
+  as the signed-in person (`/reports/{id}/evidence/{evidenceId}`): the API decides who may see it,
+  and the file is served as an attachment under `Content-Security-Policy: sandbox`, never inline on
+  the portal's origin. Uploads go through a server action whose body cap is raised to 11 MB for the
+  API's 10 MB limit; the API still sniffs the bytes.
+- **Not built (deferred by design for the assessment):** in the portals — raising a manual alert, setting and confirming milestones,
   transaction amendments and closure, an investee's response to a recommendation, organisation and
   membership administration beyond invitations. The API has all of them; only the screens are missing.
 - **Cost:** the activity feed reads each visible transaction's history (the API keeps it per

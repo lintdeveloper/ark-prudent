@@ -17,6 +17,9 @@ export const PRUDENT_REVIEWERS = ['prudent_admin', 'prudent_verifier'] as const;
 
 export type Permission =
   | 'draftReport'
+  | 'editReport'
+  | 'attachEvidence'
+  | 'amendReport'
   | 'submitReport'
   | 'publishReport'
   | 'returnReport'
@@ -28,6 +31,9 @@ export type Permission =
 
 const ROLES: Record<Permission, readonly string[]> = {
   draftReport: PRUDENT_OPERATORS, // draft-report.handler: requirePrudentOperator
+  editReport: PRUDENT_OPERATORS, // update-report.handler: requirePrudentOperator (findings too)
+  attachEvidence: PRUDENT_OPERATORS, // attach-evidence.handler: requirePrudentOperator
+  amendReport: PRUDENT_OPERATORS, // draft-report.handler with supersedesReportId: same guard
   submitReport: PRUDENT_OPERATORS, // submit-report.handler: requirePrudentOperator
   publishReport: PRUDENT_REVIEWERS, // publish-report.handler: requirePrudentReviewer
   returnReport: PRUDENT_REVIEWERS, // return-report.handler: requirePrudentReviewer

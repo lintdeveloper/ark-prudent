@@ -8,6 +8,12 @@ export { AlertScreen, AlertsScreen } from './alerts.js';
 export { MilestonesScreen } from './milestones.js';
 export { OrganizationScreen, OrganizationsScreen } from './organizations.js';
 export { AdminOverview, InvesteeOverview, InvestorOverview } from './overview.js';
-export { NewReportScreen, ReportScreen, ReportsScreen } from './reports.js';
+export {
+  AmendReportScreen,
+  EditReportScreen,
+  NewReportScreen,
+  ReportScreen,
+  ReportsScreen,
+} from './reports.js';
 export type { PortalActions } from './shared.js';
 export { TransactionScreen, TransactionsScreen } from './transactions.js';
