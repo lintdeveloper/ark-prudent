@@ -1,7 +1,14 @@
 /**
- * The sample book's "today", so overdue, freshness and the dates a form suggests read the same on
- * every run. Lives here rather than in the data source because screens use it too, and a screen
- * may not reach into the sample book (see the import rules in eslint.config.mjs). Replaced by the
- * server's clock when the portals move to the API.
+ * Today's date in Lagos, as an ISO date (YYYY-MM-DD): the business's calendar, not the server's.
+ * A server in UTC would otherwise show yesterday's date from 23:00 to midnight Lagos time, and a
+ * repayment received at 23:30 would default to the wrong day. Pages are rendered per request, so
+ * this is read on every one.
  */
-export const DEMO_TODAY = '2026-12-26';
+export function today(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Lagos',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}

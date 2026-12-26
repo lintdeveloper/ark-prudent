@@ -16,7 +16,7 @@ import {
 import { notFound } from 'next/navigation.js';
 import { can } from '../auth/permissions.js';
 import { CopyButton, PageCrumb } from '../client/index.js';
-import { DEMO_TODAY } from '../lib/today.js';
+import { today } from '../lib/today.js';
 import { needsAttention, type TransactionDetail } from '../data/types.js';
 import type { PortalId } from '../lib/portals.js';
 import { requireMember } from '../server/member.js';
@@ -274,7 +274,7 @@ export function RecordRepayment({
           <input type="hidden" name="back" value={back} />
           <TextField label="Amount (₦)" name="amount" inputMode="decimal" placeholder="5,000,000" required />
           <TextField label="Reference" name="reference" placeholder="RCPT-…" required />
-          <TextField label="Received on" name="receivedOn" type="date" defaultValue={DEMO_TODAY} required />
+          <TextField label="Received on" name="receivedOn" type="date" defaultValue={today()} required />
           <div className="sm:col-span-3">
             <Button type="submit">Record repayment</Button>
           </div>

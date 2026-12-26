@@ -12,7 +12,7 @@ import {
   PageHeading,
 } from '@ark-prudent/ui';
 import { can, workedOn } from '../auth/permissions.js';
-import { DEMO_TODAY } from '../lib/today.js';
+import { today } from '../lib/today.js';
 import { roleLabel } from '../lib/roles.js';
 import { needsAttention } from '../data/types.js';
 import { requireMember } from '../server/member.js';
@@ -41,7 +41,7 @@ export async function InvestorOverview({ searchParams }: { searchParams: SearchP
       <PageHeading
         visible
         title={`Welcome back, ${firstName(me.user.displayName)}`}
-        description={`${me.organization.name} · ${formatDate(DEMO_TODAY)}`}
+        description={`${me.organization.name} · ${formatDate(today())}`}
       />
       <ActionMessages searchParams={searchParams} />
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -128,7 +128,7 @@ export async function InvesteeOverview({ searchParams }: { searchParams: SearchP
       <PageHeading
         visible
         title={`Welcome back, ${firstName(me.user.displayName)}`}
-        description={`${me.organization.name} · ${formatDate(DEMO_TODAY)}`}
+        description={`${me.organization.name} · ${formatDate(today())}`}
       />
       <ActionMessages searchParams={searchParams} />
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -224,7 +224,7 @@ export async function AdminOverview({ searchParams }: { searchParams: SearchPara
       <PageHeading
         visible
         title={`Welcome back, ${firstName(me.user.displayName)}`}
-        description={`${roleLabel(me.role)} · ${formatDate(DEMO_TODAY)}`}
+        description={`${roleLabel(me.role)} · ${formatDate(today())}`}
         actions={
           can(viewer, 'draftReport') ? (
             <ButtonLink href="/reports/new">

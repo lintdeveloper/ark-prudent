@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API side in S1/session-6; portals in S1/session-22 (PR #64); pages on the API in S1/session-24 (§5, PR #68); not deployed
+**Status:** Accepted — API in S1/session-6; portals in S1/session-22 (PR #64); pages on the API in S1/session-24 (PR #68); sample book retired in S1/session-25 (not merged); not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -64,39 +64,28 @@ After sign-in, and on each page load, the portal calls `GET /v1/me`:
 
 The admin portal also has **Team and invitations**: invite, list pending, resend and revoke.
 
-### 4. Sample-book mode (`PORTAL_DATA=demo`), for development and test
+### 4. Sample-book mode — retired in S1/session-25
 
-Added in S1/session-22, so the screens could be tried before integration. Since session 24 it is the
-second implementation of the same `PortalData` interface as §5, kept for local work and the screens'
-own tests.
+**History only.** From S1/session-22 to session-24 the pages could also read an in-memory sample book
+(`PORTAL_DATA=demo`), with sample people signing in with no password, so the screens could be tried
+before the API was wired. Session 24 made it a second implementation of the same `PortalData`
+interface as §5.
 
-- **What it is.** The pages read an in-memory sample book instead of the API, and sign-in offers the
-  sample people of the portal's own type **with no password**. The session cookie is sealed exactly
-  as in §1 and holds `demo:<person>` in place of an API token.
-- **Where it may run.** Development and test only, where it is the default; every other environment
-  defaults to `api` and refuses `demo` at start-up (`portalEnv`), because anyone could sign in as
-  anyone. The gate is the repository's allowlist, `isDeveloperEnvironment(APP_ENV)`: refusing only
-  `production` would also have admitted staging (S1/session-22 review). A reviewer-facing deployment
-  runs `api` with the seeded accounts.
-- **The two modes never mix.** A demo session is refused by a portal in `api` mode, and an API session
-  by one in `demo` mode; either way the result is `/auth/expired` (end-to-end test: "never accepts a
-  demo session in api mode").
-- **It refuses what the API refuses.** Roles, maker-checker by person, closed transactions and the
-  error codes mirror the API (`portal-kit/src/auth/permissions.ts` cites the handler behind each row),
-  so the screens behave the same when the data source changes.
-- **One book for the three portals.** It is a JSON file (`PORTAL_DEMO_BOOK`), so an action in one
-  portal shows in the others. Each action reads, changes and saves the file holding a lock file
-  (created exclusively, broken after 10 s if a portal died holding it), so two portals acting at
-  once both keep their change. Unit-tested with concurrent actions; the lock removed, they lose writes.
-- **A repeat is a replay.** The same repayment sent twice (same reference, amount and date) is
-  recorded once and answered as success, as the API answers it; the reference with a different amount
-  or date is refused `reference_taken`.
-- **A saved book carries its shape's version** (`BOOK_VERSION`). A file in another shape is replaced
-  by a fresh seed rather than read as this one: when reports followed the API in session 24, a book
-  saved before it made every report page fail with a 500 (found by the end-to-end suite, which reused
-  the default book file).
+**Why it went.** Every screen still missing needed building twice, once over each source, and the
+sample book had already drifted from the API once (session 24 found five fields it kept that the
+API does not, and a book saved in an older shape broke every report page). The owner decided on
+2026-12-26 that every screen is built against the API only. The pages, the end-to-end tests and the
+deployment now run one path: the one a reviewer uses.
 
-### 5. API mode (`PORTAL_DATA=api`): the pages read and act through the API
+**What replaced it.** The seeded people (`pnpm db:seed`) sign in with a password like anyone else,
+and `pnpm db:story` (`tools/sample-history`) gives them a monitoring history — reports in every
+state, the shortfall alert acknowledged, a manual alert, recommendations open, done and withdrawn,
+milestones met and overdue — written **through the API** as those people, never by SQL, so every
+rule, read model and the audit hash chain hold. Each step reads what is there first and does only
+what is missing: a second run writes nothing, and a run that stopped halfway finishes the history
+rather than skipping it (end-to-end: `sample-history.e2e.spec.ts`).
+
+### 5. The pages read and act through the API
 
 Built in S1/session-24 and merged to develop (PR #68); not deployed. `portal-kit/src/data/api/` implements `PortalData` with the shared
 api-client, as the signed-in person (their session token, the portal key, their address).
@@ -107,13 +96,15 @@ api-client, as the signed-in person (their session token, the portal key, their 
   change, with a reason). Reports gained the site and their visit dates, alerts the `cleared` status,
   recommendations a due date (required for an investee action, as the API requires).
 - **Visibility is the API's.** Nothing filters on top of what a party may read (access grants and
-  row-level security), so a portal cannot show more than the API would. A read the API refuses (403 or 404) is "not there", as in the sample book.
+  row-level security), so a portal cannot show more than the API would. A read the API refuses (403 or 404) is "not there": the page shows not-found.
 - **A refusal is the API's own code.** An action that the API refuses comes back with the error code
   from the catalogue, which the page explains; anything else (unreachable, a 500, a code this build
   does not know) goes to the error page rather than being dressed up as a refusal.
-- **"Open" alerts are open or acknowledged,** one rule (`needsAttention`) for both data sources and
-  every badge; cleared and resolved alerts are not counted.
-- **End-to-end:** two portals in `api` mode drive a report from draft to the investor by posting the
+- **"Open" alerts are open or acknowledged,** one rule (`needsAttention`) for every count and badge;
+  cleared and resolved alerts are not counted.
+- **Today is the date in Lagos,** read per request (`lib/today.ts`): the dashboards' date and the date
+  fields' defaults. Until session 25 it was the sample book's fixed 26 December 2026.
+- **End-to-end:** two portals drive a report from draft to the investor by posting the
   pages' own forms as a browser without JavaScript does — the administrator drafts and submits, is
   refused publishing their own report (`maker_checker_required`), an analyst is refused (`forbidden`),
   the verifier publishes, the shortfall alert is raised in the same step, and the investor's portal
@@ -271,18 +262,19 @@ A Prudent admin suspends Investor A's membership.
 
 ## Demo accounts (development and sandbox)
 
-| Portal   | Account                          | Organization and role       |
-| -------- | -------------------------------- | --------------------------- |
-| admin    | `admin@demo.arkprudent.app`      | Prudent, `prudent_admin`    |
-| admin    | `analyst@demo.arkprudent.app`    | Prudent, `prudent_analyst`  |
-| admin    | `verifier@demo.arkprudent.app`   | Prudent, `prudent_verifier` |
-| investor | `investor.a@demo.arkprudent.app` | Investor A, `investor`      |
-| investor | `investor.b@demo.arkprudent.app` | Investor B, `investor`      |
-| investee | `alpha@demo.arkprudent.app`      | Alpha Agro, `investee`      |
-| investee | `horizon@demo.arkprudent.app`    | Horizon Foods, `investee`   |
-| investee | `meridian@demo.arkprudent.app`   | Meridian, `investee`        |
+| Portal   | Account                          | Organization and role         |
+| -------- | -------------------------------- | ----------------------------- |
+| admin    | `admin@demo.arkprudent.app`      | Prudent, `prudent_admin`      |
+| admin    | `analyst@demo.arkprudent.app`    | Prudent, `prudent_analyst`    |
+| admin    | `verifier@demo.arkprudent.app`   | Prudent, `prudent_verifier`   |
+| investor | `investor.a@demo.arkprudent.app` | Investor A, `investor`        |
+| investor | `investor.b@demo.arkprudent.app` | Investor B, `investor`        |
+| investee | `alpha@demo.arkprudent.app`      | Alpha Commodities, `investee` |
+| investee | `horizon@demo.arkprudent.app`    | Horizon Trading, `investee`   |
+| investee | `meridian@demo.arkprudent.app`   | Meridian Minerals, `investee` |
 
-- The seed sets these passwords from environment variables. They are never committed.
+- `pnpm db:seed` gives every account the one password in `SEED_PASSWORD`, which is never committed;
+  `pnpm db:story` then writes their monitoring history through the API (§4).
 - The sandbox passwords go to the reviewers on the submission form.
 - `demo.arkprudent.app` is a placeholder until the domain is chosen (ADR-019).
 

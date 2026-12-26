@@ -1,8 +1,7 @@
 import type { Viewer } from '../data/types.js';
 
 /**
- * Who may do what: ONE table, read by the screens (to decide what to OFFER) and by the demo data
- * source (to decide what to REFUSE), so the two cannot drift apart again.
+ * Who may do what: ONE table, read by the screens to decide what to OFFER.
  *
  * It mirrors the API's guards, which are the authority (apps/prudent-platform, organizations/domain/
  * membership.ts and each command handler). The API refuses regardless of what a screen offers;

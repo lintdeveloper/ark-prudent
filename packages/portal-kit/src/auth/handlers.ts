@@ -7,17 +7,8 @@ import { PORTALS, type PortalId } from '../lib/portals.js';
 import { clientIpFrom, safeReturnTo, sameOrigin } from './request-checks.js';
 import { apiAs } from '../server/api.js';
 import { sessionCookie } from '../lib/constants.js';
-import {
-  DEMO_TOKEN_PREFIX,
-  SUSPENDED,
-  WRONG_PORTAL,
-  checkMember,
-  type Outcome,
-} from '../server/session-check.js';
+import { SUSPENDED, WRONG_PORTAL, checkMember, type Outcome } from '../server/session-check.js';
 import { sealSession, unsealSession } from './session-seal.js';
-import { demoViewer } from '../data/demo/store.js';
-
-const isDemoToken = (token: string) => token.startsWith(DEMO_TOKEN_PREFIX);
 
 /**
  * The form posts behind the sign-in, invitation and reset pages (ADR-018). Each answers with a 303
@@ -129,15 +120,6 @@ export function signInHandler(portal: PortalId) {
     const back = (error: string) =>
       seeOther(withQuery('/sign-in', { error, returnTo: returnTo === '/' ? undefined : returnTo }));
     if (!fromHere) return back('origin');
-    if (env.PORTAL_DATA === 'demo') {
-      // Sample data: sign in as a sample person of THIS portal's type, no password (ADR-018 demo mode).
-      const key = field('persona');
-      const viewer = demoViewer(key);
-      if (!viewer) return back('missing_fields');
-      if (viewer.type !== PORTALS[portal].admits) return back('wrong_portal');
-      const expiresAt = new Date(Date.now() + 12 * 3_600_000).toISOString();
-      return setSession(seeOther(returnTo), env, portal, { token: `${DEMO_TOKEN_PREFIX}${key}`, expiresAt });
-    }
     const email = field('email').trim();
     const password = field('password');
     if (!email || !password) return back('missing_fields');
@@ -156,7 +138,7 @@ export function signOutHandler(portal: PortalId) {
     const { env, ip, fromHere } = requestContext(req);
     if (!fromHere) return seeOther('/');
     const session = unsealSession(req.cookies.get(sessionCookie(portal))?.value, env.PORTAL_SESSION_SECRET);
-    if (session && !isDemoToken(session.token))
+    if (session)
       await apiAs(env, session.token, ip)
         .auth.signOut()
         .catch(() => undefined);
@@ -270,7 +252,7 @@ export function wrongPortalHandler(portal: PortalId) {
     if (outcome === undefined) return seeOther(withQuery('/sign-in', { error: 'unavailable' }));
     if (!goesTo(outcome, WRONG_PORTAL))
       return seeOther(isMember(outcome) ? '/' : (outcome as { go: string }).go);
-    if (session && !isDemoToken(session.token))
+    if (session)
       await apiAs(env, session.token, ip)
         .auth.signOut()
         .catch(() => undefined);

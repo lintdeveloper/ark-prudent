@@ -1,0 +1,38 @@
+{
+  "name": "@ark-prudent/sample-history",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Writes the sample book's monitoring history (reports, alerts, recommendations, milestones) THROUGH the Prudent API, signed in as the seeded people, so every rule, read model and the audit chain hold. Run after `pnpm db:seed` with the API up: `pnpm db:story`.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests",
+    "story": "node dist/main.js"
+  },
+  "dependencies": {
+    "@ark-prudent/api-client": "workspace:*",
+    "@ark-prudent/contracts": "workspace:*",
+    "@ark-prudent/database": "workspace:*",
+    "dotenv": "18.0.10"
+  },
+  "devDependencies": {
+    "@ark-prudent/eslint-config": "workspace:*",
+    "@ark-prudent/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

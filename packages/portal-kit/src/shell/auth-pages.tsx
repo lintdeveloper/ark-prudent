@@ -10,7 +10,6 @@ import { PORTALS, type PortalId } from '../lib/portals.js';
 import { clientIpFrom, safeReturnTo } from '../auth/request-checks.js';
 import { roleLabel, withArticle } from '../lib/roles.js';
 import { apiAs } from '../server/member.js';
-import { demoPersonas } from '../data/demo/store.js';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 type PageProps = { searchParams: SearchParams };
@@ -53,85 +52,9 @@ export function authPages(portal: PortalId) {
     );
   }
 
-  /** What each Prudent role does, so whoever is trying the portal can pick the right person. */
-  const ROLE_HINT: Record<string, string> = {
-    prudent_admin: 'Records repayments, drafts and verifies reports',
-    prudent_analyst: 'Drafts reports after a site visit',
-    prudent_verifier: 'Publishes reports someone else drafted',
-  };
-
-  function DemoSignIn({ returnTo, error, notice }: { returnTo: string; error?: string; notice?: string }) {
-    const personas = demoPersonas(PORTALS[portal].admits);
-    return (
-      <Frame>
-        <AuthHeading
-          title="Sign in"
-          description="Choose who to sign in as. This portal runs on a sample book, so there is no password."
-        />
-        <Messages error={error} notice={notice} />
-        <ul
-          className="flex flex-col divide-y divide-surface-faint overflow-hidden rounded-xl border border-surface-subtle"
-          aria-label="Sample accounts"
-        >
-          {personas.map((p) => (
-            <li key={p.key}>
-              <form method="post" action="/auth/sign-in">
-                {returnTo !== '/' ? <input type="hidden" name="returnTo" value={returnTo} /> : null}
-                <input type="hidden" name="persona" value={p.key} />
-                <button
-                  type="submit"
-                  className="group flex w-full items-center gap-3 bg-surface-flat px-4 py-3 text-left outline-none transition-colors hover:bg-surface-flat-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset"
-                >
-                  <span
-                    aria-hidden
-                    className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-subtle text-label-sm-medium text-brand-bold"
-                  >
-                    {p.name
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((w) => w[0])
-                      .join('')}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-label-base-medium text-surface-bold">{p.name}</span>
-                    <span className="truncate text-label-xs-normal text-surface-subtle">
-                      {ROLE_HINT[p.role] ?? p.organization}
-                    </span>
-                  </span>
-                  <span
-                    aria-hidden
-                    className="text-label-sm-medium text-surface-faint transition-colors group-hover:text-brand-bold"
-                  >
-                    →
-                  </span>
-                </button>
-              </form>
-            </li>
-          ))}
-        </ul>
-      </Frame>
-    );
-  }
-
-  function DemoUnavailable({ title }: { title: string }) {
-    return (
-      <Frame>
-        <AuthHeading title={title} />
-        <Notice tone="info" title="Not available with sample data">
-          Emails for invitations and password resets are sent once the portal is connected to the Prudent API.
-        </Notice>
-        <a href="/sign-in" className={LINK}>
-          Back to sign in
-        </a>
-      </Frame>
-    );
-  }
-
   async function SignIn({ searchParams }: PageProps) {
     const q = await searchParams;
     const returnTo = safeReturnTo(one(q.returnTo));
-    if (portalEnv().PORTAL_DATA === 'demo')
-      return <DemoSignIn returnTo={returnTo} error={one(q.error)} notice={one(q.notice)} />;
     return (
       <Frame>
         <AuthHeading title="Sign in" description={`To the ${name}.`} />
@@ -163,7 +86,6 @@ export function authPages(portal: PortalId) {
   }
 
   async function ForgotPassword({ searchParams }: PageProps) {
-    if (portalEnv().PORTAL_DATA === 'demo') return <DemoUnavailable title="Reset your password" />;
     const q = await searchParams;
     const sent = one(q.notice) === 'sent';
     return (
@@ -189,7 +111,6 @@ export function authPages(portal: PortalId) {
   }
 
   async function ResetPassword({ searchParams }: PageProps) {
-    if (portalEnv().PORTAL_DATA === 'demo') return <DemoUnavailable title="Choose a new password" />;
     const q = await searchParams;
     const token = one(q.token) ?? '';
     return (
@@ -234,7 +155,6 @@ export function authPages(portal: PortalId) {
   }
 
   async function Invite({ searchParams }: PageProps) {
-    if (portalEnv().PORTAL_DATA === 'demo') return <DemoUnavailable title="Invitation" />;
     const q = await searchParams;
     const token = one(q.token) ?? '';
     const h = await headers();

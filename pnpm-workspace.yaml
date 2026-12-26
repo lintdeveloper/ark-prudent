@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/*
   - tests/*
+  - tools/*
 
 # Packages allowed to run install scripts (pnpm 11 blocks them by default).
 allowBuilds:

@@ -5,7 +5,7 @@ import base from '@ark-prudent/eslint-config/react-library';
  * because each one is a mistake that compiles, passes the tests and still ships wrong:
  *
  *   lib/      constants and pure helpers; depends on nothing in the package
- *   data/     the data contract (types.ts) and the sample book (demo/), which stands in for the API
+ *   data/     the data contract (types.ts) and its one source, the API (api/)
  *   auth/     sessions, sign-in handlers, the proxy decision, and permissions (pure)
  *   server/   environment, the API client, and `member.ts`: who is asking, and their data source
  *   actions/  server actions (form-actions.ts) and the pure form readers and messages they use
@@ -27,7 +27,7 @@ const up = '^(\\.\\./)+';
 const rule = (regex, message, extra = {}) => ({ regex, message, ...extra });
 
 const SERVER_SIDE = rule(
-  `${up}(server/|data/demo/|auth/(handlers|session-seal|proxy)\\.js|actions/form-actions\\.js)`,
+  `${up}(server/|data/api/|auth/(handlers|session-seal|proxy)\\.js|actions/form-actions\\.js)`,
   'Server-side code (session, data source, handlers, server actions). Take what you need as props.',
 );
 const UI = rule(
@@ -68,8 +68,8 @@ export default [
   zone(
     ['src/screens/**'],
     rule(
-      `${up}data/demo/`,
-      'Screens read through the member’s data source (server/member), never the sample book.',
+      `${up}data/api/`,
+      'Screens read through the member’s data source (server/member), never the API source directly.',
     ),
     rule(`${up}auth/(handlers|session-seal|proxy)\\.js`, 'Screens resolve the member through server/member.'),
     rule(
