@@ -34,7 +34,11 @@ export type Permission =
   | 'raiseAlert'
   | 'runAlertRules'
   | 'setMilestone'
-  | 'changeMilestone';
+  | 'changeMilestone'
+  | 'openTransaction'
+  | 'amendTransaction'
+  | 'closeTransaction'
+  | 'reverseRepayment';
 
 const ROLES: Record<Permission, readonly string[]> = {
   draftReport: PRUDENT_OPERATORS, // draft-report.handler: requirePrudentOperator
@@ -54,6 +58,10 @@ const ROLES: Record<Permission, readonly string[]> = {
   runAlertRules: PRUDENT_ADMINS, // evaluate-alert-rules.handler: requirePrudentAdmin
   setMilestone: PRUDENT_OPERATORS, // set-milestone.handler: requirePrudentOperator
   changeMilestone: PRUDENT_OPERATORS, // revise-, achieve- and cancel-milestone handlers: requirePrudentOperator
+  openTransaction: PRUDENT_OPERATORS, // open-transaction.handler: requirePrudentOperator
+  amendTransaction: PRUDENT_OPERATORS, // amend-transaction.handler: requirePrudentOperator
+  closeTransaction: PRUDENT_ADMINS, // close-transaction.handler: requirePrudentAdmin
+  reverseRepayment: PRUDENT_ADMINS, // reverse-repayment.handler: requirePrudentAdmin
 };
 
 /** Whether this person's role may do this at all. Record-level rules (state, maker-checker) are separate. */

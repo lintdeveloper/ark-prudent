@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  accessGrantView,
   alertView,
+  amendmentView,
   marketView,
   milestoneView,
   organizationView,
@@ -371,5 +373,54 @@ describe('organizationView', () => {
       verified: { by: 'Vic Verifier', on: '2026-02-01', reference: 'KYB-1' },
       contact: { email: 'ops@alpha.ng', phone: '', address: '1 Kano Road' },
     });
+  });
+});
+
+describe('amendmentView', () => {
+  it('shows each changed term in words: money in naira, the threshold in percent', () => {
+    const view = amendmentView({
+      id: 'a-1',
+      sequence: 1,
+      kind: 'amendment',
+      reason: null,
+      amendmentReference: 'VAR-2',
+      effectiveDate: '2027-03-01',
+      changes: {
+        capitalDeployed: { from: '5000000000', to: '6000000000' },
+        deviationThresholdBps: { from: 1000, to: 1250 },
+        expectedVolume: { from: '120.000', to: '130.500' },
+        maturityDate: { from: '2027-06-30', to: '2027-09-30' },
+      },
+      madeBy: { id: 'u-1', name: 'Ada Admin' },
+      madeAt: '2027-03-01T10:00:00.000Z',
+    });
+    expect(view.changes).toEqual([
+      { term: 'Capital deployed', from: '₦50,000,000', to: '₦60,000,000', date: false },
+      { term: 'Shortfall threshold', from: '10%', to: '12.5%', date: false },
+      { term: 'Expected volume', from: '120', to: '130.5', date: false },
+      { term: 'Maturity date', from: '2027-06-30', to: '2027-09-30', date: true },
+    ]);
+    expect(view).toMatchObject({ by: 'Ada Admin', on: '2027-03-01', reference: 'VAR-2' });
+  });
+});
+
+describe('accessGrantView', () => {
+  it('says whether a grant ended at closure, which keeps read-only sight', () => {
+    const grant = {
+      id: 'g-1',
+      transactionId: 't-1',
+      investor: { id: 'i-1', name: 'Meridian' },
+      agreementReference: 'AGR-1',
+      status: 'ended' as const,
+      effectiveFrom: '2026-10-01',
+      effectiveTo: null,
+      endedAt: '2027-04-01T09:00:00.000Z',
+      endReason: 'Closed',
+      endKind: 'transaction_closed' as const,
+      createdAt: '2026-10-01T09:00:00.000Z',
+    };
+    expect(accessGrantView(grant).ended).toEqual({ on: '2027-04-01', reason: 'Closed', byClosure: true });
+    expect(accessGrantView({ ...grant, endKind: 'access_ended' }).ended?.byClosure).toBe(false);
+    expect(accessGrantView({ ...grant, status: 'active', endedAt: null, endKind: null }).ended).toBeNull();
   });
 });

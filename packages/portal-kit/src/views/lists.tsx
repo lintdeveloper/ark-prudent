@@ -514,7 +514,14 @@ export function ActivityList({
 
 // ── overview pieces ──────────────────────────────────────────────────────────────────────────────
 
-export function RepaymentTable({ items }: { items: RepaymentView[] }) {
+export function RepaymentTable({
+  items,
+  action,
+}: {
+  items: RepaymentView[];
+  /** A per-row control (an administrator's Reverse); a column appears only when given. */
+  action?: (r: RepaymentView) => ReactNode;
+}) {
   if (items.length === 0) return <EmptyState title="No repayments yet" />;
   return (
     <Table caption="Repayments">
@@ -523,6 +530,7 @@ export function RepaymentTable({ items }: { items: RepaymentView[] }) {
           <Th>Received</Th>
           <Th>Reference</Th>
           <Th align="right">Amount</Th>
+          {action ? <Th>{''}</Th> : null}
         </tr>
       </thead>
       <tbody>
@@ -533,8 +541,11 @@ export function RepaymentTable({ items }: { items: RepaymentView[] }) {
               <span className="flex flex-wrap items-center gap-3">
                 <Ref>{r.reference}</Ref>
                 {r.kind === 'reversal' ? <StatusText tone="warning">Reversal</StatusText> : null}
-                {r.reversedBy ? <StatusText tone="neutral">Reversed</StatusText> : null}
+                {r.reversedBy ? <StatusText tone="neutral">Reversed by {r.reversedBy}</StatusText> : null}
               </span>
+              {r.reversalReason ? (
+                <span className="mt-1 block text-body-sm-normal text-surface-subtle">{r.reversalReason}</span>
+              ) : null}
             </Td>
             <Td align="right">
               <MoneyText
@@ -544,6 +555,7 @@ export function RepaymentTable({ items }: { items: RepaymentView[] }) {
                 className="font-medium"
               />
             </Td>
+            {action ? <Td>{action(r)}</Td> : null}
           </tr>
         ))}
       </tbody>

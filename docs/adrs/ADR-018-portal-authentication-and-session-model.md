@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28; not deployed
+**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28 (#80); transactions complete S1/session-29; not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -141,7 +141,21 @@ api-client, as the signed-in person (their session token, the portal key, their 
   (a due date outside the term, a target above the capital, a report that cannot be cited) are
   shown as what to fix. A milestone met by its verified data offers Revise but not Cancel, and the
   API refuses its cancel `milestone_met` (ADR-030, S1/session-28).
-- **Not built (deferred by design for the assessment):** in the portals — transaction amendments and closure, organisation and membership administration beyond invitations. The API has all of them; only the screens are missing.
+- **Transactions complete (S1/session-29):** an analyst or administrator opens a transaction
+  (`/transactions/new`: the investee and investor from the active organisations, the financing
+  agreement that grants the investor access, and the terms; money typed in naira, the shortfall
+  threshold in percent) and changes its terms (`/transactions/:id/amend`) as a correction with a
+  reason or an amendment with the agreement's reference and effective date; only the changed terms
+  are sent (ADR-031). A History tab, in every portal, lists each change old and new and who has
+  access under which agreement, and how that access ended (ADR-033). An administrator reverses a
+  repayment once, with its own reference and a reason (ADR-034), and closes the transaction once
+  nothing is outstanding (the card says what is left instead of offering the form); every portal
+  shows a closed transaction's date, closer and reason. The API's field refusals on a change of
+  terms (a maturity before a repayment, a report period or a milestone; a start after a milestone; a
+  capital below what is repaid) are mapped to what to look for, since only a code reaches the page.
+- **Not built (deferred by design for the assessment):** in the portals — organisation and
+  membership administration beyond invitations (S1/session-30), and the book-wide market exposure
+  and audit trail (S1/session-31). The API has all of them; only the screens are missing.
 - **Cost:** the activity feed reads each visible transaction's history (the API keeps it per
   transaction, oldest first) and merges it; fine for the assessment's book, a feed endpoint if the
   book grows.

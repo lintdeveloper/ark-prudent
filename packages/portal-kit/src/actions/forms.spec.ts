@@ -17,6 +17,10 @@ import {
   readRecommendation,
   readRepayment,
   readRequiredText,
+  readNewTransaction,
+  readReversal,
+  readTermChange,
+  thresholdBps,
 } from './forms.js';
 
 const form = (fields: Record<string, string>) => {
@@ -464,5 +468,144 @@ describe('readConfirmation', () => {
       value: { reportId: 'r-1' },
     });
     expect(readConfirmation(form({ reportId: '' }))).toEqual({ ok: false, error: 'missing_fields' });
+  });
+});
+
+describe('thresholdBps', () => {
+  it('reads a percentage as basis points, up to 100 % and two decimals', () => {
+    expect(thresholdBps('10')).toBe(1000);
+    expect(thresholdBps('12.5 %')).toBe(1250);
+    expect(thresholdBps('0')).toBe(0);
+    expect(thresholdBps('100')).toBe(10_000);
+    expect(thresholdBps('100.01')).toBeUndefined();
+    expect(thresholdBps('1.234')).toBeUndefined();
+    expect(thresholdBps('-5')).toBeUndefined();
+    expect(thresholdBps('')).toBeUndefined();
+  });
+});
+
+const terms = {
+  commodity: 'Maize',
+  unit: 'tonne',
+  capitalDeployed: '50,000,000',
+  expectedVolume: '120',
+  procurementPrice: '350,000',
+  projectedSalePrice: '420,000',
+  startDate: '2027-01-01',
+  maturityDate: '2027-06-30',
+  threshold: '10',
+};
+
+describe('readNewTransaction', () => {
+  const filled = {
+    ...terms,
+    reference: 'tx-kano-maize-01',
+    investeeOrganizationId: 'org-e',
+    investorOrganizationId: 'org-i',
+    agreementReference: 'AGR-14',
+  };
+  it('reads naira into kobo, the threshold into basis points, and the reference in capitals', () => {
+    expect(readNewTransaction(form(filled))).toEqual({
+      ok: true,
+      value: {
+        reference: 'TX-KANO-MAIZE-01',
+        investeeOrganizationId: 'org-e',
+        investorOrganizationId: 'org-i',
+        agreementReference: 'AGR-14',
+        commodity: 'Maize',
+        unit: 'tonne',
+        capitalDeployed: '5000000000',
+        expectedVolume: '120',
+        procurementPrice: '35000000',
+        projectedSalePrice: '42000000',
+        startDate: '2027-01-01',
+        maturityDate: '2027-06-30',
+        deviationThresholdBps: 1000,
+      },
+    });
+  });
+  it('says which part is wrong', () => {
+    const r = (over: Record<string, string>) => readNewTransaction(form({ ...filled, ...over }));
+    expect(r({ reference: 'TX KANO' })).toEqual({ ok: false, error: 'invalid_reference' });
+    expect(r({ investorOrganizationId: '' })).toEqual({ ok: false, error: 'missing_fields' });
+    expect(r({ capitalDeployed: '0' })).toEqual({ ok: false, error: 'invalid_amount' });
+    expect(r({ expectedVolume: 'lots' })).toEqual({ ok: false, error: 'invalid_volume' });
+    expect(r({ threshold: '150' })).toEqual({ ok: false, error: 'invalid_threshold' });
+    expect(r({ maturityDate: '2026-12-31' })).toEqual({ ok: false, error: 'maturity_before_start' });
+    expect(r({ startDate: '2027-02-30' })).toEqual({ ok: false, error: 'missing_fields' });
+  });
+});
+
+describe('readTermChange', () => {
+  const shown = {
+    ...terms,
+    'was.commodity': 'Maize',
+    'was.unit': 'tonne',
+    'was.capitalDeployed': '5000000000',
+    'was.expectedVolume': '120.000',
+    'was.procurementPrice': '35000000',
+    'was.projectedSalePrice': '42000000',
+    'was.startDate': '2027-01-01',
+    'was.maturityDate': '2027-06-30',
+    'was.deviationThresholdBps': '1000',
+  };
+  it('sends only the terms that changed, compared by value', () => {
+    expect(
+      readTermChange(
+        form({ ...shown, kind: 'correction', reason: 'Typo', threshold: '15', expectedVolume: '120.0' }),
+      ),
+    ).toEqual({
+      ok: true,
+      value: { kind: 'correction', reason: 'Typo', changes: { deviationThresholdBps: 1500 } },
+    });
+    expect(
+      readTermChange(
+        form({
+          ...shown,
+          kind: 'amendment',
+          amendmentReference: 'VAR-2',
+          effectiveDate: '2027-03-01',
+          capitalDeployed: '60,000,000',
+          maturityDate: '2027-09-30',
+        }),
+      ),
+    ).toEqual({
+      ok: true,
+      value: {
+        kind: 'amendment',
+        amendmentReference: 'VAR-2',
+        effectiveDate: '2027-03-01',
+        changes: { capitalDeployed: '6000000000', maturityDate: '2027-09-30' },
+      },
+    });
+  });
+  it('refuses no change, a correction without its reason, and an amendment without its agreement', () => {
+    expect(readTermChange(form({ ...shown, kind: 'correction', reason: 'x' }))).toEqual({
+      ok: false,
+      error: 'nothing_changed',
+    });
+    expect(readTermChange(form({ ...shown, kind: 'correction', threshold: '20' }))).toEqual({
+      ok: false,
+      error: 'reason_required',
+    });
+    expect(
+      readTermChange(form({ ...shown, kind: 'amendment', threshold: '20', effectiveDate: '2027-03-01' })),
+    ).toEqual({
+      ok: false,
+      error: 'amendment_details_required',
+    });
+    expect(readTermChange(form({ ...shown, kind: 'transfer', threshold: '20', reason: 'x' }))).toEqual({
+      ok: false,
+      error: 'missing_fields',
+    });
+  });
+});
+
+describe('readReversal', () => {
+  it('needs its own reference and a reason', () => {
+    const base = { transactionId: 'tx-1', repaymentId: 'r-1', reference: 'REV-1', reason: 'Wrong account' };
+    expect(readReversal(form(base))).toEqual({ ok: true, value: base });
+    expect(readReversal(form({ ...base, reason: ' ' }))).toEqual({ ok: false, error: 'reason_required' });
+    expect(readReversal(form({ ...base, reference: '' }))).toEqual({ ok: false, error: 'missing_fields' });
   });
 });

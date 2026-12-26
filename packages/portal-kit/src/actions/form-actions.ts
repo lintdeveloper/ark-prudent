@@ -7,6 +7,9 @@ import {
   readConfirmation,
   readMilestone,
   readMilestoneRevision,
+  readNewTransaction,
+  readReversal,
+  readTermChange,
   readAmendment,
   readContact,
   readEvidence,
@@ -124,6 +127,31 @@ export function formActions(portal: PortalId) {
       if (refused(input)) return back(form, input);
       const { transactionId, ...recommendation } = input.value;
       back(form, await (await data()).addRecommendation(transactionId, recommendation));
+    },
+    async createTransaction(form: FormData) {
+      const input = readNewTransaction(form);
+      if (refused(input)) return back(form, input);
+      const result = await (await data()).createTransaction(input.value);
+      back(form, result, result.ok && result.id ? `/transactions/${result.id}` : undefined);
+    },
+    async amendTransaction(form: FormData) {
+      const input = readTermChange(form);
+      if (refused(input)) return back(form, input);
+      const id = field(form, 'id');
+      const result = await (await data()).amendTransaction(id, input.value);
+      back(form, result, result.ok ? `/transactions/${id}?tab=history` : undefined);
+    },
+    async closeTransaction(form: FormData) {
+      const reason = readRequiredText(form, 'reason', 'reason_required');
+      if (refused(reason)) return back(form, reason);
+      if (reason.value.length > 500) return back(form, { ok: false, error: 'too_long' });
+      back(form, await (await data()).closeTransaction(field(form, 'id'), reason.value));
+    },
+    async reverseRepayment(form: FormData) {
+      const input = readReversal(form);
+      if (refused(input)) return back(form, input);
+      const { transactionId, repaymentId, ...reversal } = input.value;
+      back(form, await (await data()).reverseRepayment(transactionId, repaymentId, reversal));
     },
     async setMilestone(form: FormData) {
       const input = readMilestone(form);

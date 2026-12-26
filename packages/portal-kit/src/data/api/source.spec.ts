@@ -1,7 +1,7 @@
 import { PrudentApiError } from '@ark-prudent/api-client';
 import { describe, expect, it, vi } from 'vitest';
 import type { Viewer } from '../types.js';
-import { apiData, milestoneRefusal, refusal } from './source.js';
+import { apiData, milestoneRefusal, refusal, transactionRefusal } from './source.js';
 import { alert, entry, report, transaction, TX, TX2 } from './fixtures.spec-data.js';
 
 const page = <T>(items: T[]) => Promise.resolve({ items, perPage: 100, nextCursor: null });
@@ -486,5 +486,80 @@ describe('milestones', () => {
     const data = apiData(fakeApi({ milestones: { achieve } }), prudent);
     expect(await data.confirmMilestone('m-1', 'r-1')).toEqual({ ok: true, notice: 'milestone_confirmed' });
     expect(achieve).toHaveBeenCalledWith('m-1', { reportId: 'r-1' });
+  });
+});
+
+describe('transactions', () => {
+  const fieldError = (field: string) =>
+    new PrudentApiError(
+      400,
+      {
+        code: 'validation_failed',
+        message: 'x',
+        fields: [{ field, code: 'invalid_value', message: 'x' }],
+      } as never,
+      'corr-1',
+    );
+
+  it('names what blocks a change of terms, so the form says where to look', () => {
+    expect(transactionRefusal(fieldError('changes'))).toEqual({ ok: false, error: 'nothing_changed' });
+    expect(transactionRefusal(fieldError('maturityDate'))).toEqual({
+      ok: false,
+      error: 'maturity_before_start',
+    });
+    expect(transactionRefusal(fieldError('changes.maturityDate'))).toEqual({
+      ok: false,
+      error: 'maturity_conflict',
+    });
+    expect(transactionRefusal(fieldError('changes.startDate'))).toEqual({
+      ok: false,
+      error: 'start_conflict',
+    });
+    expect(transactionRefusal(fieldError('changes.capitalDeployed'))).toEqual({
+      ok: false,
+      error: 'capital_conflict',
+    });
+    expect(transactionRefusal(apiError(409, 'transaction_term_locked'))).toEqual({
+      ok: false,
+      error: 'transaction_term_locked',
+    });
+  });
+
+  it('opens a transaction in naira and returns its id; a correction and an amendment say which they were', async () => {
+    const create = vi.fn(() => Promise.resolve({ id: 'tx-9' }));
+    const amend = vi.fn(() => Promise.resolve({}));
+    const data = apiData(fakeApi({ transactions: { create, amend } }), prudent);
+    const input = {
+      reference: 'TX-9',
+      investeeOrganizationId: 'e',
+      investorOrganizationId: 'i',
+      agreementReference: 'A',
+      commodity: 'Maize',
+      unit: 'tonne',
+      capitalDeployed: '100',
+      expectedVolume: '1',
+      procurementPrice: '1',
+      projectedSalePrice: '1',
+      startDate: '2027-01-01',
+      maturityDate: '2027-02-01',
+      deviationThresholdBps: 1000,
+    };
+    expect(await data.createTransaction(input)).toEqual({
+      ok: true,
+      notice: 'transaction_opened',
+      id: 'tx-9',
+    });
+    expect(create).toHaveBeenCalledWith({ ...input, currency: 'NGN' });
+    expect(
+      await data.amendTransaction('tx-9', { kind: 'correction', reason: 'r', changes: { unit: 'bag' } }),
+    ).toEqual({ ok: true, notice: 'transaction_corrected' });
+    expect(
+      await data.amendTransaction('tx-9', {
+        kind: 'amendment',
+        amendmentReference: 'V',
+        effectiveDate: '2027-01-15',
+        changes: { unit: 'bag' },
+      }),
+    ).toEqual({ ok: true, notice: 'transaction_amended' });
   });
 });

@@ -34,13 +34,32 @@ import { MarketCard, TransactionFacts, VerifiedCard } from '../views/transaction
 import type { ActionFn, IdParams, PortalActions } from './shared.js';
 import { ListCount, repaidPct } from './shared.js';
 import { AddRecommendation, RecommendationActions } from './recommendations.js';
+import {
+  AccessGrantList,
+  AmendmentHistory,
+  ClosedCard,
+  CloseTransaction,
+  isReversible,
+  ReverseRepayment,
+} from './transaction-terms.js';
 
 export async function TransactionsScreen({ portal }: { portal: PortalId }) {
-  const { data } = await requireMember(portal);
+  const { data, viewer } = await requireMember(portal);
   const txs = await data.transactions();
+  const canOpen = portal === 'admin' && can(viewer, 'openTransaction');
   return (
     <>
-      <PageHeading title="Transactions" />
+      <PageHeading
+        title="Transactions"
+        actions={
+          canOpen ? (
+            <ButtonLink href="/transactions/new">
+              <IconPlus size={16} />
+              Open a transaction
+            </ButtonLink>
+          ) : undefined
+        }
+      />
       <ListPanel label="Transactions" toolbar={<ListCount n={txs.length} word="transaction" />}>
         <TransactionList
           items={txs}
@@ -51,7 +70,7 @@ export async function TransactionsScreen({ portal }: { portal: PortalId }) {
   );
 }
 
-export const TX_TABS = ['overview', 'reports', 'repayments', 'milestones', 'activity'] as const;
+export const TX_TABS = ['overview', 'reports', 'repayments', 'milestones', 'activity', 'history'] as const;
 
 export type TxTab = (typeof TX_TABS)[number];
 
@@ -81,11 +100,16 @@ export async function TransactionScreen({
   ]);
   const asked = one(q.tab) ?? '';
   const tab: TxTab = (TX_TABS as readonly string[]).includes(asked) ? (asked as TxTab) : 'overview';
+  const [amendments, grants] =
+    tab === 'history' ? await Promise.all([data.amendments(id), data.accessGrants(id)]) : [[], []];
   const admin = portal === 'admin';
   const active = tx.status === 'active';
   const canRaise = admin && active && can(viewer, 'raiseAlert');
   const canRecordRepayment =
     admin && can(viewer, 'recordRepayment') && active && Boolean(actions.recordRepayment);
+  const canAmend = admin && active && can(viewer, 'amendTransaction') && Boolean(actions.amendTransaction);
+  const canClose = admin && active && can(viewer, 'closeTransaction') && Boolean(actions.closeTransaction);
+  const canReverse = admin && active && can(viewer, 'reverseRepayment') && Boolean(actions.reverseRepayment);
   const base = `/transactions/${id}`;
   const back = tab === 'overview' ? base : `${base}?tab=${tab}`;
   const openAlerts = alerts.filter(needsAttention);
@@ -111,10 +135,15 @@ export async function TransactionScreen({
           </>
         }
         title={`${tx.commodity} · ${counterparty}`}
-        meta={`${formatDate(tx.startDate)} to ${formatDate(tx.maturityDate)} · ${tx.expectedVolume} t agreed`}
+        meta={`${formatDate(tx.startDate)} to ${formatDate(tx.maturityDate)} · ${tx.expectedVolume} ${tx.unit} agreed`}
         actions={
           admin ? (
             <>
+              {canAmend ? (
+                <ButtonLink href={`${base}/amend`} variant="secondary">
+                  Change terms
+                </ButtonLink>
+              ) : null}
               {canRecordRepayment ? (
                 <ButtonLink href={`${base}?tab=repayments#record`} variant="secondary">
                   Record repayment
@@ -149,7 +178,7 @@ export async function TransactionScreen({
             {
               label: 'Verified procured',
               value: tx.verified ? `${tx.verified.verifiedVolume} ${tx.unit}` : '—',
-              detail: tx.verified ? `of ${tx.expectedVolume} t agreed` : 'No report published yet',
+              detail: tx.verified ? `of ${tx.expectedVolume} ${tx.unit} agreed` : 'No report published yet',
             },
           ]}
         />
@@ -163,6 +192,7 @@ export async function TransactionScreen({
             { value: 'repayments', label: 'Repayments', count: tx.repayments.length },
             { value: 'milestones', label: 'Milestones', count: milestones.length },
             { value: 'activity', label: 'Activity' },
+            { value: 'history', label: 'History' },
           ]}
         />
       </RecordHeader>
@@ -171,6 +201,7 @@ export async function TransactionScreen({
       <div className="flex flex-col gap-6">
         {tab === 'overview' ? (
           <>
+            {tx.closed ? <ClosedCard closed={tx.closed} /> : null}
             {openAlerts.length > 0 || canRaise ? (
               <Card
                 title="Alerts"
@@ -210,9 +241,15 @@ export async function TransactionScreen({
                 <AddRecommendation txId={id} back={back} action={actions.addRecommendation} />
               ) : null}
             </Card>
-            <Card title="Terms">
+            <Card
+              title="Terms"
+              actions={canAmend ? <TextLink href={`${base}/amend`}>Change terms</TextLink> : undefined}
+            >
               <TransactionFacts tx={tx} />
             </Card>
+            {canClose && actions.closeTransaction ? (
+              <CloseTransaction tx={tx} back={back} action={actions.closeTransaction} />
+            ) : null}
           </>
         ) : null}
 
@@ -232,7 +269,22 @@ export async function TransactionScreen({
         {tab === 'repayments' ? (
           <>
             <ListPanel>
-              <RepaymentTable items={tx.repayments} />
+              <RepaymentTable
+                items={tx.repayments}
+                action={
+                  canReverse && actions.reverseRepayment
+                    ? (r) =>
+                        isReversible(r) ? (
+                          <ReverseRepayment
+                            txId={id}
+                            repayment={r}
+                            back={back}
+                            action={actions.reverseRepayment!}
+                          />
+                        ) : null
+                    : undefined
+                }
+              />
             </ListPanel>
             {canRecordRepayment && actions.recordRepayment ? (
               <RecordRepayment tx={tx} back={back} action={actions.recordRepayment} />
@@ -252,6 +304,17 @@ export async function TransactionScreen({
           >
             <MilestoneList items={milestones} showTransaction={false} />
           </ListPanel>
+        ) : null}
+
+        {tab === 'history' ? (
+          <>
+            <Card title="Changes to the terms" count={amendments.length} padded={false}>
+              <AmendmentHistory items={amendments} />
+            </Card>
+            <Card title="Access" padded={false}>
+              <AccessGrantList items={grants} />
+            </Card>
+          </>
         ) : null}
 
         {tab === 'activity' ? (
