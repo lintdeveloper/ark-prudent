@@ -234,3 +234,27 @@ export function readEvidence(form: FormData): Parsed<{ file: File; kind: Evidenc
   if (!KINDS.includes(kind)) return fail('missing_fields');
   return okay({ file, kind });
 }
+
+/**
+ * A finding as the PAGE rendered it (hidden `expected.` fields), read back verbatim to compare with
+ * the API's copy: no entry rules, since the finding may have been written by another client under
+ * the API's rules (a unit with no quantity, 15 integer digits). Only a category, a severity and a
+ * note are required; an empty field is null, as the page renders null.
+ */
+export function readShownFinding(form: FormData, prefix: string): Parsed<FindingView> {
+  const get = (name: string) => field(form, `${prefix}${name}`);
+  const nullable = (name: string) => get(name) || null;
+  const category = get('category') as FindingCategory;
+  const severity = get('severity') as FindingSeverity;
+  const note = get('note');
+  if (!CATEGORIES.includes(category) || !SEVERITIES.includes(severity) || !note) return fail('stale_form');
+  return okay({
+    category,
+    severity,
+    note,
+    declaredQuantity: nullable('declaredQuantity'),
+    verifiedQuantity: nullable('verifiedQuantity'),
+    unit: nullable('unit'),
+    condition: nullable('condition'),
+  });
+}

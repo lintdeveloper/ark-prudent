@@ -767,4 +767,64 @@ describe('reports complete: findings, evidence, edits and a correction, through 
     expect(current.html).toContain('Corrects revision 1');
     expect(current.html).toContain('Weighbridge restored');
   });
+
+  it('removes a finding another client wrote, and takes a file just under the 10 MB limit', async () => {
+    const analyst = await as(admin, 'prudent-analyst');
+    const drafted = await post(
+      analyst,
+      '/reports/new',
+      await form(analyst, `/reports/new?transactionId=${alpha()}`, 'verifiedVolume'),
+      {
+        transactionId: alpha(),
+        visitDate: '2026-12-23',
+        siteLocation: 'Alpha warehouse, Kano',
+        verifiedVolume: '95',
+        summary: 'A visit to test the limits.',
+      },
+    );
+    const id = drafted.pathname.split('/').pop()!;
+    const at = `/reports/${id}`;
+
+    // The API allows a unit with no quantity and 15 integer digits; the portal's entry form does
+    // not. A finding written that way must still be removable from the page that shows it.
+    await owner.monitoringReport.update({
+      where: { id },
+      data: {
+        findings: [
+          { category: 'storage', severity: 'low', note: 'Bags stacked.', unit: 'bag' },
+          {
+            category: 'other',
+            severity: 'low',
+            note: 'Big count.',
+            verifiedQuantity: '123456789012345',
+            unit: 'kg',
+          },
+        ],
+      },
+    });
+    for (const at0 of [0, 0]) {
+      const removed = await post(analyst, at, await form(analyst, at, 'index', at0));
+      expect(removed.searchParams.get('notice')).toBe('finding_removed');
+    }
+    expect(await findingsOf(id)).toEqual([]);
+
+    // A PDF of 10,400,000 bytes: under the API's 10 MiB, but over 10 MB once framed as multipart,
+    // which Next's request proxy cut off by default.
+    const big = new Uint8Array(10_400_000);
+    big.set(new TextEncoder().encode('%PDF-1.4\n'));
+    const attached = await post(analyst, at, await form(analyst, at, 'kind'), {
+      file: new File([big], 'site-photos.pdf', { type: 'application/pdf' }),
+      kind: 'document',
+    });
+    expect(attached.searchParams.get('notice')).toBe('evidence_attached');
+    expect((await row(id)).evidence.map((e) => e.sizeBytes)).toEqual([10_400_000]);
+
+    // Over the limit: refused in words by the form, not by Next's error page.
+    const tooBig = await post(analyst, at, await form(analyst, at, 'kind'), {
+      file: new File([new Uint8Array(12_000_000)], 'too-big.pdf', { type: 'application/pdf' }),
+      kind: 'document',
+    });
+    expect(tooBig.searchParams.get('error')).toBe('file_too_large');
+    expect((await row(id)).evidence.length).toBe(1);
+  });
 });

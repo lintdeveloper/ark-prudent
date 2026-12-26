@@ -115,7 +115,9 @@ api-client, as the signed-in person (their session token, the portal key, their 
   findings and attaches evidence; a published report is corrected by a new revision that carries its
   findings and needs a reason (ADR-026 §amendment). Each revision links to the other. Removing a
   finding posts the finding as the page showed it, so a list someone else changed meanwhile is
-  refused (`stale_form`) rather than losing the wrong one. Evidence is downloaded through the portal
+  refused (`stale_form`) rather than losing the wrong one, and every findings write names the
+  `updatedAt` it read (ADR-026, S1/session-26), so two people editing at once get `report_changed`
+  instead of one silently overwriting the other. Evidence is downloaded through the portal
   as the signed-in person (`/reports/{id}/evidence/{evidenceId}`): the API decides who may see it,
   and the file is served as an attachment under `Content-Security-Policy: sandbox`, never inline on
   the portal's origin. Uploads go through a server action whose body cap is raised to 11 MB for the

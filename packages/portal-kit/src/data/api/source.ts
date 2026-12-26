@@ -361,6 +361,8 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
       return api.reports
         .update(reportId, {
           findings: [...r.findings.map((f) => findingBody(asFinding(f))), findingBody(finding)],
+          // Refused if someone changed the report since the read above, so their edit is not lost.
+          expectedUpdatedAt: r.updatedAt,
         })
         .then(() => ({ ok: true as const, notice: 'finding_added' }), refusal);
     },
@@ -371,7 +373,10 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
       const at = current[index];
       if (!at || !sameFinding(at, expected)) return { ok: false, error: 'stale_form' };
       return api.reports
-        .update(reportId, { findings: current.filter((_, i) => i !== index).map(findingBody) })
+        .update(reportId, {
+          findings: current.filter((_, i) => i !== index).map(findingBody),
+          expectedUpdatedAt: r.updatedAt,
+        })
         .then(() => ({ ok: true as const, notice: 'finding_removed' }), refusal);
     },
     async attachEvidence(reportId, file, kind) {

@@ -219,7 +219,21 @@ describe('apiData actions', () => {
     expect(update).not.toHaveBeenCalled();
 
     expect(await data.removeFinding('r1', 1, view(short))).toEqual({ ok: true, notice: 'finding_removed' });
-    expect(update).toHaveBeenCalledWith('r1', { findings: [damp] });
+    // Sent with the updatedAt it read, so the API refuses it if the report moved on in between.
+    expect(update).toHaveBeenCalledWith('r1', { findings: [damp], expectedUpdatedAt: report().updatedAt });
+  });
+
+  it("passes on the API's report_changed when someone edited the report between the read and the write", async () => {
+    const data = apiData(
+      fakeApi({
+        reports: {
+          get: () => Promise.resolve(report({ status: 'draft', findings: [damp] })),
+          update: () => Promise.reject(apiError(409, 'report_changed')),
+        },
+      }),
+      prudent,
+    );
+    expect(await data.addFinding('r1', view(short))).toEqual({ ok: false, error: 'report_changed' });
   });
 
   it('appends a finding to those already there, leaving absent fields out', async () => {
@@ -231,7 +245,10 @@ describe('apiData actions', () => {
       prudent,
     );
     await data.addFinding('r1', view(short));
-    expect(update).toHaveBeenCalledWith('r1', { findings: [damp, short] });
+    expect(update).toHaveBeenCalledWith('r1', {
+      findings: [damp, short],
+      expectedUpdatedAt: report().updatedAt,
+    });
   });
 
   it('starts a correction on the published report, carrying its findings and naming it', async () => {

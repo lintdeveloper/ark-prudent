@@ -77,9 +77,15 @@ export const UpdateReportRequestSchema = z
     summary: reportContent.summary.optional(),
     verifiedVolume: reportContent.verifiedVolume,
     findings: reportContent.findings.optional(),
+    /**
+     * Optional precondition: the `updatedAt` of the report as the caller last read it. When the
+     * report has changed since, the update is refused `report_changed` (409) and nothing is written,
+     * so two people editing one draft cannot silently overwrite each other (read, change, write).
+     */
+    expectedUpdatedAt: TimestampSchema.optional(),
   })
   .strict()
-  .refine((r) => Object.keys(r).length > 0, { message: 'nothing to change' });
+  .refine((r) => Object.keys(r).some((k) => k !== 'expectedUpdatedAt'), { message: 'nothing to change' });
 export type UpdateReportRequest = z.infer<typeof UpdateReportRequestSchema>;
 
 export const ReturnReportRequestSchema = z.object({ remarks: text(2000) }).strict();

@@ -3,6 +3,7 @@
 **Status:** Accepted — built in S1/session-10 and merged to develop (PR #5); not deployed yet; amended by ADR-032; `contributors` in the response (S1/session-23, PR #65)
 **Extended in S1/session-23 (merged in PR #65):** the report response now carries `contributors` (§2), so a portal can withhold "Publish" from them rather than let the API refuse it. No change to who is recorded or to the rule.
 **Portal screens built in S1/session-26 (not merged):** editing a draft, findings, evidence upload and download, and corrections, in the admin portal; findings and evidence downloads in the investor and investee portals (ADR-018 §5).
+**Extended in S1/session-26 (not merged):** `PATCH /v1/reports/:id` takes an optional `expectedUpdatedAt`, the `updatedAt` the caller last read; if the report has changed since, the update is refused `report_changed` (409) and nothing is written. Compared under the row lock the update already takes, so two editors' read-change-write cannot overwrite each other. Optional, so existing callers are unaffected.
 **Amended by ADR-032:** evidence may live in a private S3-compatible bucket, Cloudflare R2 deployed — the §Deployment constraint holds only for `EVIDENCE_STORAGE=disk`, still the default.
 **Date:** 2026-12-28 · **Session:** S1/session-10
 **Supersedes / amends:** — Builds on ADR-023 (record-level access) and ADR-025 (aggregates whose

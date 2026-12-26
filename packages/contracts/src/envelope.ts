@@ -108,6 +108,10 @@ export const ERROR_CATALOGUE = {
   report_not_submitted: { status: 409, message: 'This report has not been submitted for review.' },
   report_not_amendable: { status: 409, message: 'Only a published report can be amended.' },
   report_already_amended: { status: 409, message: 'This report already has an amendment.' },
+  report_changed: {
+    status: 409,
+    message: 'This report changed since you read it. Read it again, then make your change.',
+  },
   transaction_closed: { status: 409, message: 'This transaction is closed.' },
   repayment_already_reversed: { status: 409, message: 'This repayment has already been reversed.' },
   repayment_not_reversible: {

@@ -48,7 +48,7 @@ Every `/v1` business route resolves the caller as **session → login (`auth_use
 | `GET /v1/transactions/:id/reports`                                          | all five roles                              | Reports on a visible transaction, paged. Outside Prudent: published and superseded only                                                                                                                                                                                                                                                                                                                                                                                                                                                | 200 `MonitoringReport[]` · 404                                                                                                                                                                                                          |
 | `GET /v1/reports/:id`                                                       | all five roles                              | One report, same visibility. Return remarks and `contributors` (who may not publish it) are Prudent-only                                                                                                                                                                                                                                                                                                                                                                                                                               | 200 `MonitoringReport` · 404                                                                                                                                                                                                            |
 | `GET /v1/reports?status=&transactionId=`                                    | all five roles                              | Reports across every transaction the caller can see — the verification queue is `?status=submitted` (ADR-032). Unpublished reports only for Prudent                                                                                                                                                                                                                                                                                                                                                                                    | 200 `MonitoringReport[]` (paged) · 400                                                                                                                                                                                                  |
-| `PATCH /v1/reports/:id`                                                     | `prudent_admin`, `prudent_analyst`          | Change a draft's content; the editor becomes a contributor                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | 200 `MonitoringReport` · 400 · 404 · 409 `report_not_editable`                                                                                                                                                                          |
+| `PATCH /v1/reports/:id`                                                     | `prudent_admin`, `prudent_analyst`          | Change a draft's content; the editor becomes a contributor. Optional `expectedUpdatedAt` (the `updatedAt` last read): refused if the report has changed since                                                                                                                                                                                                                                                                                                                                                                          | 200 `MonitoringReport` · 400 · 404 · 409 `report_not_editable`, `report_changed`                                                                                                                                                        |
 | `POST /v1/reports/:id/evidence`                                             | `prudent_admin`, `prudent_analyst`          | Multipart: `file` (PDF, JPEG, PNG or WebP, ≤ 10 MB, recognised by its bytes), `kind`, optional `capturedAt`+`capturedAtSource`, `latitude`+`longitude`+`locationSource`                                                                                                                                                                                                                                                                                                                                                                | 201 `MonitoringReport` · 400 · 404 · 409 `report_not_editable` · 413 `payload_too_large` · 415 `unsupported_media_type`                                                                                                                 |
 | `GET /v1/reports/:id/evidence/:evidenceId/content`                          | all five roles                              | The file, as an attachment (`nosniff`, `no-store`); refused if its bytes no longer match the hash                                                                                                                                                                                                                                                                                                                                                                                                                                      | 200 bytes · 404                                                                                                                                                                                                                         |
 | `POST /v1/reports/:id/submit`                                               | `prudent_admin`, `prudent_analyst`          | Send a draft for review; the submitter becomes a contributor                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | 200 `MonitoringReport` · 404 · 409 `report_not_editable`                                                                                                                                                                                |
@@ -343,40 +343,41 @@ Every response except `/health/*`:
 
 **Error codes**
 
-| Code                                | Status | Meaning                                                                         |
-| ----------------------------------- | ------ | ------------------------------------------------------------------------------- |
-| `validation_failed`                 | 400    | The request failed validation; see `fields`                                     |
-| `unauthenticated`                   | 401    | No session, or it is forged, expired or ended                                   |
-| `invalid_credentials`               | 401    | Wrong email or password, or an inactive account (one answer for all three)      |
-| `forbidden`                         | 403    | Signed in, but the role may not do this                                         |
-| `maker_checker_required`            | 403    | The caller contributed to the report, so someone else must publish it           |
-| `membership_required`               | 403    | The login has no membership in this workspace                                   |
-| `membership_inactive`               | 403    | The membership, user or organization is not active now                          |
-| `not_found`                         | 404    | No such resource or route, or one the caller may not see                        |
-| `reference_taken`                   | 409    | The reference is already used (transaction or repayment)                        |
-| `idempotency_key_reused`            | 409    | The reference was used with different details                                   |
-| `idempotency_in_progress`           | 409    | The same request is still running (retryable)                                   |
-| `already_member`                    | 409    | The email already belongs to someone in this workspace                          |
-| `invitation_pending`                | 409    | The email already has a pending invitation                                      |
-| `invitation_not_pending`            | 409    | Resend or revoke on an accepted or revoked invitation                           |
-| `report_not_editable`               | 409    | The report is not a draft, so it cannot be changed, given evidence or submitted |
-| `report_not_submitted`              | 409    | Only a submitted report can be returned or published                            |
-| `report_not_amendable`              | 409    | Only a published report can be amended                                          |
-| `report_already_amended`            | 409    | The report already has an amendment; continue that one                          |
-| `transaction_closed`                | 409    | The transaction is closed: nothing new is recorded under it (ADR-033)           |
-| `transaction_principal_outstanding` | 409    | Principal is still outstanding, so the transaction cannot close (see `meta`)    |
-| `transaction_open_work`             | 409    | A milestone, report or recommendation is still open (counts in `meta`)          |
-| `invitation_unavailable`            | 410    | The invitation link is used, revoked, expired or unknown                        |
-| `reset_link_unavailable`            | 410    | The reset link is used, expired or unknown                                      |
-| `payload_too_large`                 | 413    | The upload is larger than 10 MB                                                 |
-| `unsupported_media_type`            | 415    | The file is not a PDF, JPEG, PNG or WebP (judged by its bytes)                  |
-| `invalid_party`                     | 422    | An organization id is not an active organization of the right type              |
-| `role_mismatch_type`                | 422    | The role does not fit the organization's type                                   |
-| `repayment_exceeds_outstanding`     | 422    | The repayment is larger than the outstanding principal (see `meta`)             |
-| `repayment_already_reversed`        | 409    | The repayment was already reversed (`meta: { reversalId, reference }`)          |
-| `repayment_not_reversible`          | 409    | The entry named is itself a reversal; record the repayment again instead        |
-| `too_many_requests`                 | 429    | Rate limited; `Retry-After` header and `meta.retryAfterSeconds`                 |
-| `internal_error`                    | 500    | Unexpected failure; the detail is never sent to the client                      |
+| Code                                | Status | Meaning                                                                          |
+| ----------------------------------- | ------ | -------------------------------------------------------------------------------- |
+| `validation_failed`                 | 400    | The request failed validation; see `fields`                                      |
+| `unauthenticated`                   | 401    | No session, or it is forged, expired or ended                                    |
+| `invalid_credentials`               | 401    | Wrong email or password, or an inactive account (one answer for all three)       |
+| `forbidden`                         | 403    | Signed in, but the role may not do this                                          |
+| `maker_checker_required`            | 403    | The caller contributed to the report, so someone else must publish it            |
+| `membership_required`               | 403    | The login has no membership in this workspace                                    |
+| `membership_inactive`               | 403    | The membership, user or organization is not active now                           |
+| `not_found`                         | 404    | No such resource or route, or one the caller may not see                         |
+| `reference_taken`                   | 409    | The reference is already used (transaction or repayment)                         |
+| `idempotency_key_reused`            | 409    | The reference was used with different details                                    |
+| `idempotency_in_progress`           | 409    | The same request is still running (retryable)                                    |
+| `already_member`                    | 409    | The email already belongs to someone in this workspace                           |
+| `invitation_pending`                | 409    | The email already has a pending invitation                                       |
+| `invitation_not_pending`            | 409    | Resend or revoke on an accepted or revoked invitation                            |
+| `report_not_editable`               | 409    | The report is not a draft, so it cannot be changed, given evidence or submitted  |
+| `report_not_submitted`              | 409    | Only a submitted report can be returned or published                             |
+| `report_not_amendable`              | 409    | Only a published report can be amended                                           |
+| `report_already_amended`            | 409    | The report already has an amendment; continue that one                           |
+| `report_changed`                    | 409    | The report changed after the `expectedUpdatedAt` the update named; read it again |
+| `transaction_closed`                | 409    | The transaction is closed: nothing new is recorded under it (ADR-033)            |
+| `transaction_principal_outstanding` | 409    | Principal is still outstanding, so the transaction cannot close (see `meta`)     |
+| `transaction_open_work`             | 409    | A milestone, report or recommendation is still open (counts in `meta`)           |
+| `invitation_unavailable`            | 410    | The invitation link is used, revoked, expired or unknown                         |
+| `reset_link_unavailable`            | 410    | The reset link is used, expired or unknown                                       |
+| `payload_too_large`                 | 413    | The upload is larger than 10 MB                                                  |
+| `unsupported_media_type`            | 415    | The file is not a PDF, JPEG, PNG or WebP (judged by its bytes)                   |
+| `invalid_party`                     | 422    | An organization id is not an active organization of the right type               |
+| `role_mismatch_type`                | 422    | The role does not fit the organization's type                                    |
+| `repayment_exceeds_outstanding`     | 422    | The repayment is larger than the outstanding principal (see `meta`)              |
+| `repayment_already_reversed`        | 409    | The repayment was already reversed (`meta: { reversalId, reference }`)           |
+| `repayment_not_reversible`          | 409    | The entry named is itself a reversal; record the repayment again instead         |
+| `too_many_requests`                 | 429    | Rate limited; `Retry-After` header and `meta.retryAfterSeconds`                  |
+| `internal_error`                    | 500    | Unexpected failure; the detail is never sent to the client                       |
 
 **Authentication (ADR-013)**
 

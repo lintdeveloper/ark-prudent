@@ -235,6 +235,35 @@ describe('the Alpha monitoring visit, from draft to the investor', () => {
 });
 
 describe('who sees what', () => {
+  it('refuses an edit made from a stale read, so two editors cannot overwrite each other', async () => {
+    const r = await draft();
+    const patch = (body: object, by: SampleUserKey = 'prudent-analyst') =>
+      call(by, `/v1/reports/${r.id}`, { method: 'PATCH', body: JSON.stringify(body) });
+    const finding = (note: string) => ({ category: 'storage', severity: 'low', note });
+    // Two people read the draft at the same moment; both mean to add a finding to what they read.
+    const seen = r.updatedAt;
+    const first = await patch({ findings: [finding('Roof leak.')], expectedUpdatedAt: seen });
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const second = await patch(
+      { findings: [finding('Wet bags.')], expectedUpdatedAt: seen },
+      'prudent-admin',
+    );
+    expect([second.status, second.body.code]).toEqual([409, 'report_changed']);
+    // The first person's finding survived; the second read again and adds to it.
+    let row = await owner.monitoringReport.findUniqueOrThrow({ where: { id: r.id } });
+    expect((row.findings as { note: string }[]).map((f) => f.note)).toEqual(['Roof leak.']);
+    const fresh = report(first.body);
+    const retry = await patch(
+      { findings: [finding('Roof leak.'), finding('Wet bags.')], expectedUpdatedAt: fresh.updatedAt },
+      'prudent-admin',
+    );
+    expect(retry.status).toBe(200);
+    row = await owner.monitoringReport.findUniqueOrThrow({ where: { id: r.id } });
+    expect((row.findings as { note: string }[]).map((f) => f.note)).toEqual(['Roof leak.', 'Wet bags.']);
+    // A precondition alone is not a change.
+    expect((await patch({ expectedUpdatedAt: report(retry.body).updatedAt })).status).toBe(400);
+  });
+
   it('keeps drafts from investors and investees: not in the list, 404 when asked by id', async () => {
     const d = await draft();
     const p = await publishedReport();

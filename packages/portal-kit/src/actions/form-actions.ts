@@ -12,6 +12,7 @@ import {
   readRecommendation,
   readRepayment,
   readRequiredText,
+  readShownFinding,
   type Parsed,
 } from './forms.js';
 import type { PortalId } from '../lib/portals.js';
@@ -86,7 +87,7 @@ export function formActions(portal: PortalId) {
     },
     async removeFinding(form: FormData) {
       // The finding as the page showed it rides along, so a list that changed meanwhile is caught.
-      const expected = readFinding(form, 'expected.');
+      const expected = readShownFinding(form, 'expected.');
       const index = Number(field(form, 'index'));
       if (refused(expected) || !Number.isInteger(index) || index < 0)
         return back(form, { ok: false, error: 'stale_form' });

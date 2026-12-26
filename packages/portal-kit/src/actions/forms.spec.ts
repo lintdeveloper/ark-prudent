@@ -7,6 +7,7 @@ import {
   readEvidence,
   readFinding,
   readReportContent,
+  readShownFinding,
   readContact,
   readNewReport,
   readRecommendation,
@@ -297,4 +298,33 @@ describe('readEvidence', () => {
   ])('refuses %s', (_, file, kind, error) =>
     expect(readEvidence(upload(file, kind))).toEqual({ ok: false, error }),
   );
+});
+
+describe('readShownFinding: the finding as the page showed it, verbatim', () => {
+  it('keeps what the entry rules would refuse, since another client may have written it', () => {
+    const shown = form({
+      'e.category': 'storage',
+      'e.severity': 'low',
+      'e.note': 'Bags stacked.',
+      'e.unit': 'bag',
+      'e.declaredQuantity': '',
+      'e.verifiedQuantity': '123456789012345',
+      'e.condition': '',
+    });
+    expect(readShownFinding(shown, 'e.')).toEqual({
+      ok: true,
+      value: {
+        category: 'storage',
+        severity: 'low',
+        note: 'Bags stacked.',
+        declaredQuantity: null,
+        verifiedQuantity: '123456789012345',
+        unit: 'bag',
+        condition: null,
+      },
+    });
+  });
+  it('is stale when the page sent no finding at all', () => {
+    expect(readShownFinding(form({}), 'e.')).toEqual({ ok: false, error: 'stale_form' });
+  });
 });

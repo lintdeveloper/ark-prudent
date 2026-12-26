@@ -51,7 +51,8 @@ Newest first; one line per change of status.
 - 2026-12-26 · S1/session-26 · ADR-018 §5 extended, ADR-026's portal screens built (not merged): reports
   complete in the portals — a draft's content edited, findings added and removed, evidence uploaded
   and downloaded through the portal as the signed-in person, a published report corrected by a new
-  revision. Session 25 merged in PR #77.
+  revision. ADR-026 extended: `PATCH /v1/reports/:id` takes an optional `expectedUpdatedAt` and refuses
+  a stale edit `report_changed`. Session 25 merged in PR #77.
 - 2026-12-26 · S1/session-25 · ADR-018 §4 (the sample book) retired (not merged): the pages run on the
   API only; `pnpm db:story` writes the seeded people's monitoring history through the API.
 - 2026-12-26 · S1/session-24.1 · ADR-018 status corrected: §5 (pages on the API) merged to develop in

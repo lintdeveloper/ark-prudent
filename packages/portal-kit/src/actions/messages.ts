@@ -61,6 +61,7 @@ export const ACTION_ERRORS: Partial<Record<ActionError, string>> = {
   file_too_large: 'That file is over 10 MB.',
   file_type_not_allowed: 'Attach a PDF, JPEG, PNG or WEBP file.',
   stale_form: 'The report changed since this page loaded. Look again and retry.',
+  report_changed: 'Someone changed this report at the same moment. Look again and retry.',
   report_already_amended: 'This report already has a correction in progress. Continue that one instead.',
   report_not_amendable: 'Only a published report can be corrected.',
 };
