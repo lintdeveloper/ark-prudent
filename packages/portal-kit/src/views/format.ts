@@ -37,3 +37,10 @@ export const pctOf = (part: string, whole: string) =>
   Number(whole) > 0 ? Math.round((Number(part) / Number(whole)) * 100) : 0;
 
 // ── lists ────────────────────────────────────────────────────────────────────────────────────────
+
+/** A file size as a person reads it: 812 B, 14 KB, 2.4 MB. Decimal units, as file managers show. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`;
+  if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} KB`;
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}

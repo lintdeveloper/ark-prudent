@@ -78,14 +78,45 @@ export type PersonRef = { id: string; name: string };
 
 export type ReportStatus = 'draft' | 'submitted' | 'published' | 'superseded';
 
+export type EvidenceKind = 'document' | 'photo' | 'inspection_report';
+
 export type EvidenceView = {
   id: string;
+  kind: EvidenceKind;
   name: string;
   type: string;
   sizeBytes: number;
   addedBy: string;
   addedOn: string;
 };
+
+export type FindingCategory = 'procurement' | 'storage' | 'logistics' | 'sales' | 'compliance' | 'other';
+export type FindingSeverity = 'low' | 'medium' | 'high';
+
+/** One structured observation on a site visit. Quantities stay decimal STRINGS, as the API sends them. */
+export type FindingView = {
+  category: FindingCategory;
+  severity: FindingSeverity;
+  note: string;
+  declaredQuantity: string | null;
+  verifiedQuantity: string | null;
+  unit: string | null;
+  condition: string | null;
+};
+
+/** What a person writes into a report, read off a form: the API's report content, field for field. */
+export type ReportContentInput = {
+  periodStart: string;
+  periodEnd: string;
+  visitDates: string[];
+  siteLocation: string;
+  summary: string;
+  /** Decimal string, up to 3 places; null when the visit did not measure it. */
+  verifiedVolume: string | null;
+};
+
+/** A link to another revision of the same report. */
+export type ReportLink = { id: string; reference: string; revision: number };
 
 export type ReportView = {
   id: string;
@@ -98,7 +129,10 @@ export type ReportView = {
   siteLocation: string;
   /** The procurement Prudent verified, in the transaction's unit; null when the visit did not measure it. */
   verifiedVolume: number | null;
+  /** The transaction's unit, e.g. "t". */
+  unit: string;
   summary: string;
+  findings: FindingView[];
   issuesFound: boolean | null;
   author: string;
   draftedOn: string;
@@ -108,7 +142,9 @@ export type ReportView = {
   publishedOn: string | null;
   publishedBy: string | null;
   returnRemarks: string | null;
-  supersedes: string | null;
+  /** The published revision this one corrects, and the one that corrected it. */
+  supersedes: ReportLink | null;
+  supersededBy: ReportLink | null;
   amendmentReason: string | null;
   evidence: EvidenceView[];
 };
@@ -210,6 +246,14 @@ export const FORM_ERROR_CODES = [
   'remarks_required',
   'note_required',
   'due_date_required',
+  'invalid_date',
+  'invalid_period',
+  'invalid_finding',
+  'reason_required',
+  'file_required',
+  'file_too_large',
+  'file_type_not_allowed',
+  'stale_form',
 ] as const;
 export type FormErrorCode = (typeof FORM_ERROR_CODES)[number];
 export type ActionError = ErrorCode | FormErrorCode;
@@ -251,6 +295,25 @@ export interface PortalData {
     verifiedVolume: number;
     summary: string;
   }): Promise<ActionResult & { id?: string }>;
+  /** Replaces a draft's content; its findings and evidence are left as they are. */
+  updateReport(id: string, input: ReportContentInput): Promise<ActionResult>;
+  /** A new draft revision of a published report, carrying its findings forward. */
+  amendReport(
+    previousId: string,
+    input: ReportContentInput & { amendmentReason: string },
+  ): Promise<ActionResult & { id?: string }>;
+  addFinding(reportId: string, finding: FindingView): Promise<ActionResult>;
+  /**
+   * Removes one finding. `expected` is the finding as the page showed it: if the list changed since
+   * (someone else edited it), nothing is removed rather than the wrong one.
+   */
+  removeFinding(reportId: string, index: number, expected: FindingView): Promise<ActionResult>;
+  attachEvidence(reportId: string, file: File, kind: EvidenceKind): Promise<ActionResult>;
+  /** The stored bytes of one evidence file, or undefined when it is not there for this person. */
+  evidenceContent(
+    reportId: string,
+    evidenceId: string,
+  ): Promise<{ bytes: Uint8Array; contentType: string; fileName: string | null } | undefined>;
   acknowledgeAlert(id: string, note: string): Promise<ActionResult>;
   resolveAlert(id: string, note: string): Promise<ActionResult>;
   /** `amount` is already parsed and positive, in kobo: the action validated the form. */

@@ -12,6 +12,12 @@ export const ACTION_NOTICES: Record<string, string> = {
   report_returned: 'Returned to its author with your remarks.',
   report_published: 'Published. The investor and investee can now read it, and the alert rules have run.',
   report_created: 'Saved as a draft. Only Prudent staff can see it.',
+  report_updated: 'Draft saved.',
+  report_amendment_created:
+    'Correction started as a new draft. The published revision stays in force until this one is published.',
+  finding_added: 'Finding added.',
+  finding_removed: 'Finding removed.',
+  evidence_attached: 'Evidence attached.',
   alert_acknowledged: 'Alert acknowledged.',
   alert_resolved: 'Alert resolved.',
   repayment_recorded: 'Repayment recorded. Outstanding principal and exposure are updated.',
@@ -47,6 +53,16 @@ export const ACTION_ERRORS: Partial<Record<ActionError, string>> = {
   invalid_email: 'Enter a valid email address.',
   remarks_required: 'Say what the author needs to change.',
   note_required: 'Add a note saying how it was resolved or confirmed.',
+  invalid_date: 'Enter dates as real calendar dates.',
+  invalid_period: 'The period must start before it ends, and every visit must fall within it.',
+  invalid_finding: 'Choose a category and severity, and give a unit with any quantity (up to 20 characters).',
+  reason_required: 'Say why the published report is being corrected.',
+  file_required: 'Choose a file to attach.',
+  file_too_large: 'That file is over 10 MB.',
+  file_type_not_allowed: 'Attach a PDF, JPEG, PNG or WEBP file.',
+  stale_form: 'The report changed since this page loaded. Look again and retry.',
+  report_already_amended: 'This report already has a correction in progress. Continue that one instead.',
+  report_not_amendable: 'Only a published report can be corrected.',
 };
 
 export function actionErrorMessage(code: string): string | undefined {

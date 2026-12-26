@@ -9,6 +9,11 @@ const config: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, '../../'),
   poweredByHeader: false,
   reactStrictMode: true,
+  experimental: {
+    // Evidence is uploaded through a server action; the API takes files up to 10 MB
+    // (EVIDENCE_MAX_BYTES), and Next's default cap on an action's body is 1 MB.
+    serverActions: { bodySizeLimit: '11mb' },
+  },
   async headers() {
     return [
       {

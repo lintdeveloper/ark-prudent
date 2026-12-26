@@ -92,8 +92,13 @@ describe('apiData reads', () => {
     expect(list).toHaveBeenCalledTimes(1);
   });
 
-  it('names a superseded report by its reference', async () => {
-    const older = report({ id: 'r-old', reference: 'PMR-2026-0001', status: 'superseded' });
+  it('links each revision to the other, both ways, from the reports already read', async () => {
+    const older = report({
+      id: 'r-old',
+      reference: 'PMR-2026-0001',
+      status: 'superseded',
+      supersededByReportId: 'r-new',
+    });
     const newer = report({
       id: 'r-new',
       reference: 'PMR-2026-0001',
@@ -107,7 +112,10 @@ describe('apiData reads', () => {
       }),
       prudent,
     );
-    expect((await data.reports())[0]!.supersedes).toBe('PMR-2026-0001');
+    const [n, o] = await data.reports();
+    expect(n!.supersedes).toEqual({ id: 'r-old', reference: 'PMR-2026-0001', revision: 1 });
+    expect(n!.supersededBy).toBeNull();
+    expect(o!.supersededBy).toEqual({ id: 'r-new', reference: 'PMR-2026-0001', revision: 2 });
   });
 
   it('is undefined for something the API will not show, and throws for anything else', async () => {
@@ -179,6 +187,84 @@ describe('apiData reads', () => {
 });
 
 describe('apiData actions', () => {
+  const damp = { category: 'storage' as const, severity: 'high' as const, note: 'Damp north wall.' };
+  const short = {
+    category: 'procurement' as const,
+    severity: 'medium' as const,
+    note: 'Short of the declared tonnage.',
+    declaredQuantity: '100',
+    verifiedQuantity: '82',
+    unit: 't',
+  };
+  const view = (f: Record<string, unknown>) =>
+    ({
+      declaredQuantity: null,
+      verifiedQuantity: null,
+      unit: null,
+      condition: null,
+      ...f,
+    }) as Parameters<ReturnType<typeof apiData>['addFinding']>[1];
+
+  it('removes the finding the page showed, and refuses when the list changed under it', async () => {
+    const update = vi.fn(() => Promise.resolve(report({ status: 'draft' })));
+    const data = apiData(
+      fakeApi({
+        reports: { get: () => Promise.resolve(report({ status: 'draft', findings: [damp, short] })), update },
+      }),
+      prudent,
+    );
+    // Someone removed the first finding meanwhile: index 0 is now a different one.
+    expect(await data.removeFinding('r1', 0, view(short))).toEqual({ ok: false, error: 'stale_form' });
+    expect(await data.removeFinding('r1', 5, view(damp))).toEqual({ ok: false, error: 'stale_form' });
+    expect(update).not.toHaveBeenCalled();
+
+    expect(await data.removeFinding('r1', 1, view(short))).toEqual({ ok: true, notice: 'finding_removed' });
+    expect(update).toHaveBeenCalledWith('r1', { findings: [damp] });
+  });
+
+  it('appends a finding to those already there, leaving absent fields out', async () => {
+    const update = vi.fn(() => Promise.resolve(report({ status: 'draft' })));
+    const data = apiData(
+      fakeApi({
+        reports: { get: () => Promise.resolve(report({ status: 'draft', findings: [damp] })), update },
+      }),
+      prudent,
+    );
+    await data.addFinding('r1', view(short));
+    expect(update).toHaveBeenCalledWith('r1', { findings: [damp, short] });
+  });
+
+  it('starts a correction on the published report, carrying its findings and naming it', async () => {
+    const draft = vi.fn(() => Promise.resolve(report({ id: 'r2', status: 'draft' })));
+    const published = report({ id: 'r1', status: 'published', findings: [short] });
+    const data = apiData(fakeApi({ reports: { get: () => Promise.resolve(published), draft } }), prudent);
+    const input = {
+      periodStart: '2026-11-01',
+      periodEnd: '2026-11-30',
+      visitDates: ['2026-11-20'],
+      siteLocation: 'Gombe',
+      summary: 'Recounted.',
+      verifiedVolume: '84',
+      amendmentReason: 'Weighbridge tickets.',
+    };
+    expect(await data.amendReport('r1', input)).toEqual({
+      ok: true,
+      notice: 'report_amendment_created',
+      id: 'r2',
+    });
+    expect(draft).toHaveBeenCalledWith(TX, {
+      periodStart: '2026-11-01',
+      periodEnd: '2026-11-30',
+      visitDates: ['2026-11-20'],
+      siteLocation: 'Gombe',
+      summary: 'Recounted.',
+      verifiedVolume: '84',
+      findings: [short],
+      supersedesReportId: 'r1',
+      amendmentReason: 'Weighbridge tickets.',
+    });
+  });
+
   it('drafts a report from the end of the last published one to the visit, with the volume as a decimal string', async () => {
     const draft = vi.fn(() => Promise.resolve(report({ id: 'new', status: 'draft' })));
     const data = apiData(

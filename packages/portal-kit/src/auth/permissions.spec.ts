@@ -10,6 +10,9 @@ const ROLES = ['prudent_admin', 'prudent_analyst', 'prudent_verifier'] as const;
  */
 const EXPECTED: Record<Permission, readonly (typeof ROLES)[number][]> = {
   draftReport: ['prudent_admin', 'prudent_analyst'],
+  editReport: ['prudent_admin', 'prudent_analyst'],
+  attachEvidence: ['prudent_admin', 'prudent_analyst'],
+  amendReport: ['prudent_admin', 'prudent_analyst'],
   submitReport: ['prudent_admin', 'prudent_analyst'],
   publishReport: ['prudent_admin', 'prudent_verifier'],
   returnReport: ['prudent_admin', 'prudent_verifier'],

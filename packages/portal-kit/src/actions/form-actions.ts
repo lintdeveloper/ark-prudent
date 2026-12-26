@@ -3,8 +3,12 @@ import { redirect } from 'next/navigation.js';
 import type { ActionResult, FormErrorCode } from '../data/types.js';
 import {
   field,
+  readAmendment,
   readContact,
+  readEvidence,
+  readFinding,
   readNewReport,
+  readReportContent,
   readRecommendation,
   readRepayment,
   readRequiredText,
@@ -60,6 +64,38 @@ export function formActions(portal: PortalId) {
       if (refused(input)) return back(form, input);
       const result = await (await data()).createReport(input.value);
       back(form, result, result.ok && result.id ? `/reports/${result.id}` : undefined);
+    },
+    async updateReport(form: FormData) {
+      const input = readReportContent(form);
+      if (refused(input)) return back(form, input);
+      const id = field(form, 'id');
+      const result = await (await data()).updateReport(id, input.value);
+      back(form, result, result.ok ? `/reports/${id}` : undefined);
+    },
+    async amendReport(form: FormData) {
+      const input = readAmendment(form);
+      if (refused(input)) return back(form, input);
+      const { previousId, ...amendment } = input.value;
+      const result = await (await data()).amendReport(previousId, amendment);
+      back(form, result, result.ok && result.id ? `/reports/${result.id}` : undefined);
+    },
+    async addFinding(form: FormData) {
+      const finding = readFinding(form, 'finding.');
+      if (refused(finding)) return back(form, finding);
+      back(form, await (await data()).addFinding(field(form, 'id'), finding.value));
+    },
+    async removeFinding(form: FormData) {
+      // The finding as the page showed it rides along, so a list that changed meanwhile is caught.
+      const expected = readFinding(form, 'expected.');
+      const index = Number(field(form, 'index'));
+      if (refused(expected) || !Number.isInteger(index) || index < 0)
+        return back(form, { ok: false, error: 'stale_form' });
+      back(form, await (await data()).removeFinding(field(form, 'id'), index, expected.value));
+    },
+    async attachEvidence(form: FormData) {
+      const input = readEvidence(form);
+      if (refused(input)) return back(form, input);
+      back(form, await (await data()).attachEvidence(field(form, 'id'), input.value.file, input.value.kind));
     },
     async acknowledgeAlert(form: FormData) {
       back(form, await (await data()).acknowledgeAlert(field(form, 'id'), field(form, 'note')));

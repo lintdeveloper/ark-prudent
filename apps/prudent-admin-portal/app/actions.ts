@@ -42,3 +42,23 @@ export async function addRecommendation(form: FormData) {
 export async function completeRecommendation(form: FormData) {
   return kit.completeRecommendation(form);
 }
+
+export async function updateReport(form: FormData) {
+  return kit.updateReport(form);
+}
+
+export async function amendReport(form: FormData) {
+  return kit.amendReport(form);
+}
+
+export async function addFinding(form: FormData) {
+  return kit.addFinding(form);
+}
+
+export async function removeFinding(form: FormData) {
+  return kit.removeFinding(form);
+}
+
+export async function attachEvidence(form: FormData) {
+  return kit.attachEvidence(form);
+}

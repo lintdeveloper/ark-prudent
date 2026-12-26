@@ -1,4 +1,13 @@
-import type { FormErrorCode, Kobo } from '../data/types.js';
+import { EVIDENCE_CONTENT_TYPES, EVIDENCE_MAX_BYTES } from '@ark-prudent/contracts';
+import type {
+  EvidenceKind,
+  FindingCategory,
+  FindingSeverity,
+  FindingView,
+  FormErrorCode,
+  Kobo,
+  ReportContentInput,
+} from '../data/types.js';
 
 /**
  * Reading a submitted form into what the API accepts. A server action is a public endpoint (anyone
@@ -123,4 +132,105 @@ export function readRecommendation(form: FormData): Parsed<{
     responsible,
     ...(due ? { dueDate: due } : {}),
   });
+}
+
+const DECIMAL = /^\d{1,12}(\.\d{1,3})?$/;
+/** A quantity as typed ("1,250.5 t" is not one): digits with up to 3 decimals, the API's format. */
+export function readDecimal(input: string): string | undefined {
+  const clean = input.replace(/[,\s]/g, '');
+  return DECIMAL.test(clean) ? clean : undefined;
+}
+
+/** The longest a site visit's dates may run: the API caps a report at 31 visit dates. */
+const MAX_VISITS = 31;
+
+/**
+ * A report's content: its period, the visits within it, the site, the volume and the summary.
+ * Visit dates come as repeated `visitDate` fields; blanks are skipped and duplicates merged.
+ */
+export function readReportContent(form: FormData): Parsed<ReportContentInput> {
+  const summary = field(form, 'summary').trim();
+  const siteLocation = field(form, 'siteLocation').trim();
+  const periodStart = field(form, 'periodStart');
+  const periodEnd = field(form, 'periodEnd');
+  const dates = form.getAll('visitDate').filter((v): v is string => typeof v === 'string' && v !== '');
+  if (!summary || !siteLocation || !periodStart || !periodEnd || dates.length === 0)
+    return fail('missing_fields');
+  if (![periodStart, periodEnd, ...dates].every(isIsoDate)) return fail('invalid_date');
+  if (periodStart > periodEnd) return fail('invalid_period');
+  const visitDates = [...new Set(dates)].sort();
+  if (visitDates.length > MAX_VISITS || visitDates.some((d) => d < periodStart || d > periodEnd))
+    return fail('invalid_period');
+  const rawVolume = field(form, 'verifiedVolume').trim();
+  const verifiedVolume = rawVolume === '' ? null : readDecimal(rawVolume);
+  if (verifiedVolume === undefined) return fail('invalid_volume');
+  return okay({ periodStart, periodEnd, visitDates, siteLocation, summary, verifiedVolume });
+}
+
+/** An amendment: the content plus the reason the published revision is being corrected. */
+export function readAmendment(
+  form: FormData,
+): Parsed<ReportContentInput & { amendmentReason: string; previousId: string }> {
+  const parsed = readReportContent(form);
+  if (!parsed.ok) return parsed;
+  const amendmentReason = field(form, 'amendmentReason').trim();
+  if (!amendmentReason) return fail('reason_required');
+  return okay({ ...parsed.value, amendmentReason, previousId: field(form, 'supersedesReportId') });
+}
+
+const CATEGORIES: readonly FindingCategory[] = [
+  'procurement',
+  'storage',
+  'logistics',
+  'sales',
+  'compliance',
+  'other',
+];
+const SEVERITIES: readonly FindingSeverity[] = ['low', 'medium', 'high'];
+const optional = (form: FormData, name: string) => field(form, name).trim() || null;
+
+/**
+ * One finding, field by field as the API takes it. A quantity needs a unit (the API's rule, checked
+ * here first so the person is told which field). Field names carry a prefix (`finding.`) so the
+ * form can sit next to others on the same page.
+ */
+export function readFinding(form: FormData, prefix = ''): Parsed<FindingView> {
+  const get = (name: string) => field(form, `${prefix}${name}`).trim();
+  const category = get('category') as FindingCategory;
+  const severity = get('severity') as FindingSeverity;
+  const note = get('note');
+  if (!note || !category || !severity) return fail('missing_fields');
+  if (!CATEGORIES.includes(category) || !SEVERITIES.includes(severity)) return fail('invalid_finding');
+  const quantity = (name: string): string | null | undefined => {
+    const raw = get(name);
+    return raw === '' ? null : readDecimal(raw);
+  };
+  const declaredQuantity = quantity('declaredQuantity');
+  const verifiedQuantity = quantity('verifiedQuantity');
+  if (declaredQuantity === undefined || verifiedQuantity === undefined) return fail('invalid_volume');
+  const measured = declaredQuantity !== null || verifiedQuantity !== null;
+  // The form pre-fills the unit; with no quantity it measures nothing, so it is not recorded.
+  const unit = measured ? optional(form, `${prefix}unit`) : null;
+  if (measured && unit === null) return fail('invalid_finding');
+  if (note.length > 2000 || (unit?.length ?? 0) > 20) return fail('invalid_finding');
+  const condition = optional(form, `${prefix}condition`);
+  if ((condition?.length ?? 0) > 500) return fail('invalid_finding');
+  return okay({ category, severity, note, declaredQuantity, verifiedQuantity, unit, condition });
+}
+
+const KINDS: readonly EvidenceKind[] = ['document', 'photo', 'inspection_report'];
+const ALLOWED_TYPES: readonly string[] = EVIDENCE_CONTENT_TYPES;
+
+/**
+ * An evidence file. The size and declared type are checked here so a person hears it from the
+ * form; the API checks both again and sniffs the actual bytes, which is the check that counts.
+ */
+export function readEvidence(form: FormData): Parsed<{ file: File; kind: EvidenceKind }> {
+  const file = form.get('file');
+  if (!(file instanceof File) || file.size === 0) return fail('file_required');
+  if (file.size > EVIDENCE_MAX_BYTES) return fail('file_too_large');
+  if (file.type && !ALLOWED_TYPES.includes(file.type)) return fail('file_type_not_allowed');
+  const kind = field(form, 'kind') as EvidenceKind;
+  if (!KINDS.includes(kind)) return fail('missing_fields');
+  return okay({ file, kind });
 }
