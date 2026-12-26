@@ -7,7 +7,7 @@ export type EventSource = { pullDomainEvents(): { getEventName(): string; payloa
 
 /**
  * Audit trail: tamper-evident, per-tenant hash chain, written in the caller's transaction.
- * Sealing (signed checkpoints) and an auditor export are not built.
+ * Sealed by the worker (ADR-039) and exported for offline verification (ADR-042).
  */
 @Injectable()
 export class AuditTrailService {

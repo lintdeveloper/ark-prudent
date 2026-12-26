@@ -67,7 +67,7 @@ export type PageParams = { perPage?: number; cursor?: string };
 export type Paged<T> = { items: T[]; perPage: number; nextCursor: string | null };
 /** A write that is idempotent by reference: `replayed` is true when nothing new was recorded. */
 export type Recorded<T> = { data: T; replayed: boolean };
-/** A file the API returned as bytes (evidence content). */
+/** A file the API returned as bytes (evidence content, the audit export). */
 export type Download = { bytes: Uint8Array; contentType: string; fileName: string | null };
 
 type In<S extends z.ZodType> = z.input<S>;
@@ -340,6 +340,24 @@ export function createPrudentApi(client: PrudentClient) {
     audit: {
       list: (q: { type?: string } & PageParams = {}) => list('/v1/audit', AuditEntrySchema, q),
       verify: () => get('/v1/audit/verify', AuditVerificationSchema),
+      /**
+       * The whole trail and its seals as a JSON Lines file to verify offline (ADR-042). Recorded in
+       * the trail as `audit.exported`. A long trail takes a while to write, hence the longer deadline.
+       */
+      export: async (): Promise<Download> => {
+        const res = await client.send('/v1/audit/export', {
+          method: 'POST',
+          accept: '*/*',
+          signal: AbortSignal.timeout(60_000),
+        });
+        const disposition = res.headers.get('content-disposition') ?? '';
+        const name = /filename\*=UTF-8''([^;]+)/.exec(disposition)?.[1];
+        return {
+          bytes: new Uint8Array(await res.arrayBuffer()),
+          contentType: res.headers.get('content-type') ?? 'application/x-ndjson',
+          fileName: name ? decodeURIComponent(name) : null,
+        };
+      },
     },
   };
 }
