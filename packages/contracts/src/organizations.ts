@@ -67,6 +67,7 @@ const PREFIX = /^(RC|BN|IT|LLP|LP)[\s-]*/i;
 /** The CAC number as the register prints it, digits only; a pasted "RC 1234567" is accepted. */
 const RegistrationNumberSchema = z
   .string()
+  .max(40)
   .trim()
   .refine((v) => /^[0-9]{1,8}$/.test(v.replace(PREFIX, '').replace(/\s+/g, '')), 'up to 8 digits');
 /** The number without its prefix. */

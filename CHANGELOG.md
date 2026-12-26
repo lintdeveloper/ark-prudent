@@ -6,6 +6,24 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-35: request body limits per route (ARK-39)
+
+- **Fixed: a full monitoring report can be saved.** One global 100 KB limit refused the largest
+  report its contract allows (about 400 KB).
+- **Changed: limits are now set per route.**
+  - Report create and update take up to 512 KiB; every other write takes 16 KiB.
+  - A protected route refuses a signed-out caller before reading its body.
+  - An oversized body is a 413 that states the route's limit (`meta.limitBytes`).
+  - A non-JSON body on a JSON route is a 415.
+- **Added: `maxJsonBodyBytes(schema)` in the contracts.** It computes the largest body a request
+  schema accepts. A test checks every request schema against its route's limit, so a widened
+  field that outgrows its route fails by name.
+- **Fixed: four request fields had no input bound:**
+  - `expectedUpdatedAt` (an invalid value is now a 400, not a 409);
+  - `registrationNumber`;
+  - the sign-in and reset email;
+  - the money pattern in OpenAPI.
+
 ### S1/session-34: `Idempotency-Key` on the money writes (ARK-36)
 
 - **Added: an optional `Idempotency-Key` header** on the five money writes: opening, amending and

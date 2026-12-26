@@ -131,7 +131,7 @@ From the assessment; each needs a test that fails without it once its feature is
   pruned workspace copy could not resolve `reflect-metadata` at runtime.
 - **Each portal's `AGENTS.md` is written by `next dev`.** Leave it alone. It says the installed Next.js
   differs from your training data: read `node_modules/next/dist/docs/` before writing Next code.
-- **Ports:** Postgres 5434, API 3100, portals 3101–3103. The e2e suite uses 3190–3241.
+- **Ports:** Postgres 5434, API 3100, portals 3101–3103. The e2e suite uses 3190–3242.
 
 ## Decisions are not yours to make silently
 

@@ -20,6 +20,7 @@ import { MarketModule } from './modules/market/market.module';
 import { MilestonesModule } from './modules/milestones/milestones.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
 import { TransactionsModule } from './modules/transactions/transactions.module';
+import { RequestBodyInterceptor } from './infrastructure/request-body';
 
 /** A client-supplied correlation id is accepted only if it is short and printable; otherwise we mint one. */
 const SAFE_CORRELATION_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -72,6 +73,8 @@ export class AppModule {
       controllers: [HealthController],
       providers: [
         { provide: APP_FILTER, useClass: ApiErrorFilter },
+        // First: every later interceptor and pipe sees the parsed body.
+        { provide: APP_INTERCEPTOR, useClass: RequestBodyInterceptor },
         { provide: APP_INTERCEPTOR, useClass: ResponseEnvelopeInterceptor },
       ],
     };

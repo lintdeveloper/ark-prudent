@@ -13,7 +13,7 @@ const PasswordSchema = z
   .min(PASSWORD_RULES.min, `use at least ${PASSWORD_RULES.min} characters`)
   .max(PASSWORD_RULES.max, `use at most ${PASSWORD_RULES.max} characters`);
 /** Trimmed and lowercased BEFORE validation, so a pasted address with a stray space is accepted. */
-const EmailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+const EmailSchema = z.string().max(254).trim().toLowerCase().pipe(z.email().max(254));
 /** An emailed link's token: 32 random bytes as base64url (invitations), or Better Auth's 24-char id (reset). */
 const LinkTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{16,128}$/, 'not a valid link token');
 

@@ -15,6 +15,8 @@ async function bootstrap(): Promise<void> {
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config), {
     bufferLogs: true,
+    // Bodies are read per route, with each route's own limit, by RequestBodyInterceptor (ARK-39).
+    bodyParser: false,
   });
   app.useLogger(app.get(Logger));
   exitGracefully(app, 25_000);

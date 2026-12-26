@@ -23,6 +23,7 @@ import {
   PageQuerySchema,
   ReportListQuerySchema,
   PublishReportRequestSchema,
+  REPORT_BODY_LIMIT_BYTES,
   ReturnReportRequestSchema,
   UpdateReportRequestSchema,
 } from '@ark-prudent/contracts';
@@ -52,6 +53,7 @@ import { GetReportHandler } from '../../../application/use-cases/queries/get-rep
 import { GetEvidenceContentQuery } from '../../../application/use-cases/queries/get-evidence-content/get-evidence-content.query';
 import { GetEvidenceContentHandler } from '../../../application/use-cases/queries/get-evidence-content/get-evidence-content.handler';
 import type { UploadedFile as Upload } from '../../../application/use-cases/commands/attach-evidence/attach-evidence.command';
+import { BodyLimit, MultipartBody } from '../../../../../infrastructure/request-body';
 
 const uuid = new ParseUUIDPipe({ version: undefined });
 const EVERYONE = ['prudent_admin', 'prudent_analyst', 'prudent_verifier', 'investor', 'investee'] as const;
@@ -79,6 +81,7 @@ export class MonitoringController {
   ) {}
 
   @Post('transactions/:id/reports')
+  @BodyLimit(REPORT_BODY_LIMIT_BYTES)
   @RequireRoles('prudent_admin', 'prudent_analyst')
   @ResponseMessage('Report drafted')
   create(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Body() body: unknown) {
@@ -115,6 +118,7 @@ export class MonitoringController {
   }
 
   @Patch('reports/:id')
+  @BodyLimit(REPORT_BODY_LIMIT_BYTES)
   @RequireRoles('prudent_admin', 'prudent_analyst')
   @ResponseMessage('Report updated')
   update(@CurrentActor() actor: ActorContext, @Param('id', uuid) id: string, @Body() body: unknown) {
@@ -124,6 +128,7 @@ export class MonitoringController {
   }
 
   @Post('reports/:id/evidence')
+  @MultipartBody()
   @HttpCode(201)
   @RequireRoles('prudent_admin', 'prudent_analyst')
   @ApiConsumes('multipart/form-data')
