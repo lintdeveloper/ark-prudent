@@ -6,6 +6,26 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-37: dependency advisories and an SBOM per build (ARK-42)
+
+- **Fixed: two high-severity advisories in production dependencies.** Both came in through the
+  Prisma CLI:
+  - `effect` GHSA-7589-6fvf-x4pw, a ReDoS;
+  - `mysql2` GHSA-f763-mv98-7rv9, an SQL injection.
+
+  Each is now held at or above its fix by a scoped override in `pnpm-workspace.yaml`.
+
+- **Added: `pnpm deps:audit` (ADR-040).**
+  - It fails on any high or critical advisory, in production or development dependencies.
+  - An exception goes in `security/audit-allowlist.json`, by GHSA id, with a reason and an expiry.
+  - A scan that could not run fails rather than passing.
+- **Added: `pnpm sbom:build`.** It writes a CycloneDX 1.7 SBOM per app, and checks each one against
+  the app's declared dependencies.
+- **Added: a Supply chain CI workflow.** It runs both on every PR, on pushes to `main` and
+  `develop`, and weekly, and keeps the SBOMs as a 90-day artifact.
+- **Docs: the security foundation's gap list was behind the code.** It now records body limits
+  (ADR-038), audit sealing (ADR-039) and this session as built. Container scanning stays open.
+
 ### S1/session-36: the audit trail is sealed (ARK-40)
 
 - **Added: signed seals over the audit chain (ADR-039).**

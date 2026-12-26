@@ -17,3 +17,11 @@ allowBuilds:
 
 # Fail loudly if a --filter matches nothing (a typo would otherwise "pass" by running zero packages).
 failIfNoMatch: true
+
+# Security floors for transitive dependencies (ARK-42, ADR-040). Each raises a version a parent
+# pins below its advisory's fix; remove an entry once the parent's own range reaches the fix.
+overrides:
+  # GHSA-7589-6fvf-x4pw (high, ReDoS) via prisma > @prisma/config.
+  'effect@<3.22.1': ^3.22.6
+  # GHSA-f763-mv98-7rv9 (high, SQL injection; we use PostgreSQL, but it ships) via prisma.
+  'mysql2@<3.24.7': ^3.27.0

@@ -28,17 +28,19 @@ What is **implemented and tested** today, and what is not. The data-access rules
 | Error handling | One envelope (ADR-024): stable codes from one catalogue. Framework messages are replaced (they can echo the request); a 500 returns a generic message. Internal error text, SQL and stacks are never returned | Unit tests; every e2e response is checked against the envelope |
 | HTTP hygiene | `x-powered-by` disabled (API and portals). Every API response sends `Cache-Control: no-store`, `nosniff`, `X-Frame-Options: DENY`, a deny-all CSP and `Referrer-Policy: no-referrer` (S1/session-20). Portals send `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy` | e2e |
 | Network | Local Postgres bound to `127.0.0.1` only | compose file |
-| Supply chain | Exact dependency versions and a lockfile. pnpm build-script allowlist (telemetry postinstall denied). Base images pinned by **digest** | Install output |
+| Supply chain | Exact dependency versions and a lockfile. pnpm build-script allowlist (telemetry postinstall denied). Base images pinned by **digest**. `pnpm deps:audit` fails on any high or critical advisory, in CI on every PR, push and weekly; exceptions only by GHSA id with a reason and an expiry (ADR-040). A CycloneDX SBOM per app is built and archived for every CI run | `scripts/check-dependencies.test.mjs`, `scripts/sbom.test.mjs`; the Supply chain workflow |
+| Audit trail | Per-tenant hash chain, append-only (ADR-010), sealed every five minutes with an Ed25519 key the database never holds; verification checks the seals, so a rewrite by the table owner is reported (ADR-039) | Integration (the owner's rewrite is performed) and e2e |
+| Request bodies | Read per route, after authentication, with limits computed from each route's contract (ADR-038) | Unit and e2e |
 | Correlation | A client correlation id is accepted only if short and printable (no log injection) | e2e |
 
 ## Not implemented (gaps, in priority order)
 
 1. **Portal sign-in screens and the portal session cookie** (ADR-018). The API side is built; the portals cannot sign anyone in until the screens exist. Two-factor login for Prudent staff is not built.
-2. Request body size limits beyond framework defaults, and a CSP for the portals. (Rate limiting on the authentication routes is built.)
+2. A CSP for the portals. (Rate limiting on the authentication routes and per-route body limits are built.)
 3. **A secret manager for deployed environments** is not provisioned (it depends on ADR-019). What it must hold, how secrets are injected, rotated and recovered is decided in ADR-037 §2.
-4. **Audit trail sealing and export:** signed checkpoints and an export an auditor can verify offline.
+4. **Audit trail export:** an export an auditor can verify offline. (Signed checkpoints are built, ADR-039; shipping the worker's seal log to a store the database owner cannot write is a deployment step.)
 5. **OpenTelemetry**, security alerting, and a cross-tenant canary in production.
-6. **Dependency and container scanning in CI**, plus SBOM generation.
+6. **Container image scanning** in CI. (Dependency scanning and an SBOM per app are built, ADR-040.)
 7. **Email in production:** a sending provider and domain (SPF, DKIM, DMARC).
 8. **Clock agreement:** invitation expiry is written from the API host's clock and checked against the database's. They must be kept in sync (NTP).
 9. **Re-inviting a former member** is refused (`already_member`); bringing someone back, or moving them to another organization, needs a reactivation flow.
