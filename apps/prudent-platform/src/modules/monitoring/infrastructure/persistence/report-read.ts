@@ -142,7 +142,8 @@ async function toReports(tx: Tx, member: Member, rows: Row[]): Promise<Monitorin
            ORDER BY x.returned_at, x.id`
       : [];
   // Who prepared each report, in the order they first did, from the list maker-checker is enforced
-  // on. Prudent's internal working like the returns above: never read for anyone else.
+  // on. Prudent-only, and THIS branch is what enforces it: unlike the returns above (their own table,
+  // a Prudent-only policy), contributor_user_ids is a column of a row investors may read.
   const contributors =
     member.organization.type === 'prudent'
       ? await tx.$queryRaw<{ reportId: string; id: string; name: string }[]>`

@@ -47,7 +47,9 @@ events are the audit entries).
    must be a contributor (`monitoring_reports_submitter_contributed`), and evidence is refused unless
    its uploader is one (trigger `monitoring_evidence_uploader_contributed`).
    The list is returned to Prudent as `contributors` (people, in the order they first contributed;
-   S1/session-23) and is empty for investors and investees, like the return remarks.
+   S1/session-23) and is empty for investors and investees. Unlike the return remarks, no database
+   policy hides it: it is a column of a report row they may read once published, so the read query
+   withholds it (`report-read.ts`), and any new read path must do the same.
 3. **Publishing is an attestation**: the publisher states `issuesFound` (true or false), recorded with
    who and when.
 4. **Returning requires remarks.** They are visible to Prudent only (row-level security).
