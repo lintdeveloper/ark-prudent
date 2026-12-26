@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoPassword, formatDemoCredentials } from './demo-credentials';
+import { demoPassword, formatDemoCredentials, seedRefusal } from './demo-credentials';
 
 describe('demoPassword', () => {
   it('is four groups of six from an alphabet without look-alikes', () => {
@@ -47,5 +47,22 @@ describe('formatDemoCredentials', () => {
     );
     expect(text).toContain('portal   = investee\n');
     expect(text.startsWith('# Demo credentials. Never commit')).toBe(true);
+  });
+});
+
+describe('seedRefusal', () => {
+  it('seeds development and test freely, with or without the shared password', () => {
+    for (const env of ['development', 'test'])
+      for (const password of [true, false])
+        expect(seedRefusal(env, { deployedDemo: false, password })).toBeUndefined();
+  });
+
+  it('refuses a deployed database unless asked for a demo tenant, and then never with the shared password', () => {
+    expect(seedRefusal('production', { deployedDemo: false, password: false })).toMatch(/--deployed-demo/);
+    expect(seedRefusal('staging', { deployedDemo: false, password: false })).toMatch(/APP_ENV=staging/);
+    expect(seedRefusal('production', { deployedDemo: true, password: true })).toMatch(
+      /without SEED_PASSWORD/,
+    );
+    expect(seedRefusal('production', { deployedDemo: true, password: false })).toBeUndefined();
   });
 });

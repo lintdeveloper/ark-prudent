@@ -344,7 +344,8 @@ A Prudent admin suspends Investor A's membership.
 
 - `pnpm db:seed` gives every account the one password in `SEED_PASSWORD`, which is never committed;
   `pnpm db:story` then writes their monitoring history through the API (§4).
-- A deployed tenant's accounts each get their own password from `pnpm demo:credentials`
+- A deployed tenant is seeded with `pnpm db:seed -- --deployed-demo`, which refuses
+  `SEED_PASSWORD`; its accounts each get their own password from `pnpm demo:credentials`
   (S1/session-32, ARK-32): 27 characters, written once to a git-ignored 0600 file, sessions ended.
   `pnpm demo:check` proves each signs in only on its own portal and that the investors' books
   are disjoint. The file goes to the reviewers on the submission form and nowhere else.

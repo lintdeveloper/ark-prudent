@@ -128,6 +128,14 @@ describe('demo credentials (ARK-32)', () => {
     const before = await client.signIn(sampleUserEmail(T, 'investor-a'));
     expect((await client.send('/v1/me', {}, before)).status).toBe(200);
 
+    // Horizon's login has a credential row the reset flow made, not the seed's: another row id.
+    const horizon = await owner.$queryRaw<{ id: string }[]>`
+      UPDATE auth_account SET id = gen_random_uuid()
+       WHERE account_id = (SELECT id::text FROM auth_user WHERE email = ${sampleUserEmail(T, 'horizon-user')})
+         AND provider_id = 'credential'
+       RETURNING id::text`;
+    expect(horizon).toHaveLength(1);
+
     const file = join(dir, 'demo-credentials.txt');
     const done = await rotate(['--out', file]);
     expect(done.code, done.out).toBe(0);
@@ -151,12 +159,34 @@ describe('demo credentials (ARK-32)', () => {
     // Another tenant's accounts keep their password.
     expect(await signInStatus(sampleUserEmail(U, 'investor-a'), RUN_PASSWORD)).toBe(200);
 
+    // The reset-made credential was updated in place, not duplicated, and the new password works.
+    const h = creds.find((c) => c.key === 'horizon-user')!;
+    expect(await signInStatus(h.email, h.password)).toBe(200);
+    expect(
+      await owner.$queryRaw<{ n: bigint }[]>`
+        SELECT count(*) AS n FROM auth_account a JOIN auth_user u ON u.id::text = a.account_id
+         WHERE u.email = ${h.email} AND a.provider_id = 'credential'`,
+    ).toEqual([{ n: 1n }]);
+
     // A second run without --force refuses and changes nothing: the file may be the only copy.
     const again = await rotate(['--out', file]);
     expect(again.code).toBe(1);
     expect(again.out).toContain('pass --force');
     expect(parse(await readFile(file, 'utf8'))).toEqual(creds);
     expect(await signInStatus(a.email, a.password)).toBe(200);
+
+    // If the file cannot be put in place after the passwords changed, the temp copy is kept and named.
+    const kept = await rotate(['--force', '--out', dir]);
+    expect(kept.code).toBe(1);
+    const temp = /they are kept in (\S+)$/m.exec(kept.out)?.[1];
+    expect(temp, kept.out).toBeDefined();
+    const live = parse(await readFile(temp!, 'utf8'));
+    const liveA = live.find((c) => c.key === 'investor-a')!;
+    expect(liveA.password).not.toBe(a.password);
+    expect(await signInStatus(a.email, liveA.password)).toBe(200);
+    // Put the file back in step with the database for the checks below.
+    await writeFile(file, await readFile(temp!, 'utf8'));
+    creds.splice(0, creds.length, ...live);
 
     // A tenant without the sample accounts is refused, and no file is left behind.
     const empty = join(dir, 'empty.txt');

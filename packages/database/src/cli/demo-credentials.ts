@@ -35,6 +35,7 @@ async function main(): Promise<void> {
   const temp = `${out}.${process.pid}.tmp`;
   const file = await open(temp, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600);
   const db = createDatabaseClient({ connectionString: url, applicationName: 'prudent-demo-credentials' });
+  let committed = false;
   try {
     if (!force) {
       const exists = await open(out, 'r').then(
@@ -56,6 +57,7 @@ async function main(): Promise<void> {
         await file.sync();
       },
     });
+    committed = true;
     await file.close();
     await rename(temp, out);
     console.log(
@@ -63,6 +65,14 @@ async function main(): Promise<void> {
     );
   } catch (err) {
     await file.close().catch(() => undefined);
+    // Once committed, the temp file is the only copy of the passwords now in force: keep it.
+    if (committed) {
+      const why = err instanceof Error ? err.message : String(err);
+      throw new Error(
+        `the passwords changed but ${out} could not be written (${why}); they are kept in ${temp}`,
+        { cause: err },
+      );
+    }
     await unlink(temp).catch(() => undefined);
     throw err;
   } finally {

@@ -167,6 +167,7 @@ reviewer is given. Against a deployed database, give each its own:
 
 ```bash
 # root .env (or the host): MIGRATION_DATABASE_URL, SEED_TENANT_ID; optionally the portal URLs
+pnpm db:seed -- --deployed-demo           # once: the sample book, accounts unable to sign in yet
 pnpm demo:credentials                     # writes ./demo-credentials.txt, mode 0600, git-ignored
 pnpm demo:credentials -- --force          # replace it; the passwords in the old file stop working
 
@@ -176,7 +177,11 @@ ADMIN_PORTAL_URL=… INVESTOR_PORTAL_URL=… INVESTEE_PORTAL_URL=… pnpm demo:c
 - Every sample account gets its own 27-character password and its sessions end. One transaction
   covers every account, so they all change or none does. The file is written inside it, so a
   failed write changes nothing. Passwords are never printed.
+- `db:seed` seeds development and test freely. Any other `APP_ENV` needs `--deployed-demo`, and
+  then refuses `SEED_PASSWORD`, so no shared password ever reaches a deployed tenant.
 - It refuses a tenant without the sample accounts; it creates no accounts on a deployed database.
+- If the file cannot be put in place after the passwords changed, the command fails and names the
+  temporary copy it kept, the only record of the passwords now in force.
 - `demo:check` signs every account in through the portals' own forms. It passes only if each
   account reaches its dashboard on its own portal and is refused on the other two, and if Investor
   A and Investor B both see transactions, none in common.

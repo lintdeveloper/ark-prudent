@@ -83,11 +83,12 @@ export async function rotateDemoPasswords(
       const [found] = await tx.$queryRaw<{ email: string }[]>`
         SELECT email FROM auth_user WHERE id = ${authUserId}::uuid AND tenant_id = ${tenantId}::uuid`;
       if (!found) throw new Error(`tenant ${tenantId} has no "${u.key}" account: seed the sample book first`);
+      // Keyed on the login, not the row id: a credential the reset flow created has another id.
       await tx.$executeRaw`
         INSERT INTO auth_account (id, user_id, account_id, provider_id, password)
         VALUES (${sampleId(tenantId, `auth-account:${u.key}`)}::uuid, ${authUserId}::uuid, ${authUserId}, 'credential',
                 ${hashes[i]!})
-        ON CONFLICT (id) DO UPDATE SET password = EXCLUDED.password, updated_at = now()`;
+        ON CONFLICT (provider_id, account_id) DO UPDATE SET password = EXCLUDED.password, updated_at = now()`;
       // The old password may be known to someone; a session it opened must not outlive it.
       await tx.$queryRaw`SELECT prudent_revoke_user_sessions(${sampleUserId(tenantId, u.key)}::uuid)`;
       const type = SAMPLE_ORGANIZATIONS.find((o) => o.key === u.org)!.type;
@@ -127,4 +128,22 @@ export function formatDemoCredentials(
     );
   }
   return lines.join('\n');
+}
+
+/**
+ * Whether `pnpm db:seed` may run (ARK-32). Development and test seed freely. Anything else is a
+ * deployed database, seeded only for a demo tenant on purpose (`--deployed-demo`) and never with
+ * the shared SEED_PASSWORD: its accounts are created unable to sign in until
+ * `pnpm demo:credentials` gives each its own password.
+ */
+export function seedRefusal(
+  env: string,
+  opts: { deployedDemo: boolean; password: boolean },
+): string | undefined {
+  if (env === 'development' || env === 'test') return undefined;
+  if (!opts.deployedDemo)
+    return `refusing to seed sample data with APP_ENV=${env}; pass --deployed-demo to seed a demo tenant on a deployed database`;
+  if (opts.password)
+    return 'a deployed demo tenant is seeded without SEED_PASSWORD; unset it, then run `pnpm demo:credentials` for per-account passwords';
+  return undefined;
 }

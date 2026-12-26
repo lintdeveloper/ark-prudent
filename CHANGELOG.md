@@ -13,7 +13,12 @@ is released yet.
   change is one transaction, scoped as the tenant's Prudent organisation as the API is. The
   passwords are written once, inside that transaction, to a git-ignored 0600 file, and never
   printed. It refuses a tenant without the sample accounts, and refuses to replace an existing
-  file without `--force`.
+  file without `--force`. If the file cannot be put in place after the commit, the temporary copy
+  is kept and named. It updates a credential by login, so one the reset flow created is
+  updated rather than refused.
+- **Changed: `pnpm db:seed` on a deployed database.** Development and test seed as before. Any
+  other `APP_ENV` needs `--deployed-demo` and refuses `SEED_PASSWORD`, so a demo tenant's accounts
+  can sign in only with the per-account passwords from `demo:credentials`.
 - **Added: `pnpm demo:check`.** It signs every account in through the portals' own forms against
   any URLs, local or deployed. Each must reach its dashboard on its own portal and be refused on
   the other two; Investor A and Investor B must see transactions, none in common.
