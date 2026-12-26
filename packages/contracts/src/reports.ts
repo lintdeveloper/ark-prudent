@@ -153,6 +153,14 @@ export const MonitoringReportSchema = z.object({
   evidence: z.array(EvidenceSchema),
   /** Returns to draft with the verifier's remarks. Prudent's review notes: empty for anyone else. */
   returns: z.array(ReportReturnSchema),
+  /**
+   * Everyone who prepared this revision: drafted it, edited it, attached evidence or submitted it,
+   * in the order they first did. None of them may publish it (maker-checker, ADR-026), so a portal
+   * reads this to offer "Publish" only to someone who can. Prudent's internal working: empty for
+   * anyone else. Unlike `returns`, which a database policy hides, this is withheld by the read query:
+   * the column sits on report rows investors and investees may read, so every read path must omit it.
+   */
+  contributors: z.array(PersonRefSchema),
   history: z.object({
     createdBy: PersonRefSchema,
     createdAt: TimestampSchema,

@@ -141,6 +141,19 @@ async function toReports(tx: Tx, member: Member, rows: Row[]): Promise<Monitorin
            WHERE x.report_id = ANY(${ids}::uuid[])
            ORDER BY x.returned_at, x.id`
       : [];
+  // Who prepared each report, in the order they first did, from the list maker-checker is enforced
+  // on. Prudent-only, and THIS branch is what enforces it: unlike the returns above (their own table,
+  // a Prudent-only policy), contributor_user_ids is a column of a row investors may read.
+  const contributors =
+    member.organization.type === 'prudent'
+      ? await tx.$queryRaw<{ reportId: string; id: string; name: string }[]>`
+          SELECT r.id::text AS "reportId", u.id::text AS id, u.display_name AS name
+            FROM monitoring_reports r
+           CROSS JOIN LATERAL unnest(r.contributor_user_ids) WITH ORDINALITY AS c(user_id, n)
+            JOIN users u ON u.id = c.user_id
+           WHERE r.id = ANY(${ids}::uuid[])
+           ORDER BY r.id, c.n`
+      : [];
 
   const person = (id: string | null, name: string | null) => (id ? { id, name: name ?? '' } : null);
   return rows.map((r) => ({
@@ -172,6 +185,7 @@ async function toReports(tx: Tx, member: Member, rows: Row[]): Promise<Monitorin
     returns: returns
       .filter((x) => x.reportId === r.id)
       .map((x) => ({ by: { id: x.byId, name: x.byName }, at: iso(x.at)!, remarks: x.remarks })),
+    contributors: contributors.filter((c) => c.reportId === r.id).map(({ id, name }) => ({ id, name })),
     history: {
       createdBy: { id: r.createdById, name: r.createdByName },
       createdAt: iso(r.createdAt)!,
