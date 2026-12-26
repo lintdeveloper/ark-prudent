@@ -107,7 +107,8 @@ export const ACTION_ERRORS: Partial<Record<ActionError, string>> = {
     'Something is still open: an activity milestone, a draft or submitted report, or a recommendation. Finish or cancel it first.',
   repayment_already_reversed: 'That repayment has already been reversed.',
   repayment_not_reversible: 'A reversal cannot itself be reversed. Record the repayment again instead.',
-  organization_archived: 'A party is archived, so this change cannot reopen an obligation it is party to.',
+  organization_archived:
+    'An organisation involved is archived, and an archived organisation is read-only: it cannot be changed or take on a new obligation.',
   repayment_exceeds_outstanding: 'That is more than the outstanding principal.',
   recommendation_not_open: 'This recommendation is already closed.',
   validation_failed: 'Some fields need attention.',

@@ -323,6 +323,8 @@ function formsWith(html: string, field: string): PageForm[] {
     for (const [tag] of body!.matchAll(/<input\b[^>]*>/g)) {
       const name = /\bname="([^"]+)"/.exec(tag)?.[1];
       if (!name) continue;
+      // An unchecked checkbox or radio posts nothing, as in a browser.
+      if (/\btype="(?:checkbox|radio)"/.test(tag) && !/\bchecked\b/.test(tag)) continue;
       add(
         fields,
         name.replace(/&amp;/g, '&'),
@@ -1664,7 +1666,11 @@ describe('organisations and people: recorded, verified, invited, joined and susp
         ),
       ).toBe(error);
     expect(await owner.organization.count({ where: { tenantId: T, name: ORG } })).toBe(0);
-    const created = await post(analyst, '/organizations/new', newForm, fields);
+    // Earlier runs left organisations with similar names, so this first one is ticked as different.
+    const created = await post(analyst, '/organizations/new', newForm, {
+      ...fields,
+      confirmDuplicate: 'yes',
+    });
     expect(created.searchParams.get('notice')).toBe('organization_recorded');
     const id = (await org()).id;
     expect(created.pathname).toBe(`/organizations/${id}`);
@@ -1675,6 +1681,20 @@ describe('organisations and people: recorded, verified, invited, joined and susp
       registrationNumber: CAC,
       commodities: ['Maize', 'sorghum'],
     });
+    // A near-identical name is held back until it is ticked as a different company.
+    const twin = `${ORG} Limited`;
+    const otherCac = String(Number(CAC) + 1);
+    expect(newForm.fields.confirmDuplicate).toBeUndefined();
+    expect(
+      (
+        await post(analyst, '/organizations/new', newForm, {
+          ...fields,
+          name: twin,
+          registrationNumber: otherCac,
+        })
+      ).searchParams.get('error'),
+    ).toBe('organization_possible_duplicate');
+    expect(await owner.organization.count({ where: { tenantId: T, name: twin } })).toBe(0);
     // The same registration again is refused.
     expect(
       (
