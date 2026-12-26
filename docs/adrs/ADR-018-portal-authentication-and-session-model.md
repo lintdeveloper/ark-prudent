@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28 (#80); transactions complete S1/session-29 (#81); organisations and team S1/session-30; not deployed
+**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28 (#80); transactions complete S1/session-29 (#81); organisations and team S1/session-30 (#82); market exposure and the audit trail S1/session-31; not deployed
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -169,8 +169,19 @@ api-client, as the signed-in person (their session token, the portal key, their 
   is Prudent's people and every invitation, filtered by status, with resend (a new link) and
   revoke. The analyst sees the people and the profile but no administrator controls; the API's
   guards are the arbiter.
-- **Not built (deferred by design for the assessment):** in the portals — the book-wide market
-  exposure and audit trail (S1/session-31). The API has them; only the screens are missing.
+- **Market exposure and the audit trail (S1/session-31):** a Market page in the admin and investor
+  portals shows the exposure at today's prices over the active transactions the viewer can see
+  (`GET /v1/market/exposure` decides which: the whole book for Prudent, its own for an investor) —
+  market value, outstanding, cover and the price-fall sensitivity, in total and per commodity — and
+  lists each transaction not valued with the API's reason. Below it every price series with its
+  source, cadence, origin (simulated is labelled), freshness and fetch failures; `/market/:code`
+  shows a series' observations, newest first, with its licence. The investee portal has no Market
+  page: the issue scoped it to Prudent and investors. An administrator's Audit trail page
+  (`/audit`) lists the tenant's hash-chained entries oldest first, a page at a time by sequence
+  number, filterable by type, each with every recorded field and its hash, and re-walks the chain
+  on every view (`GET /v1/audit/verify`): intact over how many entries, or the first broken link
+  and why. An analyst sees the page explain that only an administrator reads it, instead of the
+  API's refusal.
 - **Cost:** the activity feed reads each visible transaction's history (the API keeps it per
   transaction, oldest first) and merges it; fine for the assessment's book, a feed endpoint if the
   book grows.

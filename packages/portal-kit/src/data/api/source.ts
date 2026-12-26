@@ -22,6 +22,11 @@ import {
   alertView,
   amendmentView,
   invitationView,
+  auditEntryView,
+  auditVerificationView,
+  marketExposureView,
+  observationView,
+  seriesView,
   marketView,
   milestoneView,
   needsAttention,
@@ -500,6 +505,27 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
       return api.alerts
         .resolve(id, note)
         .then(() => ({ ok: true as const, notice: 'alert_resolved' }), refusal);
+    },
+    async marketExposure() {
+      return marketExposureView(await api.exposure.market());
+    },
+    async marketSeries() {
+      return (await api.market.series()).map(seriesView);
+    },
+    async observations(code, range = {}) {
+      const list = await orMissing(api.market.observations(code, range));
+      return list?.map(observationView);
+    },
+    async audit(query = {}) {
+      const page = await api.audit.list({
+        ...(query.type ? { type: query.type } : {}),
+        ...(query.cursor ? { cursor: query.cursor } : {}),
+        perPage: MAX_PER_PAGE,
+      });
+      return { items: page.items.map(auditEntryView), nextCursor: page.nextCursor };
+    },
+    async verifyAudit() {
+      return auditVerificationView(await api.audit.verify());
     },
     async accessGrants(transactionId) {
       const grants = await collect((cursor) =>

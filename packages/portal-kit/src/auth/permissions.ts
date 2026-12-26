@@ -42,7 +42,8 @@ export type Permission =
   | 'recordOrganization'
   | 'organizationStatus'
   | 'manageInvitations'
-  | 'manageMembers';
+  | 'manageMembers'
+  | 'readAudit';
 
 const ROLES: Record<Permission, readonly string[]> = {
   draftReport: PRUDENT_OPERATORS, // draft-report.handler: requirePrudentOperator
@@ -70,6 +71,7 @@ const ROLES: Record<Permission, readonly string[]> = {
   organizationStatus: PRUDENT_ADMINS, // suspend-, reactivate-, archive-organization handlers: requirePrudentAdmin
   manageInvitations: PRUDENT_ADMINS, // invitations.controller: @RequireRoles('prudent_admin') on list, create, resend, revoke
   manageMembers: PRUDENT_ADMINS, // change-membership handler (role and status): requirePrudentAdmin
+  readAudit: PRUDENT_ADMINS, // activity.controller: @RequireRoles('prudent_admin') on GET /v1/audit and /audit/verify
 };
 
 /** Whether this person's role may do this at all. Record-level rules (state, maker-checker) are separate. */

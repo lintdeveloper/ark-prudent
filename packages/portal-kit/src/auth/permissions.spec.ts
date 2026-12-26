@@ -26,6 +26,7 @@ const EXPECTED: Record<Permission, readonly (typeof ROLES)[number][]> = {
   organizationStatus: ['prudent_admin'],
   manageInvitations: ['prudent_admin'],
   manageMembers: ['prudent_admin'],
+  readAudit: ['prudent_admin'],
   submitReport: ['prudent_admin', 'prudent_analyst'],
   publishReport: ['prudent_admin', 'prudent_verifier'],
   returnReport: ['prudent_admin', 'prudent_verifier'],
