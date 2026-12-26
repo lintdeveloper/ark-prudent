@@ -23,6 +23,7 @@ import { formatDate, one, type SearchParams } from '../views/format.js';
 import { AlertList, RecommendationList } from '../views/lists.js';
 import { ActionMessages, Ref, TextLink } from '../views/primitives.js';
 import { AlertStatusPill, Severity } from '../views/status.js';
+import { pageHref, Pager, paginate } from '../views/paging.js';
 import { AddRecommendation, RecommendationActions } from './recommendations.js';
 import type { IdParams, PortalActions } from './shared.js';
 import { Filters } from './shared.js';
@@ -48,6 +49,7 @@ export async function AlertsScreen({
   const all = await data.alerts();
   const status = ALERT_FILTERS.find((t) => t.value === one(q.status))?.value;
   const items = status ? all.filter((a) => a.status === status) : all;
+  const paged = paginate(items, one(q.page));
   return (
     <>
       <PageHeading title="Risk alerts" />
@@ -68,7 +70,7 @@ export async function AlertsScreen({
               <span className="ml-auto flex items-center gap-2">
                 {can(viewer, 'runAlertRules') && actions.runAlertRules ? (
                   <form action={actions.runAlertRules}>
-                    <input type="hidden" name="back" value="/alerts" />
+                    <input type="hidden" name="back" value={pageHref('/alerts', { status }, paged.page)} />
                     <Button type="submit" variant="secondary" size="sm">
                       Run the rules now
                     </Button>
@@ -85,7 +87,8 @@ export async function AlertsScreen({
           </>
         }
       >
-        <AlertList items={items} />
+        <AlertList items={paged.items} />
+        <Pager base="/alerts" query={{ status }} paged={paged} />
       </ListPanel>
     </>
   );

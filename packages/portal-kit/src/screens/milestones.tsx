@@ -21,6 +21,7 @@ import { requireMember } from '../server/member.js';
 import { formatDate, one, type SearchParams } from '../views/format.js';
 import { dueText, MilestoneList } from '../views/lists.js';
 import { ActionMessages, ProgressBar, TextLink } from '../views/primitives.js';
+import { Pager, paginate } from '../views/paging.js';
 import type { IdParams, PortalActions } from './shared.js';
 
 const KIND: Record<MilestoneView['kind'], string> = {
@@ -56,14 +57,28 @@ export async function MilestonesScreen({
   portal: PortalId;
   searchParams?: SearchParams;
 }) {
+  const q = searchParams ? await searchParams : {};
   const { data, viewer } = await requireMember(portal);
-  const items = await data.milestones();
+  const all = await data.milestones();
+  // Paged in the order the groups read (late first), then grouped: each page shows its part of
+  // each group, and a group's count is the whole group, not this page's share of it.
+  const order = ['overdue', 'upcoming', 'achieved', 'cancelled'] as const;
+  const paged = paginate(
+    order.flatMap((s) => all.filter((m) => m.status === s)),
+    one(q.page),
+  );
   const groups = [
-    { title: 'Late', items: items.filter((m) => m.status === 'overdue') },
-    { title: 'Coming up', items: items.filter((m) => m.status === 'upcoming') },
-    { title: 'Achieved', items: items.filter((m) => m.status === 'achieved') },
-    { title: 'Cancelled', items: items.filter((m) => m.status === 'cancelled') },
-  ].filter((g) => g.items.length > 0);
+    { title: 'Late', status: 'overdue' },
+    { title: 'Coming up', status: 'upcoming' },
+    { title: 'Achieved', status: 'achieved' },
+    { title: 'Cancelled', status: 'cancelled' },
+  ]
+    .map((g) => ({
+      title: g.title,
+      count: all.filter((m) => m.status === g.status).length,
+      items: paged.items.filter((m) => m.status === g.status),
+    }))
+    .filter((g) => g.items.length > 0);
   return (
     <>
       <PageHeading
@@ -85,11 +100,16 @@ export async function MilestonesScreen({
         </Card>
       ) : (
         groups.map((g) => (
-          <Card key={g.title} title={g.title} count={g.items.length} padded={false}>
+          <Card key={g.title} title={g.title} count={g.count} padded={false}>
             <MilestoneList items={g.items} />
           </Card>
         ))
       )}
+      {paged.pages > 1 ? (
+        <Card padded={false}>
+          <Pager base="/milestones" paged={paged} edge={false} />
+        </Card>
+      ) : null}
     </>
   );
 }

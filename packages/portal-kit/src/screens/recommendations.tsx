@@ -14,6 +14,7 @@ import { requireMember } from '../server/member.js';
 import { one, type SearchParams } from '../views/format.js';
 import { RecommendationList } from '../views/lists.js';
 import { ActionMessages } from '../views/primitives.js';
+import { pageHref, Pager, paginate } from '../views/paging.js';
 import type { ActionFn, PortalActions } from './shared.js';
 import { Filters } from './shared.js';
 
@@ -48,7 +49,8 @@ export async function RecommendationsScreen({
   const asked = one(q.status);
   const status = asked === 'all' ? undefined : (FILTERS.find((f) => f.value === asked)?.value ?? 'open');
   const items = all.filter((r) => matches(r, status));
-  const back = `/recommendations${asked ? `?status=${asked}` : ''}`;
+  const paged = paginate(items, one(q.page));
+  const back = pageHref('/recommendations', { status: asked }, paged.page);
   return (
     <>
       <PageHeading
@@ -78,13 +80,14 @@ export async function RecommendationsScreen({
         }
       >
         <RecommendationList
-          items={items}
+          items={paged.items}
           showTransaction
           empty={status === 'open' ? 'Nothing is open.' : 'None here.'}
           action={(r) => (
             <RecommendationActions r={r} portal={portal} viewer={viewer} actions={actions} back={back} />
           )}
         />
+        <Pager base="/recommendations" query={{ status: asked }} paged={paged} />
       </ListPanel>
     </>
   );
