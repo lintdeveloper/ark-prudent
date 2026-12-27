@@ -167,7 +167,8 @@ export type TransactionSummary = {
   startDate: string;
   maturityDate: string;
   status: 'active' | 'closed';
-  openAlerts: number;
+  /** Unresolved alerts: open or acknowledged (`needsAttention`). Never labelled "open", which is one status. */
+  unresolvedAlerts: number;
 };
 
 /** From the latest published report (ADR-027): the volume Prudent verified, against what was expected. */
@@ -279,6 +280,25 @@ export type AlertStatus = 'open' | 'acknowledged' | 'cleared' | 'resolved';
  */
 export const needsAttention = (a: { status: AlertStatus }) =>
   a.status === 'open' || a.status === 'acknowledged';
+
+/**
+ * The alerts page's filters. `open` and `acknowledged` are statuses; `unresolved` is both together,
+ * the aggregate every summary counts (transaction list, overview), so a summary always matches a filter.
+ */
+export type AlertFilter = 'unresolved' | 'open' | 'acknowledged' | 'resolved';
+
+export const matchesAlertFilter = (filter: AlertFilter, a: { status: AlertStatus }) =>
+  filter === 'unresolved' ? needsAttention(a) : a.status === filter;
+
+/** Unresolved alerts per transaction: the count the transaction list shows. */
+export function unresolvedByTransaction(
+  alerts: ReadonlyArray<{ status: AlertStatus; transactionId: string }>,
+) {
+  const counts = new Map<string, number>();
+  for (const a of alerts)
+    if (needsAttention(a)) counts.set(a.transactionId, (counts.get(a.transactionId) ?? 0) + 1);
+  return counts;
+}
 
 export type AlertView = {
   id: string;

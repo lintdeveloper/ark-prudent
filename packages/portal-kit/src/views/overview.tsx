@@ -143,10 +143,10 @@ export function BookPanel({
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="flex items-center gap-2">
                     <Ref>{t.reference}</Ref>
-                    {t.openAlerts > 0 ? (
+                    {t.unresolvedAlerts > 0 ? (
                       <span className="flex items-center gap-1 text-label-xs-medium text-negative-bold">
                         <IconWarning size={12} weight="fill" />
-                        {t.openAlerts}
+                        {t.unresolvedAlerts}
                       </span>
                     ) : null}
                   </span>

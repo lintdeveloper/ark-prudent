@@ -16,6 +16,7 @@ import type {
   ReportLink,
   Viewer,
 } from '../types.js';
+import { unresolvedByTransaction } from '../types.js';
 import {
   accessGrantView,
   activityView,
@@ -164,11 +165,12 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
   };
 
   const openAlertCounts = async () => {
-    const counts = new Map<string, number>();
+    const unresolved = [];
     for (const status of ['open', 'acknowledged'] as const)
-      for (const a of await collect((cursor) => api.alerts.list({ status, perPage: MAX_PER_PAGE, cursor })))
-        if (needsAttention(a)) counts.set(a.transactionId, (counts.get(a.transactionId) ?? 0) + 1);
-    return counts;
+      unresolved.push(
+        ...(await collect((cursor) => api.alerts.list({ status, perPage: MAX_PER_PAGE, cursor }))),
+      );
+    return unresolvedByTransaction(unresolved);
   };
 
   /** Another revision, from those already read or else from the API; null when it is not visible. */

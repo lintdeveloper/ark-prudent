@@ -45,7 +45,7 @@ describe('transactionDetail', () => {
     });
     expect(d.shortfallThresholdPct).toBe(10);
     expect(d.expectedVolume).toBe(100);
-    expect(d.openAlerts).toBe(2);
+    expect(d.unresolvedAlerts).toBe(2);
     expect(d.repayments).toEqual([
       expect.objectContaining({
         reference: 'RCPT-001',

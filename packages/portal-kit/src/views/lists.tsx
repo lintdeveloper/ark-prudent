@@ -102,8 +102,8 @@ export function TransactionList({
                   </Td>
                   <Td className="text-surface-subtle whitespace-nowrap">{formatDate(t.maturityDate)}</Td>
                   <Td>
-                    {t.openAlerts > 0 ? (
-                      <StatusText tone="negative">{`${t.openAlerts} open alert${t.openAlerts > 1 ? 's' : ''}`}</StatusText>
+                    {t.unresolvedAlerts > 0 ? (
+                      <StatusText tone="negative">{`${t.unresolvedAlerts} unresolved alert${t.unresolvedAlerts > 1 ? 's' : ''}`}</StatusText>
                     ) : t.status === 'active' ? (
                       <StatusText tone="success">On track</StatusText>
                     ) : (
@@ -142,8 +142,8 @@ export function TransactionList({
                 <span className="truncate">
                   {t.commodity} · {party(t)}
                 </span>
-                {t.openAlerts > 0 ? (
-                  <StatusText tone="negative">{`${t.openAlerts} alert${t.openAlerts > 1 ? 's' : ''}`}</StatusText>
+                {t.unresolvedAlerts > 0 ? (
+                  <StatusText tone="negative">{`${t.unresolvedAlerts} alert${t.unresolvedAlerts > 1 ? 's' : ''}`}</StatusText>
                 ) : null}
               </span>
             </RowLink>
