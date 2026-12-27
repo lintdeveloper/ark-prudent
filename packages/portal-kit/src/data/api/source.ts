@@ -527,6 +527,9 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
     async verifyAudit() {
       return auditVerificationView(await api.audit.verify());
     },
+    async exportAudit() {
+      return orMissing(api.audit.export());
+    },
     async accessGrants(transactionId) {
       const grants = await collect((cursor) =>
         api.transactions.accessGrants(transactionId, { perPage: MAX_PER_PAGE, cursor }),

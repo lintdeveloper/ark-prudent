@@ -72,10 +72,10 @@ export function contentSecurityPolicy(nonce: string, options: { development: boo
 
 /**
  * Routes that set their own, stricter policy, which the page policy must not replace. Evidence
- * downloads are served `sandbox; default-src 'none'` (evidenceDownloadHandler): a stored file never
- * runs as the portal's origin. The proxy's response header would otherwise overwrite it.
+ * downloads and the audit trail export are served `sandbox; default-src 'none'`: a file never runs
+ * as the portal's origin. The proxy's response header would otherwise overwrite it.
  */
-const OWN_POLICY = [/^\/reports\/[^/]+\/evidence\/[^/]+$/];
+const OWN_POLICY = [/^\/reports\/[^/]+\/evidence\/[^/]+$/, /^\/audit\/export$/];
 
 export function servesItsOwnPolicy(pathname: string): boolean {
   return OWN_POLICY.some((p) => p.test(pathname));

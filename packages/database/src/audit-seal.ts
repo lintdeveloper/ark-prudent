@@ -14,7 +14,8 @@ import type { TenantScope, Tx } from './tenant-scope';
  * then fails, because the forger cannot sign the rewritten head.
  */
 export const AUDIT_SEAL_VERSION = 1;
-const DOMAIN = 'ark-prudent/audit-seal/v1\n';
+/** The domain tag every seal message starts with, so a seal signature is never valid as any other. */
+export const AUDIT_SEAL_DOMAIN = 'ark-prudent/audit-seal/v1\n';
 
 /**
  * The DEVELOPMENT seal key: derived from a published constant, so it is no secret and nothing about
@@ -47,7 +48,7 @@ export type AuditSeal = {
 /** The exact bytes signed: a domain tag, then the canonical JSON of what the seal attests. */
 export function auditSealMessage(s: Omit<AuditSeal, 'signature'>): Buffer {
   return Buffer.from(
-    DOMAIN +
+    AUDIT_SEAL_DOMAIN +
       canonicalJson({
         v: AUDIT_SEAL_VERSION,
         tenantId: s.tenantId,

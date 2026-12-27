@@ -57,6 +57,41 @@ export function sealingText(s: AuditSealingView): string {
 }
 
 /**
+ * The export (ADR-042): the whole trail and its seals as one file an auditor checks on their own
+ * machine. A form POST, because the export is itself recorded in the trail.
+ */
+function AuditExport() {
+  return (
+    <div className="flex flex-col gap-3 text-body-sm-normal text-surface-subtle">
+      <p>
+        Every entry and every seal as one JSON Lines file, so an auditor can check the trail without trusting
+        this system. Downloading it adds an <code className="text-label-sm-medium">audit.exported</code> entry
+        naming you, which is the last entry in the file.
+      </p>
+      <p>
+        To verify it, run{' '}
+        <code className="text-label-sm-medium">
+          pnpm audit:verify-export &lt;file&gt; --public-key &lt;Prudent&apos;s seal public key&gt;
+        </code>{' '}
+        from this repository. It needs no database and no network: it re-hashes every entry, checks every
+        seal&apos;s signature, and names the first broken entry if there is one. Give the auditor the public
+        key separately, never inside the file: the verifier trusts only keys passed to it.
+      </p>
+      <p>
+        Seals vouch only for entries up to the last seal, so download a few minutes after the last change,
+        once the worker has sealed it; otherwise the verifier reports the export as not fully verified. Send
+        the auditor the last seal separately too: comparing it is how removed seals are caught.
+      </p>
+      <form method="post" action="/audit/export">
+        <Button type="submit" variant="secondary" size="sm">
+          Download export
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+/**
  * The tenant's audit trail, oldest first, a page at a time by sequence number, and a re-walk of its
  * hash chain (ADR-010, ADR-032). Only a Prudent administrator reads it; the API refuses anyone else.
  */
@@ -108,6 +143,9 @@ export async function AuditScreen({ searchParams }: { searchParams: SearchParams
               <TextLink href="/audit?verify=1">Verify the chain</TextLink>
             </div>
           )}
+        </Card>
+        <Card title="Export for an auditor">
+          <AuditExport />
         </Card>
         <Card
           title="Entries"

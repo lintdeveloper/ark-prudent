@@ -102,6 +102,25 @@ describe('createPrudentApi', () => {
     });
   });
 
+  it('posts for the audit export and returns the file with its name', async () => {
+    const { api: a, fetchMock } = api(
+      () =>
+        new Response('{"type":"header"}\n', {
+          status: 200,
+          headers: {
+            'content-type': 'application/x-ndjson; charset=utf-8',
+            'content-disposition': `attachment; filename*=UTF-8''audit-export-${ID}-2026-12-26.jsonl`,
+          },
+        }),
+    );
+    const file = await a.audit.export();
+    expect(fetchMock.mock.calls[0]![0]).toBe('http://api/v1/audit/export');
+    expect(fetchMock.mock.calls[0]![1]?.method).toBe('POST');
+    expect(new TextDecoder().decode(file.bytes)).toBe('{"type":"header"}\n');
+    expect(file.fileName).toBe(`audit-export-${ID}-2026-12-26.jsonl`);
+    expect(file.contentType).toBe('application/x-ndjson; charset=utf-8');
+  });
+
   it('follows nextCursor to the end with allPages', async () => {
     const pages: Record<string, { items: number[]; next: string | null }> = {
       first: { items: [1, 2], next: 'b' },

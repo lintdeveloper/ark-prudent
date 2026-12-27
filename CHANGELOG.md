@@ -56,6 +56,43 @@ is released yet.
   (ARK-32), instead of refusing every deployed database. Without `--deployed-demo` a deployed
   database is still refused, and the shared `SEED_PASSWORD` is never used there.
 
+### S1/session-44: audit export verifiable offline
+
+- **Added: `POST /v1/audit/export` (ADR-042).**
+  - A Prudent administrator downloads the tenant's whole audit trail and every seal as one JSON
+    Lines file, `audit-export-<tenant>-<date>.jsonl`.
+  - The file has a header, then one line per record and per seal, then an `end` line with the
+    counts and the chain head.
+  - The export is recorded in the trail as `audit.exported`, naming who took it, and that record is
+    the file's last.
+  - Every other role is refused.
+- **Added: `pnpm audit:verify-export <file> --public-key <key>`.**
+  - It checks an export offline: no database, no network, no configuration. It uses the same chain
+    and seal functions as `GET /v1/audit/verify`, so the two checks cannot drift.
+  - Exit 0 means verified ("intact through seq N, sealed through seq M at T").
+  - Exit 1 means broken, naming the first broken seq and line.
+  - Exit 2 means it could not be checked: the file was cut short or is not an export, or no key
+    was passed.
+  - Only keys the auditor passes are trusted. The keys listed in the file are reported, never used.
+- **Fixed in review, before merge.**
+  - A `__proto__` key added to a sealed record's payload still verified: the verifier hashed the
+    schema's copy of the payload, which drops that key. It now hashes the payload as parsed, as
+    the online check does.
+  - A file with its seals removed (and its `end` line adjusted) still said VERIFIED. It is now
+    exit 2 "not fully verified" unless every record but the export's own is sealed, or at most
+    `--max-unsealed N` follow the last seal; the verifier says to compare the last seal with a copy
+    Prudent gave you earlier.
+  - The header's `exportedAt` is now checked against the export's own record, and every time in
+    the file must be written exactly as `toISOString()` writes it.
+  - The export no longer holds the tenant's chain-head lock while it reads: its own record commits
+    first, then the closed range is read a page at a time, each in its own short transaction.
+- **Added: Download export on the admin portal's audit page**, with a note on how to verify it.
+  It is a form post, checked as coming from the portal.
+- **Docs.** ADR-042 is new and amends ADR-039. The register, the API overview and the security
+  foundation are updated; the foundation's "audit trail export" gap is closed.
+- **A boundary rule.** A dependency-cruiser rule keeps the verifier and the modules it runs on off
+  the database client, Prisma and pg.
+
 ### S1/session-37: dependency advisories and an SBOM per build (ARK-42)
 
 - **Fixed: two high-severity advisories in production dependencies.** Both came in through the
