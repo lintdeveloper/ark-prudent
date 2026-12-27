@@ -6,6 +6,12 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-48: the README links the Linear delivery summary
+
+- **The plan behind the build is public.** The README's documentation table links a read-only Linear
+  page listing the eight projects and the issue for each session, with what was done and what was
+  deliberately deferred.
+
 ### S1/session-47: unresolved alerts counted and named one way; labelled sample evidence
 
 - **Fixed: the transaction list said "1 open alert" where the alerts page showed Open 0.** The list
