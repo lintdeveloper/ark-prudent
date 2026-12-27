@@ -247,6 +247,155 @@ is released yet.
   any URLs, local or deployed. Each must reach its dashboard on its own portal and be refused on
   the other two; Investor A and Investor B must see transactions, none in common.
 
+### S1/session-31: market exposure and the audit trail in the portals (ADR-010, ADR-028)
+
+- **Added: `/market` in the admin and investor portals.** Exposure at today's prices over the
+  active transactions the viewer can see, as `GET /v1/market/exposure` decides: the whole book for
+  Prudent, its own transactions for an investor. Market value, outstanding, cover and the loss if
+  prices fall, in total and per commodity; each transaction that cannot be valued, with the API's
+  reason; every price series with its source, cadence, origin (simulated ones labelled),
+  freshness and fetch failures. `/market/:code` lists one series' observations with source and
+  licence.
+- **Added: `/audit`, for administrators.** The tenant's hash-chained entries by sequence number, a
+  page at a time, filterable by type, each with every recorded field and its hash. The chain is
+  verified on the first unfiltered page or on request, not on every page, because verification
+  re-hashes the whole trail. An analyst sees a page explaining the restriction.
+- **Fixed before merge:** the first cut verified the chain on every view (found in self-review).
+- ADR-018's "Not built" list is now empty: every action the API supports has a screen.
+
+### S1/session-30: organisations, people and invitations in the admin portal (ADR-031, ADR-032)
+
+- **Added: organisations.** Record an investor or investee, edit its profile with a reason (only
+  changed fields are sent; an emptied field is cleared), and record the register check with its
+  reference. A look-alike name is held back until it is ticked as a different company.
+- **Added: organisation status.** An administrator suspends, reactivates or archives an
+  organisation, with a reason. Prudent's own organisation always stays active.
+- **Added: people.** An administrator invites people to any organisation in a role its type can
+  hold, changes a Prudent member's role, and suspends, reactivates or ends a membership, never
+  their own.
+- **Added: `/team`.** Prudent's own people and every invitation by status, with resend (a new
+  link) and revoke.
+- **Fixed before merge:** the duplicate-name gate had never been tested, because the e2e form
+  reader posted unticked boxes. The reader now behaves as a browser does.
+
+### S1/session-29: transactions complete in the admin portal (ADR-031, ADR-033, ADR-034)
+
+- **Added: open a transaction** (`/transactions/new`): investee, investor, the financing agreement
+  that grants the investor access, and the terms. Money is entered in naira, the shortfall
+  threshold in percent.
+- **Added: change terms** (`/transactions/:id/amend`). A correction needs a reason; an amendment
+  needs the agreement's reference and effective date; only changed terms are sent. The API's
+  refusals become messages saying what blocks the change (a maturity before a repayment, report
+  period or milestone; a capital below what has been repaid). Only an error code reaches the page.
+- **Added, for administrators:** reverse a repayment once, with its own reference and a reason;
+  close a transaction once nothing is outstanding, and otherwise see how much is still owed.
+- **Added, in every portal:** a History tab with each correction and amendment (old and new
+  values), who has access under which agreement and how that access ended; and a closed card.
+- **Changed:** money inputs are grouped in thousands (₦100,000,000), so ₦100m is not misread as
+  ₦10m.
+- No API change.
+
+### S1/session-28: milestones complete in the portals (ADR-030 amended)
+
+- **Added, in the admin portal:** set a milestone (each kind with only its own target), revise it
+  with a reason (only changed fields are sent), confirm an activity by citing a published report
+  on its transaction, and cancel it with a reason.
+- **Added, in every portal:** a milestone page with its progress, the report or repayment it rests
+  on, whether it was met on time, and who confirmed or cancelled it. The investor portal gains a
+  Milestones menu item.
+- **Fixed in the API: a milestone met by its data could be cancelled.** Procurement and repayment
+  milestones are never stored as achieved, so cancel saw a met one as open and turned a target the
+  investee had met into "cancelled". Cancel now reads the computed status and refuses with
+  `milestone_met`. Revise stays allowed with its audited reason, so a mistyped target can be
+  corrected and a due date moved; the first cut refused revise too, which could lock a
+  transaction's term, and was narrowed before merge.
+
+### S1/session-27: alerts and recommendations complete in the portals (ADR-027)
+
+- **Added, in the admin portal:** raise an alert at medium or high severity from what a visit
+  showed; run the rules now (administrators only, as `alerts.evaluate` requires); an alert page
+  showing what Prudent saw, who raised it, when it cleared and the recommendations answering it;
+  record a recommendation from the alert; withdraw a recommendation with a reason.
+- **Added, in every portal:** a Recommendations list filtered by open, overdue, done and
+  withdrawn, with the due date, the investee's response and how each closed.
+- **Added, in the investee portal:** an Alerts page for its own transactions, and a response to a
+  recommendation, once; a replay is refused with `recommendation_already_answered`.
+- **Fixed:** the Edit page of a draft report sent no `expectedUpdatedAt`, so two editors lost one
+  save silently. It now sends the version it read, and a stale copy is refused `report_changed`.
+- No API change.
+
+### S1/session-26: reports complete in the portals (ADR-026)
+
+- **Added: findings** on every report (severity, category, note, declared and counted quantities,
+  condition). Staff add and remove them on a draft; a removal carries the finding as the page
+  showed it, so a list that changed meanwhile is refused `stale_form` rather than the wrong
+  finding being removed.
+- **Added: evidence** upload on a draft, up to the API's 10 MB limit, and download through the
+  portal as the signed-in person, so the API decides who may see the file. It is served as an
+  attachment under `Content-Security-Policy: sandbox`.
+- **Added: edit details** on a draft (period, visit dates, site, volume or "not measured",
+  summary) and **issue a correction** on a published report: a new revision that needs a reason,
+  carries the findings forward and links to the one it supersedes.
+- **Added in the API: `expectedUpdatedAt` on `PATCH /v1/reports/:id`.** Optional, compared under
+  the row lock the update already holds; a stale edit is refused `report_changed` (409).
+- **Fixed before merge:** a finding written through the API could never be removed; concurrent
+  finding edits lost one silently; uploads near 10 MB were cut off by Next's request proxy.
+
+### S1/session-25: the sample book retired; the portals run on the API
+
+- **Removed: the sample book** (`PORTAL_DATA=demo`): its data source, the password-free sample
+  sign-in, the `PORTAL_DATA` switch and the banner. The pages, the e2e and the deployment run one
+  path. ADR-018 §4 records why (owner's decision, 2026-12-26).
+- **Added: `pnpm db:story`** (`tools/sample-history`). The seeded people's monitoring history,
+  written through the API as them, never SQL, so every rule, read model and the audit hash chain
+  hold: reports in every state, acknowledged, manual and overdue-milestone alerts,
+  recommendations in every state, and milestones achieved and overdue. It reads before each step,
+  so a second run writes nothing and an interrupted run finishes on the next.
+- **Fixed: "today" is the date in Lagos, read per request.** The dashboards showed the sample
+  book's fixed 26 December 2026 on any day.
+- **Fixed before merge:** fixed-date milestones aged into overdue alerts; the rules were skipped
+  after a failed run; a requested change was lost if a run stopped right after the return.
+
+### S1/session-24: the portals read and act through the API (ADR-018 §5)
+
+- **Added: the API data source** (`portal-kit/src/data/api/`), over the shared api-client as the
+  signed-in person. A refusal carries the API's catalogued error code; anything else (unreachable,
+  500, unknown code) goes to the error page.
+- **Changed: the view models follow the contracts.** Reports gain site and visit dates, alerts the
+  `cleared` status, recommendations a due date. Fields the API does not have (stock on hand, the
+  agreement reference, an editable address) are gone. One rule for an open alert (open or
+  acknowledged) everywhere.
+- **Fixed before merge:** withdrawn recommendations shown as open; empty text on adverse-price and
+  overdue-milestone alerts; a report period guessed on a list error or a back-dated visit; the
+  investor alert tile counting only unacknowledged alerts.
+- Session 24.1 (#69) corrected ADR-018's status after the merge.
+
+### S1/session-23: a report names its contributors (ADR-026)
+
+- **Added: `contributors` on `MonitoringReport`.** The people who drafted, edited, attached
+  evidence to or submitted it, in the order they first contributed. Publish refuses each of them
+  with `maker_checker_required`, so a portal can withhold the button instead of offering one the
+  API will refuse.
+- **Prudent-only.** Investors and investees get `[]`. The read query withholds them, not RLS: the
+  column sits on a row the parties may read once the report is published.
+
+### S1/session-22: the portal foundation (ADR-018)
+
+- **Added: `packages/ui`** on the design tokens (Teal accent, Inter): buttons, fields, status pills,
+  notices, cards, stat tiles, tables, money from kobo strings, and auth and app shells with a
+  collapsible sidebar.
+- **Added: `packages/portal-kit`**, by layer with subpath entry points: a sealed session cookie per
+  portal (`ark_<portal>_session`, AES-256-GCM, HttpOnly, SameSite=Lax, Secure when deployed),
+  Origin-checked form posts and safe return paths, admission per portal with wrong-portal,
+  expired and suspended pages, and every screen for the three portals.
+- **Added: the three portals**, first on a sample book (`PORTAL_DATA=demo`, development and test
+  only) so the screens could be used before the API was wired; retired in session 25.
+- **Added: rules that fail the build** — `server-only` on server modules, ESLint import zones per
+  layer, portal-kit in the frontend-only dependency rule, and `no-orphans` across the repo.
+- **Fixed before merge:** the GET status pages acted without re-checking the session, so a link
+  from another site could sign a member out or revoke their API session.
+- Session 22.1 (#67) corrected ADR-018's status after the merge.
+
 ### S1/session-21: security residual closure (ADR-036, ADR-037)
 
 - **Fixed: the API role could read every tenant's password hashes and session tokens.** A new
@@ -709,6 +858,15 @@ earlier session had built (acceptance check A11).
 - Docs, ADRs, `AGENTS.md`, README and package descriptions rewritten to the product. The hash chain
   is described as the audit trail (ADR-010).
 - No product features added.
+
+### S1/session-3: the owner accepts the built decisions
+
+- **Changed: eight ADRs move from Proposed to Accepted** now that what they describe is built and
+  the owner has accepted it: ADR-004 (the worker as its own application context), ADR-005
+  (PostgreSQL 17 and Prisma 7, pinned), ADR-006 (the shared database package), ADR-007 (tenant
+  isolation by row-level security), ADR-008 (outbox, leased relay and inbox), ADR-015
+  (TypeScript 6.0, not 7), ADR-016 (configuration) and ADR-021 (proof over assertion). The
+  register and the architecture summary follow. Docs only.
 
 ### S1/session-2: standalone project and delivery workflow
 
