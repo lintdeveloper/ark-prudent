@@ -461,7 +461,13 @@ export type SeriesView = {
   unit: string;
   cadence: 'daily' | 'monthly';
   source: { name: string; url: string; licence: string };
-  latest: { value: number; period: string; retrievedAt: string; freshness: 'current' | 'stale'; ageDays: number } | null;
+  latest: {
+    value: number;
+    period: string;
+    retrievedAt: string;
+    freshness: 'current' | 'stale';
+    ageDays: number;
+  } | null;
   fetch: { lastSuccessOn: string | null; lastError: string | null; failures: number };
 };
 
