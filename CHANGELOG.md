@@ -6,6 +6,20 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-41: a Content-Security-Policy for the portals
+
+- **Every portal page is served with a nonce-based policy.** The proxy makes a fresh 128-bit nonce per
+  request; Next.js stamps it on its own scripts, and the browser runs only scripts carrying it
+  (`'strict-dynamic'`; no `unsafe-inline`, and no `unsafe-eval` outside `next dev`). An injected
+  `<script>` or inline handler does not execute even where output encoding failed. Nothing is loaded,
+  fetched or framed from another origin; `object-src`, `base-uri` and `frame-ancestors` are `'none'`.
+- Every page now renders per request (`connection()` in each root layout): a page prerendered at
+  build time would carry no nonce, and its scripts would be blocked.
+- Styles allow `'unsafe-inline'`, because a nonce cannot cover a `style` attribute and an injected
+  style cannot run code.
+- **Evidence downloads keep their stricter `sandbox; default-src 'none'`.** The first version
+  overwrote it, and the existing e2e caught that.
+
 ### S1/session-39: container image scanning
 
 - **CI scans every image.** A new `image-scan` job in the supply-chain workflow builds each of the five

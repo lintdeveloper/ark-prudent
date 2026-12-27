@@ -34,3 +34,49 @@ export function proxyDecision(pathname: string, search: string, hasSessionCookie
     redirectTo: pathname === '/' ? '/sign-in' : `/sign-in?returnTo=${encodeURIComponent(target)}`,
   };
 }
+
+/** A fresh nonce for one response: 128 random bits, base64. Never reused, never derived from input. */
+export function newNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes));
+}
+
+/**
+ * The Content-Security-Policy every portal page is served with. The policy that matters is
+ * `script-src`: only scripts carrying this response's nonce run, and what they load inherits the
+ * trust ('strict-dynamic'), so an injected `<script>` or inline handler does not execute even where
+ * output encoding failed. Next.js reads the nonce back from the request header and stamps it on its
+ * own scripts, which is why every page renders dynamically.
+ *
+ * Styles allow 'unsafe-inline': a nonce cannot cover a `style` ATTRIBUTE, which React renders
+ * (the progress bars), and an injected style cannot run code. Nothing is fetched or framed from
+ * another origin, so everything else is 'self' or 'none'. Development adds what `next dev` needs
+ * (eval for React's error overlay) and drops the HTTPS upgrade, which would break http://127.0.0.1.
+ */
+export function contentSecurityPolicy(nonce: string, options: { development: boolean }): string {
+  const directives = [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${options.development ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    ...(options.development ? [] : ['upgrade-insecure-requests']),
+  ];
+  return directives.join('; ');
+}
+
+/**
+ * Routes that set their own, stricter policy, which the page policy must not replace. Evidence
+ * downloads are served `sandbox; default-src 'none'` (evidenceDownloadHandler): a stored file never
+ * runs as the portal's origin. The proxy's response header would otherwise overwrite it.
+ */
+const OWN_POLICY = [/^\/reports\/[^/]+\/evidence\/[^/]+$/];
+
+export function servesItsOwnPolicy(pathname: string): boolean {
+  return OWN_POLICY.some((p) => p.test(pathname));
+}
