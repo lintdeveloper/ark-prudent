@@ -6,6 +6,38 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-43: OpenTelemetry traces and metrics (ARK-41)
+
+- **Added: traces and metrics for the API and the worker** (`packages/telemetry`, ADR-017 now
+  Accepted). They are **off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set**, and then exported over
+  OTLP/HTTP; with it unset no SDK is loaded. No telemetry backend is approved, so no deployment sets
+  it. Staging and production refuse an endpoint that is not https or that has credentials in it
+  (the key goes in `OTEL_EXPORTER_OTLP_HEADERS`).
+  - Traced: inbound HTTP with the route template, outbound HTTP and `fetch`, PostgreSQL queries,
+    and by hand the worker's relay (batch, event, consumer), the audit sealer, the rate-limit
+    sweep, the market cycle and the API's per-tenant alert sweep.
+  - Metrics: request duration and the pg client metrics; `ark.outbox.events` by type and outcome,
+    `ark.outbox.lag`, `ark.alerts.raised` by rule (after the commit) and `ark.audit.seals`.
+  - Every log line written inside a span carries `trace_id` and `span_id`, next to `correlationId`.
+- **Security: what leaves the process is an allowlist.** No URL, query string, client address,
+  user agent, header, body or database user is exported, and no host a client named (server spans
+  and metrics drop `server.address`/`server.port`). SQL is tokenised with PostgreSQL's rules:
+  literals become `?`, comments are removed, and a statement that does not tokenise cleanly is not
+  exported. Status and exception messages are dropped. An endpoint with a query string or fragment
+  is refused. An e2e runs the built API and worker
+  against a local OTLP receiver and finds no password, email, request-body text, query token,
+  hostile Host value, collector key or tenant id in what it received. An inbound `traceparent` is
+  ignored.
+- **Changed: both backends' `main.ts` start telemetry and then import the application**
+  (`server.ts`, `run.ts`), because the instrumentations patch modules as they load; an ESM loader
+  hook is registered for Express, which NestJS 12 imports as ESM. The image's `CMD`, the healthchecks
+  and the exit code on SIGTERM are unchanged. Shutdown drains within the application's existing
+  budget, then flushes telemetry within 3 s of its own; the force-exit deadline is the sum.
+- **Fixed: the single-host stack stopped the API and worker after Docker's default 10 s**, short of
+  their own drain (25 s). Both now have `stop_grace_period: 35s`.
+- **Changed: a startup failure prints its stack** unless it is a configuration error, which still
+  prints only the keys at fault.
+
 ### S1/session-42: risk alerts by email (ARK-37)
 
 - **Added: risk alerts by email (ADR-041).** When an alert is raised, by a published report, the

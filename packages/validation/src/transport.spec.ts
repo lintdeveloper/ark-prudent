@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { deployedPostgresUrlIssue, deployedSmtpUrlIssue, httpsUrlIssue } from './transport';
+import {
+  deployedOtlpEndpointIssue,
+  otlpEndpointIssue,
+  deployedPostgresUrlIssue,
+  deployedSmtpUrlIssue,
+  httpsUrlIssue,
+} from './transport';
 
 const pg = (query: string) => `postgresql://app:pw@db.internal:5432/ark${query}`;
 
@@ -62,5 +68,33 @@ describe('deployedSmtpUrlIssue', () => {
     ['secure overridden', 'smtps://user:pw@smtp.example.net:465?secure=false'],
   ])('refuses %s', (_label, url) => {
     expect(deployedSmtpUrlIssue(url)).not.toBeNull();
+  });
+});
+
+describe('deployedOtlpEndpointIssue', () => {
+  it('accepts an https collector', () => {
+    expect(deployedOtlpEndpointIssue('https://otel.internal:4318')).toBeNull();
+  });
+
+  it.each([
+    ['a query string', 'https://otel.example.net/?api_key=Sup3r-S3cret'],
+    ['an empty query', 'https://otel.example.net/?'],
+    ['a fragment', 'https://otel.example.net/#Sup3r-S3cret'],
+  ])('refuses %s, in every environment, and never repeats it', (_label, url) => {
+    for (const issue of [otlpEndpointIssue(url), deployedOtlpEndpointIssue(url)]) {
+      expect(issue).toMatch(/query string or fragment/);
+      expect(issue).not.toContain('Sup3r-S3cret');
+    }
+    expect(otlpEndpointIssue('http://127.0.0.1:4318/otlp')).toBeNull();
+  });
+
+  it('refuses plain http, which would send traces in the clear', () => {
+    expect(deployedOtlpEndpointIssue('http://otel.internal:4318')).toMatch(/https/);
+  });
+
+  it('refuses credentials in the URL, and never repeats them', () => {
+    const issue = deployedOtlpEndpointIssue('https://ingest:Sup3r-S3cret@otel.example.net');
+    expect(issue).toMatch(/OTEL_EXPORTER_OTLP_HEADERS/);
+    expect(issue).not.toContain('Sup3r-S3cret');
   });
 });

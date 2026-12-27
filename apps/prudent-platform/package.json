@@ -16,6 +16,7 @@
     "@ark-prudent/contracts": "workspace:*",
     "@ark-prudent/database": "workspace:*",
     "@ark-prudent/market-data": "workspace:*",
+    "@ark-prudent/telemetry": "workspace:*",
     "@ark-prudent/validation": "workspace:*",
     "@aws-sdk/client-s3": "3.1192.0",
     "@nestjs/common": "12.7.6",

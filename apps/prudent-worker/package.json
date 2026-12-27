@@ -16,6 +16,7 @@
     "@ark-prudent/contracts": "workspace:*",
     "@ark-prudent/database": "workspace:*",
     "@ark-prudent/market-data": "workspace:*",
+    "@ark-prudent/telemetry": "workspace:*",
     "@ark-prudent/validation": "workspace:*",
     "@nestjs/common": "12.7.6",
     "@nestjs/core": "12.7.6",

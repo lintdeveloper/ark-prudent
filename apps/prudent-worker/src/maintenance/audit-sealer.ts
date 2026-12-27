@@ -8,6 +8,7 @@ import {
   recordAuditSeal,
   signAuditSeal,
 } from '@ark-prudent/database';
+import { appMetrics, withSpan } from '@ark-prudent/telemetry';
 import { PinoLogger } from 'nestjs-pino';
 import { WORKER_CONFIG, type WorkerConfig } from '../config';
 import { DATABASE } from '../database';
@@ -93,33 +94,30 @@ export class AuditSealer implements OnApplicationBootstrap, OnApplicationShutdow
   /** Never overlaps itself; a failed run is logged and retried at the next interval. */
   private tick(): void {
     if (this.running || !this.key) return;
-    this.running = sealAuditHeads({
-      heads: (limit) => auditHeadsToSeal(this.db, limit),
-      store: (seal) => recordAuditSeal(this.db, seal),
-      key: this.key,
-      onSealed: (s) =>
-        this.log.info(
-          {
-            tenantId: s.tenantId,
-            seq: s.seq.toString(),
-            hash: s.hash,
-            sealedAt: s.sealedAt.toISOString(),
-            keyId: s.keyId,
-            signature: s.signature,
-          },
-          'audit trail sealed',
-        ),
-      onError: (head, error) =>
-        this.log.error(
-          {
-            tenantId: head.tenantId,
-            seq: head.seq.toString(),
-            err: error instanceof Error ? error.message : String(error),
-          },
-          'audit head could not be sealed',
-        ),
-    })
-      .then(() => undefined)
+    const key = this.key;
+    this.running = withSpan(
+      'audit.seal.run',
+      {},
+      async (span) => {
+        const sealed = await sealAuditHeads({
+          heads: (limit) => auditHeadsToSeal(this.db, limit),
+          store: (seal) => recordAuditSeal(this.db, seal),
+          key,
+          onSealed: (s) => this.sealed(s),
+          onError: (head, error) =>
+            this.log.error(
+              {
+                tenantId: head.tenantId,
+                seq: head.seq.toString(),
+                err: error instanceof Error ? error.message : String(error),
+              },
+              'audit head could not be sealed',
+            ),
+        });
+        span.setAttribute('ark.seals', sealed);
+      },
+      { root: true },
+    )
       .catch((error: unknown) =>
         this.log.error(
           { err: error instanceof Error ? error.message : String(error) },
@@ -129,5 +127,21 @@ export class AuditSealer implements OnApplicationBootstrap, OnApplicationShutdow
       .finally(() => {
         this.running = undefined;
       });
+  }
+
+  /** Counted and logged as each seal is stored (see sealAuditHeads). */
+  private sealed(s: AuditSeal): void {
+    appMetrics.auditSealWritten();
+    this.log.info(
+      {
+        tenantId: s.tenantId,
+        seq: s.seq.toString(),
+        hash: s.hash,
+        sealedAt: s.sealedAt.toISOString(),
+        keyId: s.keyId,
+        signature: s.signature,
+      },
+      'audit trail sealed',
+    );
   }
 }

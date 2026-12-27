@@ -1,0 +1,4 @@
+{
+  "extends": "@ark-prudent/typescript-config/node-library.json",
+  "exclude": ["${configDir}/dist"]
+}

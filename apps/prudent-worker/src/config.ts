@@ -8,6 +8,7 @@ import {
 } from '@ark-prudent/validation';
 import { z } from 'zod';
 import { developmentAuditSealKey, parseAuditSealPrivateKey } from '@ark-prudent/database';
+import { telemetryConfigIssues, telemetryConfigShape } from '@ark-prudent/telemetry';
 
 export const WorkerConfigSchema = z
   .object({
@@ -58,6 +59,8 @@ export const WorkerConfigSchema = z
       .min(0)
       .max(86_400_000)
       .default(5 * 60_000),
+    /** OpenTelemetry (ARK-41, ADR-017): unset OTEL_EXPORTER_OTLP_ENDPOINT means telemetry is off. */
+    ...telemetryConfigShape,
   })
   .transform((c) => ({
     ...c,
@@ -70,6 +73,7 @@ export const WorkerConfigSchema = z
       c.SMTP_URL ?? (c.APP_ENV === 'staging' || c.APP_ENV === 'production' ? '' : 'smtp://127.0.0.1:1025'),
   }))
   .superRefine((c, ctx) => {
+    telemetryConfigIssues(c, (issue) => ctx.addIssue({ code: 'custom', ...issue }));
     if (c.AUDIT_SEAL_PRIVATE_KEY !== undefined) {
       try {
         parseAuditSealPrivateKey(c.AUDIT_SEAL_PRIVATE_KEY);

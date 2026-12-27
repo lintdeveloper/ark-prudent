@@ -1,5 +1,6 @@
 import { type DynamicModule, Logger, Module } from '@nestjs/common';
 import { assertConnectionSecurity, createDatabaseClient, type DatabaseClient } from '@ark-prudent/database';
+import { traceLogFields } from '@ark-prudent/telemetry';
 import { LoggerModule } from 'nestjs-pino';
 import { WORKER_CONFIG, type WorkerConfig } from './config';
 import { DATABASE } from './database';
@@ -18,7 +19,12 @@ export class WorkerModule {
       module: WorkerModule,
       imports: [
         LoggerModule.forRoot({
-          pinoHttp: { level: config.LOG_LEVEL, base: { service: 'prudent-worker', env: config.APP_ENV } },
+          pinoHttp: {
+            level: config.LOG_LEVEL,
+            base: { service: 'prudent-worker', env: config.APP_ENV },
+            // The active trace and span ids, so a relay or job log line joins its trace (ARK-41).
+            mixin: traceLogFields,
+          },
         }),
       ],
       providers: [

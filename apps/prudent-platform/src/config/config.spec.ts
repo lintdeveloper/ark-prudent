@@ -166,4 +166,20 @@ describe('loadPlatformConfig', () => {
   it('refuses OpenAPI in production', () => {
     expect(() => loadPlatformConfig({ ...deployed, OPENAPI_ENABLED: 'true' })).toThrow(/OPENAPI_ENABLED/);
   });
+
+  it('leaves telemetry off by default, and wants an https collector when deployed (ARK-41)', () => {
+    expect(loadPlatformConfig(base).OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+    expect(loadPlatformConfig(deployed).OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+    expect(
+      loadPlatformConfig({ ...base, OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:4318' })
+        .OTEL_EXPORTER_OTLP_ENDPOINT,
+    ).toBe('http://127.0.0.1:4318');
+    expect(() =>
+      loadPlatformConfig({ ...deployed, OTEL_EXPORTER_OTLP_ENDPOINT: 'http://otel.internal:4318' }),
+    ).toThrow(/OTEL_EXPORTER_OTLP_ENDPOINT: must be https/);
+    expect(
+      loadPlatformConfig({ ...deployed, OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.internal:4318' })
+        .OTEL_EXPORTER_OTLP_ENDPOINT,
+    ).toBe('https://otel.internal:4318');
+  });
 });

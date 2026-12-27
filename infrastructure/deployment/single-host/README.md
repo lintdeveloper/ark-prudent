@@ -88,6 +88,23 @@ sudo -E docker compose ps                           # every service healthy
 The host's clock is kept by the host (`timedatectl` shows `System clock synchronized: yes`): audit
 timestamps, session expiry and seal times depend on it (ARK-43).
 
+## Telemetry (optional, off by default)
+
+The API and the worker send no traces or metrics unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set
+(ADR-017). No telemetry backend is approved, so the demo runs with it unset. To point both at a
+collector that speaks OTLP over HTTP, add to `$SECRETS_DIR/api.env` and `$SECRETS_DIR/worker.env`:
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=https://otel.example.net   # https: plain http is refused here
+OTEL_EXPORTER_OTLP_HEADERS=authorization=Bearer <collector key>   # a secret; never in the URL
+```
+
+then `sudo -E docker compose up -d api worker`. Both reach the collector over their existing route
+out (the API through the proxy network, the worker through `egress`). What is exported is listed in
+ADR-017: route templates, statuses, timings and SQL without values, never bodies, addresses or
+tokens. A collector that is down delays no request: each failed export writes one `telemetry:`
+line to stderr, and a stop waits at most 3 s more to flush (inside the 35 s `stop_grace_period`).
+
 ## Updating
 
 Replace `src/` with the new source (the secrets are outside it), rebuild the images that changed,

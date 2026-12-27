@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ClaimedOutboxEvent, Tx } from '@ark-prudent/database';
+import { startInMemoryTelemetry } from '@ark-prudent/telemetry/testing';
 import type { EventConsumer } from './event-handlers';
 import { type OutboxStore, runRelayCycle } from './outbox-relay';
 
@@ -116,5 +117,70 @@ describe('runRelayCycle', () => {
       expect.objectContaining({ eventType: 'nobody.listens' }),
       'outbox.event.unrouted',
     );
+  });
+});
+
+describe('runRelayCycle tracing and metrics (ARK-41)', () => {
+  let stop: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await stop?.();
+    stop = undefined;
+  });
+
+  it('traces a batch, each event with its outcome and each consumer, and counts the outcomes', async () => {
+    const t = startInMemoryTelemetry();
+    stop = () => t.telemetry.shutdown();
+    const consumers: EventConsumer[] = [
+      { name: 'notify', eventType: 'risk_alert.raised', handle: async () => undefined },
+      {
+        name: 'broken',
+        eventType: 'email.invitation',
+        handle: async () => {
+          throw new Error('smtp refused person@example.com');
+        },
+      },
+    ];
+    const { s } = store([event('e1'), event('e2', 'email.invitation', 3)]);
+    const occurred = Date.parse('2026-12-24T10:00:00.000Z');
+    await runRelayCycle(s, consumers, log, () => occurred + 2_500);
+
+    const spans = t.spans();
+    const named = (name: string) => spans.filter((x) => x.name === name);
+    const [batch] = named('outbox.relay.batch');
+    expect(batch!.attributes).toEqual({ 'ark.batch_size': 2 });
+    expect(named('outbox.event').map((x) => x.attributes)).toEqual([
+      {
+        'ark.event_type': 'risk_alert.raised',
+        'ark.event_id': 'e1',
+        'ark.attempt': 1,
+        'ark.outcome': 'published',
+      },
+      {
+        'ark.event_type': 'email.invitation',
+        'ark.event_id': 'e2',
+        'ark.attempt': 3,
+        'ark.outcome': 'retry_scheduled',
+      },
+    ]);
+    // Every event and consumer span sits in the batch's trace.
+    for (const x of [...named('outbox.event'), ...named('outbox.consume')])
+      expect(x.spanContext().traceId).toBe(batch!.spanContext().traceId);
+    expect(named('outbox.consume').map((x) => x.attributes['ark.consumer'])).toEqual(['notify', 'broken']);
+    expect(JSON.stringify(spans.map((x) => [x.attributes, x.events]))).not.toContain('person@example.com');
+
+    const metrics = (await t.metrics()).flatMap((r) => r.scopeMetrics.flatMap((m) => m.metrics));
+    const points = (name: string) => metrics.find((m) => m.descriptor.name === name)?.dataPoints ?? [];
+    expect(points('ark.outbox.events').map((p) => [p.attributes, p.value])).toEqual([
+      [{ 'ark.event_type': 'risk_alert.raised', 'ark.outcome': 'published' }, 1],
+      [{ 'ark.event_type': 'email.invitation', 'ark.outcome': 'retry_scheduled' }, 1],
+    ]);
+    expect(points('ark.outbox.lag')[0]).toMatchObject({ value: { count: 1, sum: 2.5 } });
+  });
+
+  it('does not trace a poll that claimed nothing', async () => {
+    const t = startInMemoryTelemetry();
+    stop = () => t.telemetry.shutdown();
+    await runRelayCycle(store([]).s, [], log);
+    expect(t.spans()).toEqual([]);
   });
 });

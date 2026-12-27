@@ -5,6 +5,7 @@ import {
   Logger,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
+import { withSpan } from '@ark-prudent/telemetry';
 import { todayUtc } from '../../../application/clock';
 import { PLATFORM_CONFIG, type PlatformConfig } from '../../../config/config';
 import { MembershipService } from '../../organizations/application/membership.service';
@@ -83,7 +84,13 @@ export class AlertSweepService implements OnApplicationBootstrap, BeforeApplicat
     const lane = async () => {
       for (let tenantId = queue.shift(); tenantId && !this.stopping; tenantId = queue.shift()) {
         try {
-          const r = await this.evaluate.execute(new EvaluateAlertRulesCommand(tenantId, today));
+          // A trace per tenant, not per pass: a pass over thousands of tenants is not one unit of work.
+          const r = await withSpan(
+            'alerts.sweep.tenant',
+            {},
+            () => this.evaluate.execute(new EvaluateAlertRulesCommand(tenantId, today)),
+            { root: true },
+          );
           totals.raised += r.raised;
           totals.observed += r.observed;
           totals.cleared += r.cleared;

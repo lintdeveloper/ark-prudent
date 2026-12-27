@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { MonitoringReport as ReportView } from '@ark-prudent/contracts';
+import { appMetrics } from '@ark-prudent/telemetry';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
 import { EvaluatePublishedReportCommand } from '../../../../../alerts/application/use-cases/commands/evaluate-published-report/evaluate-published-report.command';
 import { EvaluatePublishedReportHandler } from '../../../../../alerts/application/use-cases/commands/evaluate-published-report/evaluate-published-report.handler';
@@ -26,8 +27,8 @@ export class PublishReportHandler implements IUseCase<PublishReportCommand, Repo
     private readonly evaluateAlerts: EvaluatePublishedReportHandler,
   ) {}
 
-  execute({ actor, reportId, issuesFound }: PublishReportCommand): Promise<ReportView> {
-    return this.membership.asMember(actor, async (tx, { member, scope }) => {
+  async execute({ actor, reportId, issuesFound }: PublishReportCommand): Promise<ReportView> {
+    const { view, raised } = await this.membership.asMember(actor, async (tx, { member, scope }) => {
       requirePrudentReviewer(member);
       const report = await loadReportForUpdate(this.reports, tx, reportId);
       const now = new Date();
@@ -42,8 +43,13 @@ export class PublishReportHandler implements IUseCase<PublishReportCommand, Repo
       }
       // A2: the published figures are checked against the transaction's threshold in this same
       // transaction, so a published report and its alert never disagree. Drafts never get here.
-      await this.evaluateAlerts.execute(new EvaluatePublishedReportCommand(tx, scope, reportId));
-      return reportView(tx, member, reportId);
+      const raised = await this.evaluateAlerts.execute(
+        new EvaluatePublishedReportCommand(tx, scope, reportId),
+      );
+      return { view: await reportView(tx, member, reportId), raised };
     });
+    // Counted after the commit: a publication that rolled back raised nothing.
+    if (raised) appMetrics.alertRaised(raised);
+    return view;
   }
 }

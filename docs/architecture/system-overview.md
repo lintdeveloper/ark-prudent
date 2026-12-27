@@ -27,6 +27,7 @@ flowchart TB
     subgraph pk["packages/ (shared, built to dist)"]
       C[contracts]
       V[validation]
+      TL[telemetry]
       AU[auth]
       DB[database]
       AC[api-client]

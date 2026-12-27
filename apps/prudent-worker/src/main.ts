@@ -1,51 +1,20 @@
-import 'reflect-metadata';
 import { config as loadDotenv } from 'dotenv';
-import { NestFactory } from '@nestjs/core';
-import { Logger } from 'nestjs-pino';
-import { loadWorkerConfig } from './config';
-import { WorkerModule } from './worker.module';
+import { bootFailureText, startTelemetry } from '@ark-prudent/telemetry';
 
 /**
- * A Nest APPLICATION CONTEXT, not an HTTP application: the worker shares DI, config validation
- * and logging conventions with the API, but exposes no port. Liveness is the heartbeat file.
+ * Telemetry starts FIRST, before the worker is loaded (ARK-41, ADR-017): the OpenTelemetry
+ * instrumentations patch pg and fetch as they are first required. It loads no SDK unless
+ * OTEL_EXPORTER_OTLP_ENDPOINT is set.
  */
-async function bootstrap(): Promise<void> {
+async function main(): Promise<void> {
   loadDotenv({ quiet: true });
-  const config = loadWorkerConfig();
-  const app = await NestFactory.createApplicationContext(WorkerModule.forRoot(config), { bufferLogs: true });
-  app.useLogger(app.get(Logger));
-  await app.init();
-  // SIGTERM/SIGINT -> onApplicationShutdown hooks -> drain, close pool, exit 0.
-  exitGracefully(app, config.SHUTDOWN_GRACE_MS + 5_000);
+  const telemetry = await startTelemetry({ name: 'prudent-worker' });
+  const { bootstrap } = await import('./run.js');
+  await bootstrap(telemetry);
 }
 
-/**
- * Graceful shutdown with an explicit exit code. Nest's enableShutdownHooks re-raises the signal
- * after the hooks run, so the process ends "killed by SIGTERM" rather than exiting 0; orchestrators
- * and tests then cannot tell a clean drain from a crash. app.close() runs the same hooks.
- */
-function exitGracefully(app: { close(): Promise<void> }, graceMs: number): void {
-  let closing = false;
-  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-    process.on(signal, () => {
-      if (closing) return;
-      closing = true;
-      setTimeout(() => {
-        console.error(`shutdown exceeded ${graceMs}ms; forcing exit`);
-        process.exit(1);
-      }, graceMs).unref();
-      app.close().then(
-        () => process.exit(0),
-        (error: unknown) => {
-          console.error(error);
-          process.exit(1);
-        },
-      );
-    });
-  }
-}
-
-bootstrap().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+main().catch((error: unknown) => {
+  // A config error names the offending keys, never their values; anything else prints its stack.
+  console.error(bootFailureText(error));
   process.exit(1);
 });
