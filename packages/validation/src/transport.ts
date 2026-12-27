@@ -64,17 +64,31 @@ export function deployedSmtpUrlIssue(url: string): string | null {
 }
 
 /**
- * Where traces and metrics are sent (OTLP over HTTP, ADR-017). Deployed, the telemetry leaves the
- * host, so it must be https; and it must not carry credentials in the URL, where every tool that
- * prints an endpoint would print them too: a collector's key goes in OTEL_EXPORTER_OTLP_HEADERS.
+ * An OTLP base URL, in any environment: no query string or fragment. The signal paths
+ * (`/v1/traces`, `/v1/metrics`) are joined onto it, which a query or fragment would break, and a
+ * query is where a key ends up when someone copies a collector's example URL.
  */
-export function deployedOtlpEndpointIssue(url: string): string | null {
+export function otlpEndpointIssue(url: string): string | null {
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
     return 'is not a valid URL';
   }
+  if (parsed.search || parsed.hash || url.includes('?') || url.includes('#'))
+    return 'must not have a query string or fragment; put a key in OTEL_EXPORTER_OTLP_HEADERS';
+  return null;
+}
+
+/**
+ * Where traces and metrics are sent (OTLP over HTTP, ADR-017). Deployed, the telemetry leaves the
+ * host, so it must be https; and it must not carry credentials in the URL, where every tool that
+ * prints an endpoint would print them too: a collector's key goes in OTEL_EXPORTER_OTLP_HEADERS.
+ */
+export function deployedOtlpEndpointIssue(url: string): string | null {
+  const shape = otlpEndpointIssue(url);
+  if (shape) return shape;
+  const parsed = new URL(url);
   if (parsed.username || parsed.password)
     return 'must not carry credentials; put them in OTEL_EXPORTER_OTLP_HEADERS';
   return httpsUrlIssue(url);

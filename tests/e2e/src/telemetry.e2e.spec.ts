@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
+import { createServer, request, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createDatabaseClient,
@@ -27,6 +27,19 @@ const COLLECTOR_KEY = `collector-${randomUUID()}`;
 const QUERY_SECRET = `query-${randomUUID()}`;
 const ALERT_DETAIL = `Seen by ${randomUUID()} on the site visit`;
 const CORRELATION_ID = `e2e-otel-${randomUUID().slice(0, 8)}`;
+/** A host a client names in its headers: never an exported attribute. */
+const HOSTILE_HOST = `evil-${randomUUID().slice(0, 8)}.example`;
+
+/** A GET with headers fetch will not send (Host), answered with its status. */
+const rawGet = (path: string, headers: Record<string, string>) =>
+  new Promise<number>((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: API_PORT, path, headers }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode ?? 0));
+    });
+    req.on('error', reject);
+    req.end();
+  });
 
 type Value = { stringValue?: string; intValue?: string | number; doubleValue?: number; boolValue?: boolean };
 type KeyValue = { key: string; value: Value };
@@ -178,6 +191,13 @@ describe('telemetry from the built API', () => {
     });
     expect(raised.status).toBe(201);
     expect((await fetch(`${API}/v1/no-such-route?token=${QUERY_SECRET}`)).status).toBe(404);
+    expect(
+      await rawGet('/v1/no-such-route', {
+        host: `${HOSTILE_HOST}:4444`,
+        'x-forwarded-host': HOSTILE_HOST,
+        forwarded: `host=${HOSTILE_HOST}`,
+      }),
+    ).toBe(404);
 
     // SIGTERM: drain, flush the buffered telemetry, exit 0.
     expect(await api.stop()).toBe(0);
@@ -231,6 +251,7 @@ describe('telemetry from the built API', () => {
       ['the alert text from a request body', ALERT_DETAIL],
       ['a query-string token', QUERY_SECRET],
       ['the collector key', COLLECTOR_KEY],
+      ['a host the client named in Host, X-Forwarded-Host or Forwarded', HOSTILE_HOST],
       ['the tenant id, a bind parameter of every query', T],
     ] as const)
       expect(everything.includes(value), `${what} reached the collector`).toBe(false);
@@ -239,6 +260,9 @@ describe('telemetry from the built API', () => {
         expect(span.attributes, `${span.name} carries ${key}`).not.toHaveProperty(key);
       expect(Object.keys(span.attributes).filter((k) => k.startsWith('http.request.header.'))).toEqual([]);
       expect(span.status?.message ?? '').toBe('');
+      if (span.kind === 2)
+        for (const key of ['server.address', 'server.port'])
+          expect(span.attributes, `server span ${span.name} carries ${key}`).not.toHaveProperty(key);
     }
   });
 

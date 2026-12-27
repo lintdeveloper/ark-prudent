@@ -64,6 +64,9 @@ services:
     <<: *app
     image: ark-prudent/prudent-platform
     env_file: ${SECRETS_DIR:?}/api.env
+    # Docker's default 10 s would SIGKILL a drain in progress: the API allows 25 s to drain plus 3 s
+    # to flush telemetry, and exits 0 within that.
+    stop_grace_period: 35s
     read_only: true
     tmpfs: [/tmp]
     volumes:
@@ -92,6 +95,8 @@ services:
     <<: *app
     image: ark-prudent/prudent-worker
     env_file: ${SECRETS_DIR:?}/worker.env
+    # SHUTDOWN_GRACE_MS (20 s) + 5 s, plus 3 s to flush telemetry. Raise this with SHUTDOWN_GRACE_MS.
+    stop_grace_period: 35s
     read_only: true
     tmpfs: [/tmp]
     volumes:

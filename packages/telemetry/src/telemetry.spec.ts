@@ -1,8 +1,9 @@
-import { SpanStatusCode, trace } from '@opentelemetry/api';
+import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EnvValidationError } from '@ark-prudent/validation';
 import { appMetrics, traceLogFields, withSpan } from './instrument';
 import { TELEMETRY_OFF, type Telemetry, startTelemetry } from './telemetry';
+import { otlpSignalUrl } from './sdk';
 import { startInMemoryTelemetry } from './testing';
 
 let running: Telemetry | undefined;
@@ -55,6 +56,26 @@ describe('startTelemetry: off unless an endpoint is configured', () => {
   });
 });
 
+describe('otlpSignalUrl', () => {
+  it('joins the signal path onto the base, with or without a trailing slash or a path', () => {
+    expect(otlpSignalUrl('http://127.0.0.1:4318', 'v1/traces')).toBe('http://127.0.0.1:4318/v1/traces');
+    expect(otlpSignalUrl('https://c.example/otlp', 'v1/metrics')).toBe('https://c.example/otlp/v1/metrics');
+    expect(otlpSignalUrl('https://c.example/otlp/', 'v1/traces')).toBe('https://c.example/otlp/v1/traces');
+  });
+});
+
+describe('startTelemetry: an endpoint with a query string or fragment', () => {
+  it('is refused in every environment', async () => {
+    for (const APP_ENV of ['development', 'test', 'staging', 'production'])
+      await expect(
+        startTelemetry(
+          { name: 'svc' },
+          { APP_ENV, OTEL_EXPORTER_OTLP_ENDPOINT: 'http://c.example/?api_key=k' },
+        ),
+      ).rejects.toThrow(/OTEL_EXPORTER_OTLP_ENDPOINT: must not have a query string or fragment/);
+  });
+});
+
 describe('the SDK, with in-memory exporters', () => {
   it('scrubs a span before it leaves: attributes, status message and exception details', async () => {
     const t = startInMemoryTelemetry();
@@ -88,6 +109,29 @@ describe('the SDK, with in-memory exporters', () => {
     const exported = JSON.stringify(t.spans().map((s) => [s.attributes, s.events, s.status]));
     for (const leak of ['abc123', '203.0.113.7', 'person@example.com', 'hunter2', 'Mozilla'])
       expect(exported).not.toContain(leak);
+  });
+
+  it('drops the host and port a client named from a server span, and keeps them on a client span', () => {
+    const t = startInMemoryTelemetry();
+    running = t.telemetry;
+    const tracer = trace.getTracer('t');
+    const hostile = {
+      'server.address': 'evil.example\u0000<script>',
+      'server.port': 4444,
+      'net.host.name': 'evil',
+    };
+    tracer
+      .startSpan('GET /v1/x', { kind: SpanKind.SERVER, attributes: { ...hostile, 'http.route': '/v1/x' } })
+      .end();
+    tracer
+      .startSpan('GET', {
+        kind: SpanKind.CLIENT,
+        attributes: { 'server.address': 'upstream.example', 'server.port': 443 },
+      })
+      .end();
+    const [server, client] = t.spans();
+    expect(server!.attributes).toEqual({ 'http.route': '/v1/x' });
+    expect(client!.attributes).toEqual({ 'server.address': 'upstream.example', 'server.port': 443 });
   });
 
   it('puts the active trace and span ids on a log line, and a root job starts its own trace', async () => {

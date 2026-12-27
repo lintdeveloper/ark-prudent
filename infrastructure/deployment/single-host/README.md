@@ -103,7 +103,7 @@ then `sudo -E docker compose up -d api worker`. Both reach the collector over th
 out (the API through the proxy network, the worker through `egress`). What is exported is listed in
 ADR-017: route templates, statuses, timings and SQL without values, never bodies, addresses or
 tokens. A collector that is down delays no request: each failed export writes one `telemetry:`
-line to stderr, and a stop waits at most 3 s more to flush.
+line to stderr, and a stop waits at most 3 s more to flush (inside the 35 s `stop_grace_period`).
 
 ## Updating
 

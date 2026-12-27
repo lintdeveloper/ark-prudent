@@ -23,12 +23,10 @@ import {
   type SpanExporter,
   TracerProvider,
 } from '@opentelemetry/sdk-trace';
-import { ALLOWED_ATTRIBUTES, OWN_METRIC_ATTRIBUTES } from './attributes';
+import { ALLOWED_ATTRIBUTES, CLIENT_CONTROLLED_ON_SERVER, OWN_METRIC_ATTRIBUTES } from './attributes';
+import { FLUSH_TIMEOUT_MS } from './lifecycle';
 import { ScrubbingSpanExporter } from './scrubbing-exporter';
 import type { Telemetry } from './types';
-
-/** How long shutdown may spend flushing, so it always fits inside the process's own grace period. */
-export const FLUSH_TIMEOUT_MS = 3_000;
 
 export type SdkOptions = {
   serviceName: string;
@@ -50,13 +48,24 @@ export type SdkOptions = {
 /** The modules the ESM hook may wrap; nothing else pays for it. */
 export const ESM_INSTRUMENTED_MODULES = ['express', 'pg', 'pg-pool'];
 
+/**
+ * A signal's URL under the base, joined with the URL API: `https://c/otlp` and `https://c/otlp/`
+ * both give `https://c/otlp/v1/traces`. Any query or fragment is dropped (config refuses them).
+ */
+export function otlpSignalUrl(endpoint: string, signal: 'v1/traces' | 'v1/metrics'): string {
+  const base = new URL(endpoint);
+  base.search = '';
+  base.hash = '';
+  if (!base.pathname.endsWith('/')) base.pathname += '/';
+  return new URL(signal, base).toString();
+}
+
 /** The OTLP/HTTP exporters for an endpoint: `/v1/traces` and `/v1/metrics` under its base URL. */
 export function otlpExporters(endpoint: string, metricIntervalMs: number) {
-  const base = endpoint.endsWith('/') ? endpoint : `${endpoint}/`;
   return {
-    spanExporter: new OTLPTraceExporter({ url: `${base}v1/traces` }),
+    spanExporter: new OTLPTraceExporter({ url: otlpSignalUrl(endpoint, 'v1/traces') }),
     metricReader: new PeriodicExportingMetricReader({
-      exporter: new OTLPMetricExporter({ url: `${base}v1/metrics` }),
+      exporter: new OTLPMetricExporter({ url: otlpSignalUrl(endpoint, 'v1/metrics') }),
       exportIntervalMillis: metricIntervalMs,
       exportTimeoutMillis: Math.min(metricIntervalMs, 30_000),
     }),
@@ -100,12 +109,15 @@ export function startSdk(options: SdkOptions): Telemetry {
   const meterProvider = new MeterProvider({
     resource,
     readers: options.metricReader ? [options.metricReader] : [],
-    // The same allowlist as spans, for every instrument, ours and the instrumentations'.
+    // The span allowlist, less the host and port a client can name, for every instrument.
     views: [
       {
         instrumentName: '*',
         attributesProcessors: [
-          createAllowListAttributesProcessor([...ALLOWED_ATTRIBUTES, ...OWN_METRIC_ATTRIBUTES]),
+          createAllowListAttributesProcessor([
+            ...[...ALLOWED_ATTRIBUTES].filter((k) => !CLIENT_CONTROLLED_ON_SERVER.has(k)),
+            ...OWN_METRIC_ATTRIBUTES,
+          ]),
         ],
       },
     ],

@@ -20,14 +20,23 @@ is released yet.
     `ark.outbox.lag`, `ark.alerts.raised` by rule (after the commit) and `ark.audit.seals`.
   - Every log line written inside a span carries `trace_id` and `span_id`, next to `correlationId`.
 - **Security: what leaves the process is an allowlist.** No URL, query string, client address,
-  user agent, header, body or database user is exported; SQL keeps its placeholders with every
-  literal replaced; status and exception messages are dropped. An e2e runs the built API and worker
+  user agent, header, body or database user is exported, and no host a client named (server spans
+  and metrics drop `server.address`/`server.port`). SQL is tokenised with PostgreSQL's rules:
+  literals become `?`, comments are removed, and a statement that does not tokenise cleanly is not
+  exported. Status and exception messages are dropped. An endpoint with a query string or fragment
+  is refused. An e2e runs the built API and worker
   against a local OTLP receiver and finds no password, email, request-body text, query token,
-  collector key or tenant id in what it received. An inbound `traceparent` is ignored.
+  hostile Host value, collector key or tenant id in what it received. An inbound `traceparent` is
+  ignored.
 - **Changed: both backends' `main.ts` start telemetry and then import the application**
   (`server.ts`, `run.ts`), because the instrumentations patch modules as they load; an ESM loader
   hook is registered for Express, which NestJS 12 imports as ESM. The image's `CMD`, the healthchecks
-  and the exit code on SIGTERM are unchanged; shutdown flushes telemetry for at most 3 s.
+  and the exit code on SIGTERM are unchanged. Shutdown drains within the application's existing
+  budget, then flushes telemetry within 3 s of its own; the force-exit deadline is the sum.
+- **Fixed: the single-host stack stopped the API and worker after Docker's default 10 s**, short of
+  their own drain (25 s). Both now have `stop_grace_period: 35s`.
+- **Changed: a startup failure prints its stack** unless it is a configuration error, which still
+  prints only the keys at fault.
 
 ### S1/session-42: risk alerts by email (ARK-37)
 

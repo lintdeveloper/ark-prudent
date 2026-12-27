@@ -1,5 +1,5 @@
 import { config as loadDotenv } from 'dotenv';
-import { startTelemetry } from '@ark-prudent/telemetry';
+import { bootFailureText, startTelemetry } from '@ark-prudent/telemetry';
 
 /**
  * Telemetry starts FIRST, before the worker is loaded (ARK-41, ADR-017): the OpenTelemetry
@@ -14,6 +14,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+  // A config error names the offending keys, never their values; anything else prints its stack.
+  console.error(bootFailureText(error));
   process.exit(1);
 });

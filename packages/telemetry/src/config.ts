@@ -1,4 +1,4 @@
-import { deployedOtlpEndpointIssue, httpUrlField } from '@ark-prudent/validation';
+import { deployedOtlpEndpointIssue, httpUrlField, otlpEndpointIssue } from '@ark-prudent/validation';
 import { z } from 'zod';
 
 /** An unset variable and an empty one (`OTEL_EXPORTER_OTLP_ENDPOINT=` in an env file) mean the same. */
@@ -21,13 +21,15 @@ export const telemetryConfigShape = {
   OTEL_METRIC_EXPORT_INTERVAL: z.coerce.number().int().min(1_000).max(3_600_000).default(60_000),
 };
 
-/** The deployed rule: an https endpoint without credentials in it. */
+/**
+ * Everywhere: no query string or fragment. Deployed, also https and no credentials in the URL.
+ */
 export function telemetryConfigIssues(
   c: { APP_ENV: string; OTEL_EXPORTER_OTLP_ENDPOINT?: string | undefined },
   addIssue: (issue: { path: string[]; message: string }) => void,
 ): void {
-  if (c.APP_ENV !== 'staging' && c.APP_ENV !== 'production') return;
   if (!c.OTEL_EXPORTER_OTLP_ENDPOINT) return;
-  const issue = deployedOtlpEndpointIssue(c.OTEL_EXPORTER_OTLP_ENDPOINT);
+  const deployed = c.APP_ENV === 'staging' || c.APP_ENV === 'production';
+  const issue = (deployed ? deployedOtlpEndpointIssue : otlpEndpointIssue)(c.OTEL_EXPORTER_OTLP_ENDPOINT);
   if (issue) addIssue({ path: ['OTEL_EXPORTER_OTLP_ENDPOINT'], message: issue });
 }

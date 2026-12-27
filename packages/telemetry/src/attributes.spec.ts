@@ -19,6 +19,38 @@ describe('sanitizeSql', () => {
     );
   });
 
+  it('ends a plain literal at its quote: a backslash escapes nothing there (standard_conforming_strings)', () => {
+    expect(sanitizeSql(`INSERT INTO t VALUES ('C:\\', 'bob@example.com')`)).toBe(
+      'INSERT INTO t VALUES (?, ?)',
+    );
+    expect(sanitizeSql(`SELECT E'a\\'b', 'bob@example.com'`)).toBe('SELECT ?, ?');
+  });
+
+  it('removes comments, which can quote anything', () => {
+    expect(sanitizeSql(`SELECT a -- 'bob@example.com\nFROM t /* bob@example.com /* nested */ */`)).toBe(
+      'SELECT a  \nFROM t  ',
+    );
+  });
+
+  it('keeps placeholders and quoted identifiers, and a $ inside a word', () => {
+    expect(sanitizeSql(`SELECT "it's", a$b$ FROM t WHERE x = $1 AND y = $tag$bob@example.com$tag$`)).toBe(
+      `SELECT "it's", a$b$ FROM t WHERE x = $1 AND y = ?`,
+    );
+  });
+
+  it.each([
+    ['an unterminated literal', `SELECT 'bob@example.com`],
+    ['an unterminated E literal', `SELECT E'bob\\'`],
+    ['an unterminated dollar body', `SELECT $q$bob@example.com`],
+    ['an unterminated block comment', `SELECT 1 /* bob@example.com`],
+    ['an unterminated identifier', `SELECT "bob@example.com`],
+  ])('fails closed on %s: no statement at all', (_label, sql) => {
+    expect(sanitizeSql(sql)).toBeNull();
+    expect(scrubAttributes({ 'db.query.text': sql, 'db.system': 'postgresql' })).toEqual({
+      'db.system': 'postgresql',
+    });
+  });
+
   it('replaces a SET value, which the session lock timeout writes inline', () => {
     expect(sanitizeSql(`SET LOCAL lock_timeout = '250ms'`)).toBe('SET LOCAL lock_timeout = ?');
   });

@@ -1,3 +1,4 @@
+import { SpanKind } from '@opentelemetry/api';
 import type { ExportResult } from '@opentelemetry/core';
 import type { ReadableSpan, SpanExporter } from '@opentelemetry/sdk-trace';
 import { scrubAttributes } from './attributes';
@@ -27,7 +28,7 @@ export class ScrubbingSpanExporter implements SpanExporter {
  * A copy of the span with only allowed attributes. Also dropped: the status MESSAGE (an error's
  * message can quote input), every event but `exception`, and from that one everything but the
  * exception's type (its message and stack can quote input too; the log line carries the error),
- * and link attributes.
+ * and link attributes. A server span also loses the host and port its client named.
  */
 export function scrubSpan(span: ReadableSpan): ReadableSpan {
   return {
@@ -40,7 +41,7 @@ export function scrubSpan(span: ReadableSpan): ReadableSpan {
     duration: span.duration,
     ended: span.ended,
     status: { code: span.status.code },
-    attributes: scrubAttributes(span.attributes),
+    attributes: scrubAttributes(span.attributes, { server: span.kind === SpanKind.SERVER }),
     links: span.links.map((link) => ({ context: link.context })),
     events: span.events
       .filter((event) => event.name === 'exception')
