@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { atText, chainText, verifies } from './audit.js';
 import { periodText, quoted } from './market.js';
+import { formatTimestamp } from '../views/format.js';
 
 describe('market and audit text', () => {
   it('quotes a value in its own currency and unit', () => {
@@ -12,6 +13,11 @@ describe('market and audit text', () => {
     expect(periodText('2027-03-01', 'monthly')).toBe('March 2027');
     expect(periodText('2027-03-04', 'daily')).not.toBe('March 2027');
     expect(periodText('2027-03-04', 'daily')).toContain('2027');
+  });
+
+  it('shows market retrieval timestamps in WAT, including the timezone', () => {
+    expect(formatTimestamp('2027-04-02T08:00:01.123Z')).toBe('02 Apr 2027, 09:00:01 WAT');
+    expect(formatTimestamp(null)).toBe('—');
   });
 
   it('shows an entry to the second, so two in one minute read apart', () => {
