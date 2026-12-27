@@ -1,8 +1,15 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { cx } from './cx.js';
+import { IconCaretDown } from './icons.js';
 
 const CONTROL =
   'w-full rounded-lg border border-input-subtle bg-input-flat px-3 text-body-base-normal text-surface-bold placeholder:text-surface-muted outline-none transition-colors hover:border-input-bold focus:border-brand-bold focus:ring-2 focus:ring-brand disabled:bg-input-flat-disabled disabled:text-surface-faint-disabled aria-[invalid=true]:border-negative-bold';
+
+/**
+ * A select draws its own chevron, inset like the text in every other control. The browser's arrow
+ * is hidden (`appearance-none`): it ignores the padding and sits against the right border.
+ */
+export const SELECT_CONTROL = 'h-10 appearance-none pr-9';
 
 type Common = { label: string; name: string; hint?: ReactNode; error?: string; className?: string };
 
@@ -104,21 +111,27 @@ export function SelectField({
   const fieldId = id ?? `field-${name}`;
   return (
     <FieldFrame id={fieldId} label={label} hint={hint} error={error} className={className}>
-      <select
-        id={fieldId}
-        name={name}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(fieldId, hint, error)}
-        className={cx(CONTROL, 'h-10')}
-        {...select}
-      >
-        {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <div className="relative">
+        <select
+          id={fieldId}
+          name={name}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(fieldId, hint, error)}
+          className={cx(CONTROL, SELECT_CONTROL)}
+          {...select}
+        >
+          {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <IconCaretDown
+          aria-hidden
+          className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-surface-subtle"
+        />
+      </div>
     </FieldFrame>
   );
 }

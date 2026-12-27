@@ -1,7 +1,7 @@
 import { AppShell, IconAlerts, IconSignOut, NavSection, type Icon } from '@ark-prudent/ui';
 import { cookies } from 'next/headers.js';
-import type { ReactNode } from 'react';
-import { AccountMenu, NavLink, ShellTitle, SidebarToggle } from '../client/index.js';
+import { Suspense, type ReactNode } from 'react';
+import { AccountMenu, FormMemory, NavLink, ShellTitle, SidebarToggle } from '../client/index.js';
 import { PORTALS, type PortalId } from '../lib/portals.js';
 import { roleLabel } from '../lib/roles.js';
 import { requireMember } from '../server/member.js';
@@ -94,6 +94,9 @@ export async function MemberShell({
       nav={links}
       account={account}
     >
+      <Suspense fallback={null}>
+        <FormMemory />
+      </Suspense>
       {children}
     </AppShell>
   );

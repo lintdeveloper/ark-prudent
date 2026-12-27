@@ -6,6 +6,26 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-51: a refused form keeps what was typed; a real not-found page
+
+- **Fixed: a refused form came back empty.** Every form action answers a refusal by redirecting back
+  with an error code, and the page rendered the form afresh, so one mistaken date on "Open a
+  transaction" cleared thirteen fields. The portals now keep a form's fields in the tab's
+  `sessionStorage` as it is submitted and put them back when the page returns with `?error=`
+  (`portal-kit/src/client/form-memory.ts`). Hidden fields, files, passwords and anything named like a
+  token are never kept; an entry is dropped once used, on any return without an error, and after ten
+  minutes. A convenience only: every rule is still the server's.
+- **An end date cannot be picked before its start.** Maturity follows Start on the transaction form,
+  and a report's period end follows its period start (`data-min-from`). The API and the database
+  still refuse the pair (`transactions_dates_ordered`).
+- **Fixed: dropdown arrows sat against the right border.** The browser draws a select's own arrow at
+  the edge whatever the padding; selects now hide it (`appearance-none`) and draw a chevron inset like
+  the text of every other control.
+- **Fixed: a missing or unshared page showed Next's bare "404 · This page could not be found".** All
+  three portals render their own page inside the signed-in shell, worded the same for a record that
+  does not exist and one that is not the reader's (ADR-023), including for addresses no page answers.
+  Still HTTP 404; the acceptance e2e now checks the wording.
+
 ### S1/session-50: the API's base URL answers instead of a 404
 
 - **Fixed: opening https://api.arkprudent.duckdns.org/ returned `404 {"status":false,...}`**, which reads
