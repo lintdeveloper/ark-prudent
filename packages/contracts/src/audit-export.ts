@@ -23,7 +23,11 @@ export const AUDIT_EXPORT_CONTENT_TYPE = 'application/x-ndjson; charset=utf-8';
 
 const Seq = z.string().regex(/^[1-9][0-9]{0,17}$/, 'a sequence number');
 const Hash = z.string().regex(/^sha256:[0-9a-f]{64}$/, 'sha256:<64 hex>');
-const Timestamp = z.iso.datetime({ offset: true });
+/** Exactly `Date.prototype.toISOString()`'s form, so the file is byte-canonical: one way to write a time. */
+const Timestamp = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/, 'YYYY-MM-DDTHH:mm:ss.sssZ')
+  .refine((s) => !Number.isNaN(Date.parse(s)) && new Date(s).toISOString() === s, 'a real UTC instant');
 
 export const AuditExportHeaderSchema = z
   .object({

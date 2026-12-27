@@ -6,8 +6,8 @@ import {
   type AuditRecord,
   appendAuditEvent,
   auditHeadsToSeal,
-  buildAuditExport,
   computeAuditHash,
+  exportAuditTrail,
   developmentAuditSealKey,
   organizationScope,
   parseAuditExport,
@@ -48,20 +48,30 @@ const append = (tenant: string, n: number) =>
     }),
   );
 
-/** As the handler does it, in Prudent's organization scope; `hold` runs after the export record is appended. */
-const exportAs = (tenant: string, hold?: () => Promise<void>) =>
-  withOrganizationTx(
-    appDb,
-    organizationScope(tenantScope(tenant), sampleOrgId(tenant, 'prudent')),
-    async (tx) => {
-      const scope = tenantScope(tenant);
-      const own = await appendAuditEvent(tx, scope, {
-        id: randomUUID(),
-        eventType: AUDIT_EXPORTED_EVENT,
-        payload: { byUserId: EXPORTER, format: 'ark-prudent/audit-export', version: 1 },
-      });
-      await hold?.();
-      return buildAuditExport(tx, scope, { own, exportedBy: { userId: EXPORTER }, publicKeys, pageSize: 3 });
+/**
+ * As the handler does it: every step its own short transaction in Prudent's organization scope.
+ * `afterPage` runs inside a records page's transaction, after the page is read.
+ */
+const exportAs = (tenant: string, afterPage?: () => Promise<void>) =>
+  exportAuditTrail(
+    (fn) =>
+      withOrganizationTx(
+        appDb,
+        organizationScope(tenantScope(tenant), sampleOrgId(tenant, 'prudent')),
+        (tx) => fn(tx, tenantScope(tenant)),
+      ),
+    {
+      appendOwn: async (tx, scope) => ({
+        own: await appendAuditEvent(tx, scope, {
+          id: randomUUID(),
+          eventType: AUDIT_EXPORTED_EVENT,
+          payload: { byUserId: EXPORTER, format: 'ark-prudent/audit-export', version: 1 },
+        }),
+        exportedBy: { userId: EXPORTER },
+      }),
+      publicKeys,
+      pageSize: 3,
+      ...(afterPage ? { afterPage } : {}),
     },
   );
 
@@ -115,28 +125,21 @@ describe('the audit export', () => {
     expect(Number(last.seq)).toBe(file.records);
   });
 
-  it('is a consistent cut: a write made during the export waits for it and is not in the file', async () => {
-    let releaseExport!: () => void;
-    const held = new Promise<void>((r) => (releaseExport = r));
+  it('does not hold the chain head while it reads: an audited write completes mid-export, and is not in the file (F4)', async () => {
     let appended: AuditRecord | undefined;
-    let exportedFirst = false;
-    const exporting = exportAs(t, async () => {
-      // The export record holds the chain head: start a write now and let it queue behind us.
-      const writing = append(t, 99).then((r) => {
-        appended = r;
-        return r;
-      });
-      await new Promise((r) => setTimeout(r, 300));
-      exportedFirst = appended === undefined;
-      releaseExport();
-      void writing;
+    let paused = false;
+    const file = await exportAs(t, async () => {
+      if (paused) return;
+      paused = true;
+      // Inside the first page's read transaction. An export that still held the head lock (its own
+      // record appended in this same transaction) would make this write wait until it committed.
+      appended = await Promise.race([
+        append(t, 99),
+        new Promise<undefined>((r) => setTimeout(() => r(undefined), 5_000)),
+      ]);
     });
-    await held;
-    const file = await exporting;
-    await new Promise((r) => setTimeout(r, 50));
-    expect(exportedFirst).toBe(true);
+    expect(appended, 'the audited write was blocked by the export').toBeDefined();
     const end = JSON.parse(file.body.trimEnd().split('\n').at(-1)!) as { head: { seq: string } };
-    for (let i = 0; i < 50 && !appended; i++) await new Promise((r) => setTimeout(r, 20));
     expect(appended!.seq).toBe(BigInt(end.head.seq) + 1n);
     expect(file.body).not.toContain('"n":99');
     expect(offline(file)).toMatchObject({ ok: true });

@@ -3,7 +3,7 @@ import type { KeyObject } from 'node:crypto';
 import {
   AUDIT_EXPORTED_EVENT,
   type AuditExportFile,
-  buildAuditExport,
+  exportAuditTrail,
   parseAuditSealPublicKeys,
 } from '@ark-prudent/database';
 import { AUDIT_EXPORT_FORMAT, AUDIT_EXPORT_VERSION } from '@ark-prudent/contracts';
@@ -16,9 +16,11 @@ import { ExportAuditTrailCommand } from './export-audit-trail.command';
 
 /**
  * The tenant's audit trail and seals as one file an auditor can verify offline (ADR-042). The
- * export is itself audited: its own `audit.exported` record, naming who asked, is appended first in
- * the same transaction and is the file's last record. That append holds the tenant's chain-head
- * lock, so the file is a consistent cut of the trail.
+ * export is itself audited: its own `audit.exported` record, naming who asked, is appended and
+ * COMMITTED first, in a short transaction of its own, and is the file's last record. The trail is
+ * then read a page at a time, each page in its own short transaction scoped as the caller (RLS),
+ * up to that record's seq: append-only, so the range is fixed, and the tenant's chain-head lock is
+ * never held while the file is assembled.
  */
 @Injectable()
 export class ExportAuditTrailHandler implements IUseCase<ExportAuditTrailCommand, AuditExportFile> {
@@ -33,18 +35,27 @@ export class ExportAuditTrailHandler implements IUseCase<ExportAuditTrailCommand
   }
 
   execute({ actor }: ExportAuditTrailCommand): Promise<AuditExportFile> {
-    return this.membership.asMember(actor, async (tx, { member, scope }) => {
-      requirePrudentAdmin(member);
-      const own = await this.audit.record(tx, scope, AUDIT_EXPORTED_EVENT, {
-        byUserId: member.userId,
-        format: AUDIT_EXPORT_FORMAT,
-        version: AUDIT_EXPORT_VERSION,
-      });
-      return buildAuditExport(tx, scope, {
-        own,
-        exportedBy: { userId: member.userId },
+    /** The caller, as resolved by the transaction the current step runs in. */
+    let userId = '';
+    return exportAuditTrail(
+      // Each call is its own short transaction, and each re-checks that the caller is an administrator.
+      (fn) =>
+        this.membership.asMember(actor, (tx, { member, scope }) => {
+          requirePrudentAdmin(member);
+          userId = member.userId;
+          return fn(tx, scope);
+        }),
+      {
+        appendOwn: async (tx, scope) => ({
+          own: await this.audit.record(tx, scope, AUDIT_EXPORTED_EVENT, {
+            byUserId: userId,
+            format: AUDIT_EXPORT_FORMAT,
+            version: AUDIT_EXPORT_VERSION,
+          }),
+          exportedBy: { userId },
+        }),
         publicKeys: this.sealKeys,
-      });
-    });
+      },
+    );
   }
 }

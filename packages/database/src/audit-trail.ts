@@ -120,16 +120,17 @@ export async function readAuditTrail(tx: Tx, scope: TenantScope): Promise<AuditR
   return rows.map(toAuditRecord);
 }
 
-/** One page of a tenant's chain: up to `limit` records after `afterSeq`, in order (for export). */
+/** One page of a tenant's chain: up to `limit` records in `(afterSeq, throughSeq]`, in order (for export). */
 export async function readAuditTrailPage(
   tx: Tx,
   scope: TenantScope,
   afterSeq: bigint,
   limit: number,
+  throughSeq: bigint,
 ): Promise<AuditRecord[]> {
   const rows = await tx.$queryRaw<AuditRow[]>`
     SELECT tenant_id::text, seq, id::text, event_type, payload, prev_hash, hash, recorded_at
-      FROM audit_events WHERE tenant_id = ${scope.tenantId}::uuid AND seq > ${afterSeq}
+      FROM audit_events WHERE tenant_id = ${scope.tenantId}::uuid AND seq > ${afterSeq} AND seq <= ${throughSeq}
      ORDER BY seq LIMIT ${limit}`;
   return rows.map(toAuditRecord);
 }

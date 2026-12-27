@@ -11,15 +11,17 @@ import {
 import { ExportAuditTrailHandler } from './export-audit-trail.handler';
 import { ExportAuditTrailCommand } from './export-audit-trail.command';
 
-const world = { records: [] as AuditRecord[] };
-/** The transaction: no seals, and the trail's pages as Postgres rows. */
-const tx = {
+const world = { records: [] as AuditRecord[], log: [] as string[] };
+/** Transaction `n`: no seals, and the trail's pages as Postgres rows; every read is logged. */
+const txNo = (n: number) => ({
+  n,
   $queryRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
+    world.log.push(`read ${n}`);
     if (strings.join('?').includes('FROM audit_seals')) return Promise.resolve([]);
-    const [, after, limit] = values as [string, bigint, number];
+    const [, after, through, limit] = values as [string, bigint, bigint, number];
     return Promise.resolve(
       world.records
-        .filter((r) => r.seq > after)
+        .filter((r) => r.seq > after && r.seq <= through)
         .slice(0, limit)
         .map((r) => ({
           tenant_id: r.tenantId,
@@ -33,7 +35,7 @@ const tx = {
         })),
     );
   },
-};
+});
 
 const T = '018f4be0-0000-7000-8000-000000000001';
 const USER = '018f4be0-0000-7000-8000-0000000000aa';
@@ -56,13 +58,22 @@ function append(eventType: string, payload: Record<string, unknown>): AuditRecor
 }
 
 const handler = (member: { role: string; organization: { type: string } }) => {
-  const record = vi.fn((_tx: unknown, _scope: unknown, type: string, payload: Record<string, unknown>) =>
-    Promise.resolve(append(type, payload)),
+  const record = vi.fn(
+    (tx: { n: number }, _scope: unknown, type: string, payload: Record<string, unknown>) => {
+      world.log.push(`record ${tx.n}`);
+      return Promise.resolve(append(type, payload));
+    },
   );
+  let calls = 0;
   const h = new ExportAuditTrailHandler(
     {
-      asMember: (_actor: unknown, fn: (tx: unknown, ctx: unknown) => unknown) =>
-        fn(tx, { member: { ...member, userId: USER }, scope: { tenantId: T } }),
+      asMember: async (_actor: unknown, fn: (tx: unknown, ctx: unknown) => Promise<unknown>) => {
+        const n = ++calls;
+        world.log.push(`begin ${n}`);
+        const out = await fn(txNo(n), { member: { ...member, userId: USER }, scope: { tenantId: T } });
+        world.log.push(`commit ${n}`);
+        return out;
+      },
     } as never,
     { record } as never,
     { AUDIT_SEAL_PUBLIC_KEYS: dev.publicKey } as never,
@@ -73,6 +84,7 @@ const handler = (member: { role: string; organization: { type: string } }) => {
 describe('ExportAuditTrailHandler', () => {
   it('records the export, by whom, and ends the file with that record', async () => {
     world.records = [];
+    world.log = [];
     append('transaction.created', { byUserId: USER });
     const { h, record } = handler({ role: 'prudent_admin', organization: { type: 'prudent' } });
     const file = await h.execute(new ExportAuditTrailCommand({} as never));
@@ -83,6 +95,18 @@ describe('ExportAuditTrailHandler', () => {
     expect(v).toMatchObject({ ok: true, length: 2, exportedBy: USER });
   });
 
+  it('commits its own record before reading anything, and reads in short transactions of their own (F4)', async () => {
+    world.records = [];
+    world.log = [];
+    for (let i = 0; i < 5; i++) append('repayment.recorded', { n: i });
+    const { h } = handler({ role: 'prudent_admin', organization: { type: 'prudent' } });
+    await h.execute(new ExportAuditTrailCommand({} as never));
+    // The head lock is taken by the append and released at its commit: nothing is read under it.
+    expect(world.log.slice(0, 3)).toEqual(['begin 1', 'record 1', 'commit 1']);
+    expect(world.log.filter((e) => e.startsWith('read 1'))).toEqual([]);
+    expect(world.log.filter((e) => e.startsWith('read')).length).toBeGreaterThan(1);
+  });
+
   it('refuses anyone but a Prudent administrator, before writing anything', async () => {
     for (const member of [
       { role: 'prudent_analyst', organization: { type: 'prudent' } },
@@ -90,6 +114,7 @@ describe('ExportAuditTrailHandler', () => {
       { role: 'prudent_admin', organization: { type: 'investor' } },
     ]) {
       world.records = [];
+      world.log = [];
       const { h, record } = handler(member);
       await expect(h.execute(new ExportAuditTrailCommand({} as never))).rejects.toMatchObject({
         code: 'forbidden',

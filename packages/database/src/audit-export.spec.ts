@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AUDIT_EXPORTED_EVENT,
   AuditExportFormatError,
-  buildAuditExport,
+  exportAuditTrail,
   parseAuditExport,
   verifyAuditExport,
 } from './audit-export';
@@ -56,7 +56,7 @@ function trail(n: number, sealedThrough: number[]) {
   return { records, seals };
 }
 
-/** A transaction double answering the two reads buildAuditExport makes, as Postgres rows. */
+/** A transaction double answering the two reads the export makes, as Postgres rows. */
 function fakeTx(records: AuditRecord[], seals: AuditSeal[]): Tx {
   return {
     $queryRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -72,10 +72,10 @@ function fakeTx(records: AuditRecord[], seals: AuditSeal[]): Tx {
             signature: s.signature,
           })),
         );
-      const [, after, limit] = values as [string, bigint, number];
+      const [, after, through, limit] = values as [string, bigint, bigint, number];
       return Promise.resolve(
         records
-          .filter((r) => r.seq > after)
+          .filter((r) => r.seq > after && r.seq <= through)
           .slice(0, limit)
           .map((r) => ({
             tenant_id: r.tenantId,
@@ -92,9 +92,28 @@ function fakeTx(records: AuditRecord[], seals: AuditSeal[]): Tx {
   } as unknown as Tx;
 }
 
+/** The export as the handler runs it, over the double: each scoped run gets the same fake transaction. */
+function buildFrom(
+  records: AuditRecord[],
+  seals: AuditSeal[],
+  opts: {
+    own: AuditRecord;
+    exportedBy: { userId: string };
+    publicKeys: Map<string, KeyObject>;
+    pageSize?: number;
+  },
+) {
+  const tx = fakeTx(records, seals);
+  const { own, exportedBy, ...rest } = opts;
+  return exportAuditTrail((fn) => fn(tx, tenantScope(T)), {
+    ...rest,
+    appendOwn: () => Promise.resolve({ own, exportedBy }),
+  });
+}
+
 async function exportOf(n = 6, sealedThrough = [2, 4]) {
   const { records, seals } = trail(n, sealedThrough);
-  const file = await buildAuditExport(fakeTx(records, seals), tenantScope(T), {
+  const file = await buildFrom(records, seals, {
     own: records.at(-1)!,
     exportedBy: { userId: EXPORTER },
     publicKeys: keys(key),
@@ -195,7 +214,7 @@ describe('the audit export, verified offline', () => {
         if (r.seq === 3n) base.payload = { ...r.payload, amount: '99999999900' };
         forged.push({ ...base, hash: computeAuditHash(base) });
       }
-      const file = await buildAuditExport(fakeTx(forged, seals), tenantScope(T), {
+      const file = await buildFrom(forged, seals, {
         own: forged.at(-1)!,
         exportedBy: { userId: EXPORTER },
         publicKeys: keys(key),
@@ -205,6 +224,45 @@ describe('the audit export, verified offline', () => {
         seq: 4n,
         reason: 'the record differs from what was sealed',
       });
+    });
+
+    it('a __proto__ key smuggled into a sealed record is hashed, so the record breaks (F1)', async () => {
+      const { file } = await exportOf();
+      const ls = lines(file.body);
+      // JSON.parse keeps "__proto__" as an own key; a schema that drops it would hide it from the hash.
+      ls[recordLine(2) - 1] = ls[recordLine(2) - 1]!.replace(
+        '"payload":{',
+        '"payload":{"__proto__":{"amount":"999"},',
+      );
+      expect(ls[recordLine(2) - 1]).toContain('"__proto__"');
+      expect(verify(join(ls))).toMatchObject({ ok: false, seq: 2n, line: recordLine(2) });
+    });
+
+    it('a __proto__ key the trail really holds verifies offline as it does online', async () => {
+      // The online path reads jsonb through JSON.parse, which keeps "__proto__" as an own key, and
+      // canonicalJson hashes own keys: the offline verifier must hash exactly the same object.
+      const payload = JSON.parse('{"__proto__":{"amount":"1"},"amount":"2"}') as Record<string, unknown>;
+      expect(Object.keys(payload)).toContain('__proto__');
+      const { records, seals } = trail(3, [2]);
+      const r = { ...records[0]!, payload };
+      const rebuilt: AuditRecord[] = [];
+      for (const x of [r, ...records.slice(1)]) {
+        const base = { ...x, prevHash: rebuilt.at(-1)?.hash ?? AUDIT_GENESIS_HASH };
+        rebuilt.push({ ...base, hash: computeAuditHash(base) });
+      }
+      const resealed = seals.map((s) =>
+        signAuditSeal(
+          { tenantId: T, seq: s.seq, hash: rebuilt[Number(s.seq) - 1]!.hash, sealedAt: s.sealedAt },
+          key.privateKey,
+        ),
+      );
+      const file = await buildFrom(rebuilt, resealed, {
+        own: rebuilt.at(-1)!,
+        exportedBy: { userId: EXPORTER },
+        publicKeys: keys(key),
+      });
+      expect(file.body).toContain('"__proto__"');
+      expect(verify(file.body)).toMatchObject({ ok: true });
     });
 
     it('a payload number JSON cannot carry exactly is a broken record, not a crash', async () => {
@@ -227,6 +285,27 @@ describe('the audit export, verified offline', () => {
       expect(v).toMatchObject({ ok: false, seq: 7n, line: recordLine(7) });
       if (v.ok) throw new Error('unreachable');
       expect(v.reason).toContain('by the exporter the header names');
+    });
+
+    it('the header naming another export time than its own record is refused (F3)', async () => {
+      const { file } = await exportOf();
+      const v = verify(editLine(file.body, 1, (o) => (o.exportedAt = '2027-06-01T00:00:00.000Z')));
+      expect(v).toMatchObject({ ok: false, seq: 7n, line: 1 });
+      if (v.ok) throw new Error('unreachable');
+      expect(v.reason).toContain("the header's exportedAt (2027-06-01T00:00:00.000Z)");
+    });
+
+    it('a time written any other way than toISOString is refused, so the file is byte-canonical', async () => {
+      const { file } = await exportOf();
+      const same = editLine(
+        file.body,
+        recordLine(2),
+        (o) => (o.recordedAt = (o.recordedAt as string).replace('Z', '+00:00')),
+      );
+      expect(verify(same)).toMatchObject({ ok: false, seq: 2n, line: recordLine(2) });
+      const sealLine = lines(file.body).length - 1;
+      const impossible = editLine(file.body, sealLine, (o) => (o.sealedAt = '2026-13-01T00:00:00.000Z'));
+      expect(verify(impossible)).toMatchObject({ ok: false, line: sealLine });
     });
 
     it('the header naming another tenant breaks the first record', async () => {
@@ -310,7 +389,7 @@ describe('the audit export, verified offline', () => {
         { tenantId: T, seq: 3n, hash: records[2]!.hash, sealedAt: new Date() },
         other.privateKey,
       );
-      const file = await buildAuditExport(fakeTx(records, [forgedSeal]), tenantScope(T), {
+      const file = await buildFrom(records, [forgedSeal], {
         own: records.at(-1)!,
         exportedBy: { userId: EXPORTER },
         publicKeys: keys(key, other), // the forger lists their own key in the file
@@ -368,24 +447,64 @@ describe('the audit export, verified offline', () => {
 
 describe('the audit:verify-export command', () => {
   const run = async (args: string[], text?: string) => {
-    const { file } = await exportOf();
+    const file = text === undefined ? (await exportOf()).file : { body: text };
     const out: string[] = [];
     const err: string[] = [];
     const code = runAuditVerifyExport(['export.jsonl', ...args], {
       out: (s) => out.push(s),
       err: (s) => err.push(s),
-      readFile: () => text ?? file.body,
+      readFile: () => file.body,
     });
     return { code, out: out.join('\n'), err: err.join('\n') };
   };
 
-  it('exits 0 with the verdict for an intact, sealed export', async () => {
-    const r = await run(['--public-key', b64(key.publicKey)]);
+  const PK = () => ['--public-key', b64(key.publicKey)];
+  /** Drop seal lines by their seq, and keep the end line's count in step, as a careful forger would. */
+  const dropSeals = (text: string, seqs: string[]) => {
+    const kept = lines(text).filter((l) => {
+      const o = JSON.parse(l) as { type: string; seq?: string };
+      return !(o.type === 'seal' && seqs.includes(o.seq!));
+    });
+    const end = JSON.parse(kept.at(-1)!) as { seals: number };
+    end.seals -= seqs.length;
+    kept[kept.length - 1] = JSON.stringify(end);
+    return join(kept);
+  };
+
+  it('exits 0 for an export sealed up to its own record', async () => {
+    const { file } = await exportOf(6, [3, 6]);
+    const r = await run(PK(), file.body);
     expect(r.code).toBe(EXIT.verified);
     expect(r.out).toContain('Chain intact through seq 7');
-    expect(r.out).toMatch(/Sealed through seq 4 at 2026-12-26T10:04:00.000Z/);
-    expect(r.out).toContain('3 later record(s) are not sealed');
-    expect(r.out).toContain('VERIFIED');
+    expect(r.out).toMatch(/Sealed through seq 6 at 2026-12-26T10:06:00.000Z/);
+    expect(r.out).toContain('compare that last seal');
+    expect(r.out).toMatch(/VERIFIED$/);
+  });
+
+  it('exits 2, not fully verified, with records after the last seal, unless the auditor accepts them', async () => {
+    const r = await run(PK()); // sealed through 4 of 6, then the export itself
+    expect(r.code).toBe(EXIT.unchecked);
+    expect(r.out).toContain('NOT FULLY VERIFIED: sealed through seq 4; 2 record(s) after it (seq 5 to 6');
+    expect(r.out).not.toMatch(/^VERIFIED$/m);
+    expect((await run([...PK(), '--max-unsealed', '1'])).code).toBe(EXIT.unchecked);
+    const accepted = await run([...PK(), '--max-unsealed=2']);
+    expect(accepted.code).toBe(EXIT.verified);
+    expect(accepted.out).toContain('2 record(s) after the last seal accepted unsealed');
+    expect((await run([...PK(), '--max-unsealed', 'many'])).code).toBe(EXIT.unchecked);
+  });
+
+  it('every seal removed (and the end line fixed up) is never VERIFIED (F2)', async () => {
+    const { file } = await exportOf(6, [3, 6]);
+    const r = await run([...PK(), '--max-unsealed', '100'], dropSeals(file.body, ['3', '6']));
+    expect(r.code).toBe(EXIT.unchecked);
+    expect(r.out).toContain('NOT FULLY VERIFIED: no seals');
+  });
+
+  it('the later seals removed is reported as not fully verified, never VERIFIED (F2)', async () => {
+    const { file } = await exportOf(6, [3, 6]);
+    const r = await run(PK(), dropSeals(file.body, ['6']));
+    expect(r.code).toBe(EXIT.unchecked);
+    expect(r.out).toContain('NOT FULLY VERIFIED: sealed through seq 3; 3 record(s) after it');
   });
 
   it('exits 1 naming the first broken seq', async () => {

@@ -77,6 +77,11 @@ function AuditExport() {
         seal&apos;s signature, and names the first broken entry if there is one. Give the auditor the public
         key separately, never inside the file: the verifier trusts only keys passed to it.
       </p>
+      <p>
+        Seals vouch only for entries up to the last seal, so download a few minutes after the last change,
+        once the worker has sealed it; otherwise the verifier reports the export as not fully verified. Send
+        the auditor the last seal separately too: comparing it is how removed seals are caught.
+      </p>
       <form method="post" action="/audit/export">
         <Button type="submit" variant="secondary" size="sm">
           Download export

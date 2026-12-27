@@ -267,7 +267,13 @@ describe('the admin portal’s Download export', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-disposition')).toContain(`audit-export-${T}-`);
     expect(res.headers.get('content-security-policy')).toContain('sandbox');
-    const r = verifier(await save('portal.jsonl', await res.text()), '--public-key', dev.publicKey);
+    const saved = await save('portal.jsonl', await res.text());
+    // The API export earlier in this file is after the last seal (the worker was stopped), so the
+    // verifier will not call this file VERIFIED unless the auditor accepts that one record.
+    const strict = verifier(saved, '--public-key', dev.publicKey);
+    expect(strict.code, strict.out + strict.err).toBe(2);
+    expect(strict.out).toContain('NOT FULLY VERIFIED');
+    const r = verifier(saved, '--public-key', dev.publicKey, '--max-unsealed', '1');
     expect(r.code, r.out + r.err).toBe(0);
   });
 

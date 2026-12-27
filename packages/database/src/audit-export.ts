@@ -34,7 +34,7 @@ import type { TenantScope, Tx } from './tenant-scope';
  * the format. Verification reuses verifyAuditTrail and verifyAuditSeals, the functions behind
  * GET /v1/audit/verify, so the online and the offline check cannot drift apart either.
  *
- * Nothing in this module touches the database at RUN time except buildAuditExport, which is given a
+ * Nothing in this module touches the database at RUN time except exportAuditTrail, which is given a
  * transaction; the offline verifier imports it without a client, a connection string or Prisma.
  */
 
@@ -116,42 +116,55 @@ export const auditExportFileName = (tenantId: string, at: Date): string =>
 export type AuditExportFile = { fileName: string; body: string; records: number; seals: number };
 
 /**
- * Write the export of the caller's tenant. `own` is the export's own audit record, which the caller
- * has just appended IN THIS TRANSACTION: that append holds the tenant's chain-head lock until
- * commit, so no entry can be added behind it, and the file is a consistent cut ending at `own`.
- *
- * Seals are read before records, as GET /v1/audit/verify reads them: each seal read then covers a
- * record that already existed, so the records read next hold it. Records are read a page at a time
- * by seq. The file is built in memory and sent after commit rather than streamed from inside the
- * transaction: streaming would hold the tenant's head lock, and with it every write the tenant
- * makes, for as long as the slowest client takes to download.
+ * Opens a SHORT tenant-scoped transaction (RLS applies, as for any read of the caller's) and runs `fn`
+ * in it. The export calls it once for its own record and once per page, never across the whole job.
  */
-export async function buildAuditExport(
-  tx: Tx,
-  scope: TenantScope,
+export type ScopedRun = <T>(fn: (tx: Tx, scope: TenantScope) => Promise<T>) => Promise<T>;
+
+/**
+ * Export the caller's tenant (ADR-042).
+ *
+ * 1. `appendOwn` appends the export's own `audit.exported` record in a transaction of its own, which
+ *    COMMITS before anything is read. The tenant's chain-head lock is held for that one append only.
+ * 2. Seals, then records `seq <= own.seq`, are read a page at a time, each page in its own short
+ *    transaction. The trail is append-only and the range is closed, so the pages cannot disagree;
+ *    a record written meanwhile has a higher seq and is simply not in this file. Nothing here holds
+ *    the head lock, so the tenant's audited writes carry on during a long export, and no single
+ *    transaction grows with the trail (Prisma's interactive-transaction timeout is 10 s).
+ *
+ * The file is built in memory and sent once complete.
+ */
+export async function exportAuditTrail(
+  run: ScopedRun,
   input: {
-    own: AuditRecord;
-    exportedBy: { userId: string };
+    /** Appends the export's own record; returns it and the user it names as the exporter. */
+    appendOwn: (tx: Tx, scope: TenantScope) => Promise<{ own: AuditRecord; exportedBy: { userId: string } }>;
     publicKeys: ReadonlyMap<string, KeyObject>;
     pageSize?: number;
+    /** Tests only: runs inside each records page's transaction, after the page is read. */
+    afterPage?: () => Promise<void>;
   },
 ): Promise<AuditExportFile> {
-  const { own } = input;
-  const seals = (await readAuditSeals(tx, scope)).filter((s) => s.seq <= own.seq);
+  const { own, exportedBy } = await run(input.appendOwn);
+  const { tenantId } = await run((_tx, scope) => Promise.resolve(scope));
+  const seals = (await run((tx, scope) => readAuditSeals(tx, scope))).filter((s) => s.seq <= own.seq);
   const parts = [
     auditExportHeaderLine({
-      tenantId: scope.tenantId,
+      tenantId,
       exportedAt: own.recordedAt,
-      exportedBy: input.exportedBy,
+      exportedBy,
       publicKeys: input.publicKeys,
     }),
   ];
   let after = 0n;
   let last: AuditRecord | undefined;
   for (;;) {
-    const page = await readAuditTrailPage(tx, scope, after, input.pageSize ?? PAGE);
+    const page = await run(async (tx, scope) => {
+      const rows = await readAuditTrailPage(tx, scope, after, input.pageSize ?? PAGE, own.seq);
+      await input.afterPage?.();
+      return rows;
+    });
     for (const r of page) {
-      if (r.seq > own.seq) break;
       parts.push(auditExportRecordLine(r));
       last = r;
     }
@@ -163,7 +176,7 @@ export async function buildAuditExport(
   for (const s of seals) parts.push(auditExportSealLine(s));
   parts.push(auditExportEndLine({ records: Number(own.seq), seals: seals.length, head: own }));
   return {
-    fileName: auditExportFileName(scope.tenantId, own.recordedAt),
+    fileName: auditExportFileName(tenantId, own.recordedAt),
     body: parts.join(''),
     records: Number(own.seq),
     seals: seals.length,
@@ -319,7 +332,10 @@ export function verifyAuditExport(
         seq: BigInt(r.data.seq),
         id: r.data.id,
         eventType: r.data.eventType,
-        payload: r.data.payload,
+        // The payload AS PARSED, never as the schema returns it: zod's record drops a "__proto__"
+        // key that JSON.parse keeps as an own key and that the online hash (canonicalJson over the
+        // JSON.parse'd jsonb) covers. Hashing the schema's copy hid such a key from the hash.
+        payload: (value as { payload: Record<string, unknown> }).payload,
         recordedAt: new Date(r.data.recordedAt),
         prevHash: r.data.prevHash,
         hash: r.data.hash,
@@ -412,6 +428,12 @@ export function verifyAuditExport(
       last.seq,
       recordLine.get(records.length - 1) ?? null,
       `the last record is not this export's own ${AUDIT_EXPORTED_EVENT} entry by the exporter the header names`,
+    );
+  if (header.exportedAt !== last.recordedAt.toISOString())
+    return broken(
+      last.seq,
+      1,
+      `the header's exportedAt (${header.exportedAt}) is not the time the export's own record was written (${last.recordedAt.toISOString()})`,
     );
 
   return {

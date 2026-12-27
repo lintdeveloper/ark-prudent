@@ -19,20 +19,26 @@ import { developmentAuditSealKey, parseAuditSealPublicKeys } from '../audit-seal
  * Prudent's public key some other way (from Prudent directly, or from an earlier export you have
  * already checked) and pass it.
  *
- * Exit codes: 0 the export verifies; 1 it does not (the first broken entry is named); 2 it could not
- * be checked (usage, unreadable, cut short, not this format, or no trusted key given).
+ * Exit codes: 0 the export verifies, every record up to the export's own sealed (or at most
+ * --max-unsealed after the last seal); 1 it does not (the first broken entry is named); 2 it could
+ * not be checked or not fully: usage, unreadable, cut short, not this format, no trusted key, no
+ * seals, or more unsealed records than allowed. Removing seals from the end of a file is only
+ * detectable as "not fully verified": compare the last seal with one Prudent gave you earlier.
  */
 export const EXIT = { verified: 0, broken: 1, unchecked: 2 } as const;
 
 type Io = { out: (s: string) => void; err: (s: string) => void; readFile: (path: string) => string };
 
 const USAGE =
-  'usage: audit:verify-export <export.jsonl> --public-key <base64 SPKI> [--public-key <…>]\n' +
-  '  Keys are trusted only when passed here; the keys listed in the file are not trusted.';
+  'usage: audit:verify-export <export.jsonl> --public-key <base64 SPKI> [--public-key <…>] [--max-unsealed <n>]\n' +
+  '  Keys are trusted only when passed here; the keys listed in the file are not trusted.\n' +
+  '  --max-unsealed: how many records after the last seal (not counting the export itself) you accept\n' +
+  '  as VERIFIED; default 0. Nothing but the file vouches for them.';
 
 export function runAuditVerifyExport(argv: readonly string[], io: Io): number {
   const files: string[] = [];
   const keyArgs: string[] = [];
+  let maxUnsealed = 0;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === '--public-key' || a === '--public-keys') {
@@ -40,7 +46,11 @@ export function runAuditVerifyExport(argv: readonly string[], io: Io): number {
       if (!v) return usage(io, `${a} needs a value`);
       keyArgs.push(v);
     } else if (a.startsWith('--public-key=')) keyArgs.push(a.slice('--public-key='.length));
-    else if (a === '-h' || a === '--help') {
+    else if (a === '--max-unsealed' || a.startsWith('--max-unsealed=')) {
+      const v = a.includes('=') ? a.slice(a.indexOf('=') + 1) : argv[++i];
+      if (!v || !/^[0-9]{1,9}$/.test(v)) return usage(io, '--max-unsealed needs a whole number');
+      maxUnsealed = Number(v);
+    } else if (a === '-h' || a === '--help') {
       io.out(USAGE);
       return EXIT.unchecked;
     } else if (a.startsWith('-')) return usage(io, `unknown option ${a}`);
@@ -101,15 +111,34 @@ export function runAuditVerifyExport(argv: readonly string[], io: Io): number {
     );
     return EXIT.unchecked;
   }
-  if (verdict.sealedThrough === null)
-    io.out('No seals: nothing vouches for these records beyond the chain itself.');
-  else
+  // Records after the last seal, not counting the export's own (never sealed when the file is made).
+  const vouchedThrough = Number(verdict.sealedThrough ?? 0n);
+  const unvouched = Math.max(0, verdict.length - 1 - vouchedThrough);
+  if (verdict.sealedThrough !== null)
     io.out(
-      `Sealed through seq ${verdict.sealedThrough} at ${verdict.sealedAt?.toISOString()}; ${verdict.seals} seal(s) verified with the key(s) you passed.` +
-        (verdict.unsealed === 0
-          ? ''
-          : ` ${verdict.unsealed} later record(s) are not sealed and are only as trustworthy as whoever made the file.`),
+      `Sealed through seq ${verdict.sealedThrough} at ${verdict.sealedAt?.toISOString()}; ${verdict.seals} seal(s) verified with the key(s) you passed.`,
     );
+  io.out(
+    'Seals vouch only for records up to the last seal. Seals removed from the end of the file cannot be told ' +
+      'from seals never made: compare that last seal (seq, hash, time) with a copy Prudent published or sent you earlier.',
+  );
+  if (verdict.length > 1 && verdict.seals === 0) {
+    io.out(
+      `NOT FULLY VERIFIED: no seals. Nothing but this file vouches for its ${verdict.length - 1} record(s); ` +
+        'whoever can write the database could have rewritten them.',
+    );
+    return EXIT.unchecked;
+  }
+  if (unvouched > maxUnsealed) {
+    io.out(
+      `NOT FULLY VERIFIED: sealed through seq ${vouchedThrough}; ${unvouched} record(s) after it ` +
+        `(seq ${vouchedThrough + 1} to ${verdict.length - 1}, the export's own record aside) are vouched for by nothing but this file. ` +
+        `Ask for the export again once the worker has sealed them, or accept them with --max-unsealed ${unvouched}.`,
+    );
+    return EXIT.unchecked;
+  }
+  if (unvouched > 0)
+    io.out(`${unvouched} record(s) after the last seal accepted unsealed (--max-unsealed ${maxUnsealed}).`);
   io.out('VERIFIED');
   return EXIT.verified;
 }
