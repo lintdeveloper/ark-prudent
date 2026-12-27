@@ -77,13 +77,23 @@ const differs = (r: MonitoringReport, change: UpdateBody) =>
     ([k, v]) => JSON.stringify((r as Record<string, unknown>)[k]) !== JSON.stringify(v),
   );
 
+/** The first line of every sample evidence file: it stands in for evidence and must say so. */
+export const ILLUSTRATIVE = 'Illustrative demo evidence - not real-world verification';
+
 /**
- * The evidence a site visit leaves: a real one-page PDF (A4, the visit's title as its text), with a
- * correct cross-reference table, so a reviewer who downloads it can open it.
+ * The evidence a site visit leaves: a real one-page PDF (A4) that says first that it is illustrative,
+ * then names the visit, with a correct cross-reference table, so a reviewer who downloads it can open
+ * it. ASCII only, so each string's length is its length in bytes.
  */
 export function visitNotePdf(title: string): string {
-  const text = `Site visit note: ${title}`.replace(/[\\()]/g, (c) => `\\${c}`);
-  const stream = `BT /F1 14 Tf 56 780 Td (${text}) Tj ET`;
+  const esc = (s: string) => s.replace(/[\\()]/g, (c) => `\\${c}`);
+  const lines = [
+    ILLUSTRATIVE,
+    `Site visit note: ${title}`,
+    'Sample data for the ARK Prudent assessment demo.',
+    'It stands in for the evidence of this visit.',
+  ];
+  const stream = `BT /F1 14 Tf 56 780 Td 18 TL ${lines.map((l) => `(${esc(l)}) Tj T*`).join(' ')} ET`;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
