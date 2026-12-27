@@ -6,12 +6,24 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-47: unresolved alerts counted and named one way; labelled sample evidence
+
+- **Fixed: the transaction list said "1 open alert" where the alerts page showed Open 0.** The list
+  counts open **and** acknowledged alerts, which the alerts page files under two statuses. Every
+  summary now says "unresolved" (open or acknowledged; never cleared or resolved), the alerts page
+  gains an **Unresolved** filter built from the same predicate, and `openAlerts` is renamed
+  `unresolvedAlerts`. The lifecycle is unchanged.
+- **Sample evidence says what it is.** Each generated site-visit PDF now opens with "Illustrative demo
+  evidence - not real-world verification" and says it is sample data standing in for the visit.
+
 ### S1/session-46: assessment readiness — the demo's story, A5/A8/A9 in the portals, and the docs
 
 - **Fixed: the sample history published 82 t for Alpha, an 18 % shortfall.** The assessment says
   80 t verified against 100 t, a 20 % shortfall (§5, A2). `pnpm db:story` now writes 80 t (the e2e
-  already used 80 t). At 20 % the alert is graded high, not medium. **The live demo still shows 82 t
-  until its tenant is rebuilt:** `db:story` never rewrites a published report.
+  already used 80 t). At 20 % the alert is graded high, not medium. `db:story` never rewrites a published
+  report, so the live demo was corrected on 2026-12-27 through the admin portal's correction workflow:
+  PMR-2026-0002 revision 2 (80 t, 20 %, alert graded high) drafted by the analyst and published by
+  the verifier; revision 1 (82 t) is kept as superseded history.
 - **Fixed: the evidence the sample history attaches was not a readable PDF** (no page tree). It is
   now a one-page A4 PDF with a correct cross-reference table; a test checks every offset.
 - **Fixed (A8): investors and investees saw only who published a report.** The assessment asks for

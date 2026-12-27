@@ -40,4 +40,11 @@ describe('the evidence a site visit leaves', () => {
     expect(Number(m?.[1])).toBe(m?.[2]?.length);
     expect(m?.[2]).toContain('(Site visit note: alpha-november-visit) Tj');
   });
+
+  it('says first that it is illustrative, not real-world verification', () => {
+    const m = /stream\n([\s\S]*?)\nendstream/.exec(pdf);
+    expect(m?.[1]).toMatch(
+      /^BT \/F1 14 Tf 56 780 Td 18 TL \(Illustrative demo evidence - not real-world verification\) Tj/,
+    );
+  });
 });

@@ -123,7 +123,7 @@ export async function TransactionScreen({
   const canReverse = admin && active && can(viewer, 'reverseRepayment') && Boolean(actions.reverseRepayment);
   const base = `/transactions/${id}`;
   const back = tab === 'overview' ? base : `${base}?tab=${tab}`;
-  const openAlerts = alerts.filter(needsAttention);
+  const unresolvedAlerts = alerts.filter(needsAttention);
   const counterparty =
     portal === 'investor'
       ? tx.investee.name
@@ -213,10 +213,10 @@ export async function TransactionScreen({
         {tab === 'overview' ? (
           <>
             {tx.closed ? <ClosedCard closed={tx.closed} /> : null}
-            {openAlerts.length > 0 || canRaise ? (
+            {unresolvedAlerts.length > 0 || canRaise ? (
               <Card
                 title="Alerts"
-                count={openAlerts.length}
+                count={unresolvedAlerts.length}
                 padded={false}
                 actions={
                   canRaise ? (
@@ -224,7 +224,7 @@ export async function TransactionScreen({
                   ) : undefined
                 }
               >
-                <AlertList items={openAlerts} empty="Nothing open on this transaction." />
+                <AlertList items={unresolvedAlerts} empty="Nothing open on this transaction." />
               </Card>
             ) : null}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

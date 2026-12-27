@@ -16,7 +16,7 @@ import {
 import { notFound } from 'next/navigation.js';
 import { can } from '../auth/permissions.js';
 import { PageCrumb } from '../client/index.js';
-import type { AlertStatus as AlertStatusValue } from '../data/types.js';
+import { type AlertFilter, matchesAlertFilter } from '../data/types.js';
 import type { PortalId } from '../lib/portals.js';
 import { requireMember } from '../server/member.js';
 import { formatDate, one, type SearchParams } from '../views/format.js';
@@ -28,8 +28,9 @@ import { AddRecommendation, RecommendationActions } from './recommendations.js';
 import type { IdParams, PortalActions } from './shared.js';
 import { Filters } from './shared.js';
 
-export const ALERT_FILTERS: { value?: AlertStatusValue; label: string }[] = [
+export const ALERT_FILTERS: { value?: AlertFilter; label: string }[] = [
   { label: 'All' },
+  { value: 'unresolved', label: 'Unresolved' },
   { value: 'open', label: 'Open' },
   { value: 'acknowledged', label: 'Acknowledged' },
   { value: 'resolved', label: 'Resolved' },
@@ -48,7 +49,7 @@ export async function AlertsScreen({
   const { data, viewer } = await requireMember(portal);
   const all = await data.alerts();
   const status = ALERT_FILTERS.find((t) => t.value === one(q.status))?.value;
-  const items = status ? all.filter((a) => a.status === status) : all;
+  const items = status ? all.filter((a) => matchesAlertFilter(status, a)) : all;
   const paged = paginate(items, one(q.page));
   return (
     <>
@@ -63,7 +64,7 @@ export async function AlertsScreen({
               current={status}
               items={ALERT_FILTERS.map((t) => ({
                 ...t,
-                count: t.value ? all.filter((a) => a.status === t.value).length : all.length,
+                count: t.value ? all.filter((a) => matchesAlertFilter(t.value!, a)).length : all.length,
               }))}
             />
             {portal === 'admin' ? (

@@ -462,10 +462,26 @@ describe('end to end: a report from draft to the investor, through the portals',
     );
     const home = await page(investor, investorA, '/');
     expect(home.status).toBe(200);
-    // The "Open alerts" tile counts it: its number, and the words that go with a non-zero count.
-    expect(home.html).toMatch(/Open alerts<\/span>[\s\S]{0,200}?tabular-nums">1</);
+    // The "Unresolved alerts" tile counts it: its number, and the words that go with a non-zero count.
+    expect(home.html).toMatch(/Unresolved alerts<\/span>[\s\S]{0,200}?tabular-nums">1</);
     expect(home.html).toContain('Prudent is on it');
-    expect(home.html).not.toContain('nothing open');
+    expect(home.html).not.toContain('nothing unresolved');
+
+    // Every summary calls it unresolved, never open, and agrees with the alerts page's filters: an
+    // acknowledged alert is Unresolved 1 = Open 0 + Acknowledged 1. (No investee portal runs here.)
+    const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    for (const [portal, member] of [
+      [investor, investorA],
+      [admin, verifier],
+    ] as const) {
+      const list = words((await page(portal, member, '/transactions')).html);
+      expect(list).toMatch(/TX-ALPHA-SESAME[\s\S]*?1 unresolved alert/);
+      expect(list).not.toContain('open alert');
+      const filters = words((await page(portal, member, '/alerts')).html);
+      expect(filters).toContain('Unresolved 1');
+      expect(filters).toContain('Open 0');
+      expect(filters).toContain('Acknowledged 1');
+    }
   });
 
   it('records a repayment once, however many times the same form is posted', async () => {

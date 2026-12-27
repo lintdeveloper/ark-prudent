@@ -69,7 +69,7 @@ export const txRef = (t: Transaction): TxRef => ({
   investee: t.investee.name,
 });
 
-export function transactionSummary(t: Transaction, openAlerts: number): TransactionSummary {
+export function transactionSummary(t: Transaction, unresolvedAlerts: number): TransactionSummary {
   return {
     id: t.id,
     reference: t.reference,
@@ -83,7 +83,7 @@ export function transactionSummary(t: Transaction, openAlerts: number): Transact
     startDate: t.startDate,
     maturityDate: t.maturityDate,
     status: t.status,
-    openAlerts,
+    unresolvedAlerts,
   };
 }
 
@@ -102,12 +102,12 @@ export function repaymentView(r: Repayment): RepaymentView {
 
 export function transactionDetail(
   t: Transaction,
-  openAlerts: number,
+  unresolvedAlerts: number,
   repayments: Repayment[],
 ): TransactionDetail {
   const v = t.verified;
   return {
-    ...transactionSummary(t, openAlerts),
+    ...transactionSummary(t, unresolvedAlerts),
     expectedVolume: num(t.expectedVolume),
     unit: t.unit,
     procurementPrice: t.procurementPrice,

@@ -54,9 +54,9 @@ export async function InvestorOverview({ searchParams }: { searchParams: SearchP
             href="/alerts"
             icon={IconWarning}
             tone="warning"
-            label="Open alerts"
+            label="Unresolved alerts"
             value={open.length}
-            detail={open.length ? 'Prudent is on it' : 'nothing open'}
+            detail={open.length ? 'Prudent is on it' : 'nothing unresolved'}
           />
           <AttentionTile
             href="#needs-attention"
@@ -78,7 +78,7 @@ export async function InvestorOverview({ searchParams }: { searchParams: SearchP
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <Card id="needs-attention" title="Needs attention" count={attention} padded={false}>
           {attention === 0 ? (
-            <AlertList items={[]} empty="No open alerts and no late milestones." />
+            <AlertList items={[]} empty="No unresolved alerts and no late milestones." />
           ) : (
             <>
               {open.length > 0 ? <AlertList items={open} linked={false} /> : null}

@@ -71,7 +71,7 @@ describe('apiData reads', () => {
       prudent,
     );
     const txs = await data.transactions();
-    expect(txs.map((t) => [t.reference, t.openAlerts])).toEqual([
+    expect(txs.map((t) => [t.reference, t.unresolvedAlerts])).toEqual([
       ['TXN-2026-0001', 2],
       ['TXN-2', 1],
     ]);

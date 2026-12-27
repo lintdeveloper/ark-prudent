@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { RecommendationView } from '../data/types.js';
-import { RecommendationList } from './lists.js';
+import type { RecommendationView, TransactionSummary } from '../data/types.js';
+import { RecommendationList, TransactionList } from './lists.js';
 
 const rec = (status: RecommendationView['status']): RecommendationView => ({
   id: `rec-${status}`,
@@ -69,5 +69,35 @@ describe('RecommendationList: what was said and how it closed', () => {
     const html = render({ ...rec('open'), overdue: true });
     expect(html).toContain('Overdue');
     expect(html).not.toContain('>High<');
+  });
+});
+
+describe('the transaction list counts unresolved alerts, not only open ones', () => {
+  const tx = (unresolvedAlerts: number): TransactionSummary => ({
+    id: 'tx-1',
+    reference: 'TX-1',
+    commodity: 'Sesame',
+    investee: { id: 'o-1', name: 'Alpha' },
+    investor: { id: 'o-2', name: 'Investor A' },
+    currency: 'NGN',
+    capitalDeployed: '10000000000',
+    principalRepaid: '0',
+    outstandingPrincipal: '10000000000',
+    startDate: '2026-10-01',
+    maturityDate: '2027-03-31',
+    status: 'active',
+    unresolvedAlerts,
+  });
+  const text = (n: number) =>
+    renderToStaticMarkup(createElement(TransactionList, { items: [tx(n)], show: 'investor' })).replace(
+      /<[^>]+>/g,
+      ' ',
+    );
+
+  // The count includes acknowledged alerts, which the alerts page files under "Acknowledged", not "Open".
+  it('says "unresolved", so one acknowledged alert does not read as one open alert', () => {
+    expect(text(1)).toContain('1 unresolved alert');
+    expect(text(1)).not.toContain('open alert');
+    expect(text(2)).toContain('2 unresolved alerts');
   });
 });
