@@ -312,7 +312,7 @@ describe('marketView', () => {
       source: 'World Bank Pink Sheet',
       sourceUrl: 'https://example.org/p',
       period: 'November 2026',
-      fetchedOn: '2026-12-02',
+      fetchedAt: '2026-12-02T06:00:00.000Z',
       freshness: 'current',
       verifiedValue: '9350000000',
       coverPct: 117,
