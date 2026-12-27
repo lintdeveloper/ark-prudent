@@ -1,8 +1,22 @@
 import { PrudentApiError } from '@ark-prudent/api-client';
-import type { AuditEntry, MarketExposure, MarketSeries } from '@ark-prudent/contracts';
+import type {
+  AuditEntry,
+  MarketExposure,
+  MarketSeries,
+  SeriesObservation,
+  TransactionMarket,
+} from '@ark-prudent/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { Viewer } from '../types.js';
-import { auditEntryView, auditVerificationView, fieldText, marketExposureView, seriesView } from './map.js';
+import {
+  auditEntryView,
+  auditVerificationView,
+  fieldText,
+  marketExposureView,
+  marketView,
+  observationView,
+  seriesView,
+} from './map.js';
 import { apiData } from './source.js';
 
 const exposure: MarketExposure = {
@@ -151,7 +165,13 @@ describe('marketView', () => {
 describe('seriesView', () => {
   it('keeps the latest value with its freshness and exact retrieval timestamp', () => {
     expect(seriesView(series)).toMatchObject({
-      latest: { value: 1450.25, period: '2027-03-01', retrievedAt: '2027-04-02T08:00:00Z', freshness: 'stale', ageDays: 40 },
+      latest: {
+        value: 1450.25,
+        period: '2027-03-01',
+        retrievedAt: '2027-04-02T08:00:00Z',
+        freshness: 'stale',
+        ageDays: 40,
+      },
       fetch: { lastSuccessOn: '2027-04-02', lastError: 'timeout', failures: 3 },
       source: { licence: 'CC BY 4.0' },
     });
