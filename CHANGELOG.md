@@ -14,6 +14,12 @@ is released yet.
   touches no dependency, so an anonymous visitor cannot make it query the database. The orchestrator
   probes `/health/live` and `/health/ready` are unchanged. A unit test and an e2e test check it.
 
+### S1/session-49: the README links the Linear delivery summary
+
+- **The plan behind the build is public.** Below its documentation table, the README links a read-only Linear
+  page listing the eight projects and the issue for each session, with what was done and what was
+  deliberately deferred.
+
 ### S1/session-47: unresolved alerts counted and named one way; labelled sample evidence
 
 - **Fixed: the transaction list said "1 open alert" where the alerts page showed Open 0.** The list

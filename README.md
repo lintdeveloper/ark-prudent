@@ -109,6 +109,9 @@ pnpm dev:api · pnpm dev:worker · pnpm dev:admin · pnpm dev:investor · pnpm d
 | [Security foundation](docs/security/security-foundation.md)                                                           | Implemented controls and gaps                                                 |
 | [Product scope](docs/product/ark-assessment.md)                                                                       | The Ark assessment: requirements, sample data, workflow, acceptance checks    |
 
+How the build was planned and tracked: the [Linear delivery summary](https://linear.app/ark-prudent/document/prudent-monitoring-how-the-work-was-planned-and-delivered-43a93eb73148)
+lists the eight projects and the issue for each session (one issue, branch and pull request per session).
+
 ## Status
 
 Three things are kept apart below: what is **built** in this repository, what the **assessment demo**
