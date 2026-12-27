@@ -168,3 +168,43 @@ export const RecommendationSchema = z.object({
   closed: z.object({ by: PersonRefSchema, at: TimestampSchema, note: z.string() }).nullable(),
 });
 export type Recommendation = z.infer<typeof RecommendationSchema>;
+
+// --- Alert emails (ADR-041) --------------------------------------------------------------------
+
+/** What reaches the caller by email. Every choice is OFF until the person turns it on. */
+export const NotificationPreferencesSchema = z.object({
+  /** An email for each risk alert raised on a transaction the caller's organization can see. */
+  alertEmails: z.boolean(),
+});
+export type NotificationPreferences = z.infer<typeof NotificationPreferencesSchema>;
+
+export const UpdateNotificationPreferencesRequestSchema = z.object({ alertEmails: z.boolean() }).strict();
+export type UpdateNotificationPreferencesRequest = z.infer<typeof UpdateNotificationPreferencesRequestSchema>;
+
+/**
+ * The outbox event that asks the worker to email ONE person about ONE alert they may read. One event
+ * per recipient, so the inbox makes each person's email at-most-once on redelivery. It carries no
+ * amounts and no free text: the rule, the severity and the transaction's reference, and a link to the
+ * alert on the recipient's own portal, where the rest is behind their sign-in.
+ */
+export const ALERT_EMAIL_EVENT_TYPE = 'alert.email_requested';
+
+export const AlertEmailRequestedPayloadSchema = z.object({
+  /** One address. Re-checked here, not trusted from the row: nodemailer reads "a, b" as two recipients. */
+  to: z.email().max(254),
+  displayName: z.string(),
+  alertId: z.uuid(),
+  rule: z.enum(ALERT_RULES),
+  severity: z.enum(ALERT_SEVERITIES),
+  transactionReference: z.string(),
+  raisedAt: TimestampSchema,
+  /**
+   * The alert on the recipient's portal. Not a credential: it opens only after sign-in. Deliberately
+   * not named `link`, which the outbox strips from a dead event because there it IS a credential
+   * (invitations, resets): stripped, a parked alert email could never be replayed.
+   */
+  alertLink: z.url(),
+  /** Where the recipient turns these emails off. */
+  settingsLink: z.url(),
+});
+export type AlertEmailRequestedPayload = z.infer<typeof AlertEmailRequestedPayloadSchema>;

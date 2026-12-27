@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { AlertEmailNotifier } from '../../../alert-email-notifier';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
 import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { CURRENT_VERIFIED_ORDER } from '../../../../../transactions/infrastructure/persistence/transaction-read';
@@ -12,6 +13,7 @@ export class EvaluatePublishedReportHandler implements IUseCase<EvaluatePublishe
   constructor(
     private readonly audit: AuditTrailService,
     @Inject(RISK_ALERT_REPOSITORY) private readonly alerts: IRiskAlertRepository,
+    private readonly emails: AlertEmailNotifier,
   ) {}
 
   async execute({ tx, scope, reportId }: EvaluatePublishedReportCommand): Promise<void> {
@@ -69,6 +71,7 @@ export class EvaluatePublishedReportHandler implements IUseCase<EvaluatePublishe
       });
       await this.alerts.createInTransaction(alert, tx);
       await this.audit.recordEvents(tx, scope, alert);
+      await this.emails.alertRaised(tx, scope.tenantId, alert.id.value);
     }
   }
 }

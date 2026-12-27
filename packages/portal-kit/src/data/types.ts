@@ -670,4 +670,8 @@ export interface PortalData {
   completeRecommendation(id: string, note: string): Promise<ActionResult>;
   /** The organisation's own contact details. The address is Prudent's to change, with a reason. */
   updateContact(input: { email: string; phone: string }): Promise<ActionResult>;
+  /** The caller's own email preferences (ADR-041): everything off until they turn it on. */
+  notificationPreferences(): Promise<{ alertEmails: boolean }>;
+  /** Turns the caller's own alert emails on or off. */
+  updateNotificationPreferences(input: { alertEmails: boolean }): Promise<ActionResult>;
 }

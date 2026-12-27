@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { AlertEmailNotifier } from '../../../alert-email-notifier';
 import type { AlertEvaluation } from '@ark-prudent/contracts';
 import type { Tx, TenantScope } from '@ark-prudent/database';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
@@ -47,6 +48,7 @@ export class EvaluateAlertRulesHandler implements IUseCase<EvaluateAlertRulesCom
     private readonly membership: MembershipService,
     private readonly audit: AuditTrailService,
     @Inject(RISK_ALERT_REPOSITORY) private readonly alerts: IRiskAlertRepository,
+    private readonly emails: AlertEmailNotifier,
   ) {}
 
   async execute({ tenantId, today, requestedBy }: EvaluateAlertRulesCommand): Promise<AlertEvaluation> {
@@ -155,6 +157,7 @@ export class EvaluateAlertRulesHandler implements IUseCase<EvaluateAlertRulesCom
       const alert = RiskAlert.raiseFor({ tenantId: scope.tenantId, transactionId, condition: verdict, now });
       await this.alerts.createInTransaction(alert, tx);
       await this.audit.recordEvents(tx, scope, alert);
+      await this.emails.alertRaised(tx, scope.tenantId, alert.id.value);
       tally.raised++;
     }
   }

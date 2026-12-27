@@ -1,4 +1,4 @@
-import { AppShell, IconSignOut, NavSection, type Icon } from '@ark-prudent/ui';
+import { AppShell, IconAlerts, IconSignOut, NavSection, type Icon } from '@ark-prudent/ui';
 import { cookies } from 'next/headers.js';
 import type { ReactNode } from 'react';
 import { AccountMenu, NavLink, ShellTitle, SidebarToggle } from '../client/index.js';
@@ -63,6 +63,14 @@ export async function MemberShell({
           <dd className="truncate text-surface-bold">{roleLabel(me.role)}</dd>
         </div>
       </dl>
+      <a
+        href="/notifications"
+        role="menuitem"
+        className="flex w-full items-center gap-2 rounded-lg border-t border-surface-faint px-2.5 py-2 text-label-base-medium text-surface-bold outline-none hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        <IconAlerts size={18} aria-hidden />
+        Notifications
+      </a>
       <form method="post" action="/auth/sign-out" className="border-t border-surface-faint pt-1.5">
         <button
           type="submit"

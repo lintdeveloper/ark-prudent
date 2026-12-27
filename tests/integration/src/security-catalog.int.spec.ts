@@ -228,6 +228,7 @@ describe('SECURITY DEFINER functions', () => {
     // A SECURITY DEFINER function runs with its owner's rights, so WHO may call it IS the privilege.
     const EXECUTE: Record<string, string[]> = {
       prudent_accept_invitation: ['prudent_app'],
+      prudent_alert_email_subscribers: ['prudent_app'], // ADR-041: candidates only; the API asks RLS who may read
       prudent_audit_heads_to_seal: ['prudent_worker'], // ADR-039
       prudent_create_invited_login: ['prudent_app'],
       prudent_current_org_type: ['prudent_app'],

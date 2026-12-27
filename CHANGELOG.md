@@ -6,6 +6,28 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-42: risk alerts by email (ARK-37)
+
+- **Added: risk alerts by email (ADR-041).** When an alert is raised, by a published report, the
+  scheduled price and milestone rules or a Prudent operator, the worker emails each person who turned
+  alert emails on and whose organization can read that alert. Who can read it is decided by reading
+  the alert as that organization, with the same query `GET /v1/alerts/:id` uses, under RLS: an
+  investor that does not finance the transaction is never emailed, whatever it chose.
+  - **Off by default, per person.** Nobody is emailed until they turn it on themselves, from a new
+    **Notifications** page in the account menu of all three portals, or `PATCH /v1/me/notifications`
+    `{alertEmails}` (`GET` reads it). The demo's seeded addresses do not exist, so a default of on
+    would have bounced on every alert.
+  - **One email per person per alert.** One outbox event per recipient, queued in the transaction
+    that raised the alert; the inbox makes a redelivered event send nothing.
+  - **The email says little:** the rule, severity and transaction reference, a link to the alert on
+    the recipient's own portal and a link to turn the emails off. No amounts, volumes or details.
+- **Added: migration `20270110090000_alert_email_preferences`.** `notification_preferences`, with a
+  policy that lets a person read and write only their own row (`app.user_id`, new
+  `prudent_current_user()`), and `prudent_alert_email_subscribers()`, a SECURITY DEFINER function
+  executable by the API role only, listed in the security catalog.
+- **Not built:** webhooks; emails for observations, clearing, re-opening or resolution; digests and
+  per-rule choices; a re-check of the preference at send time; bounce handling. ADR-027 is amended.
+
 ### S1/session-41: a Content-Security-Policy for the portals
 
 - **Every portal page is served with a nonce-based policy.** The proxy makes a fresh 128-bit nonce per

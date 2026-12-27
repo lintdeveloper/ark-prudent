@@ -1,4 +1,9 @@
-import { EMAIL_EVENT_TYPES, type EmailRequestedPayload } from '@ark-prudent/contracts';
+import {
+  type AlertEmailRequestedPayload,
+  type AlertRule,
+  EMAIL_EVENT_TYPES,
+  type EmailRequestedPayload,
+} from '@ark-prudent/contracts';
 
 export type EmailMessage = { to: string; subject: string; text: string; html: string };
 
@@ -33,4 +38,28 @@ export function buildEmail(eventType: string, p: EmailRequestedPayload): EmailMe
     };
   }
   throw new Error(`no email template for ${eventType}`);
+}
+
+const RULE_LABEL: Record<AlertRule, string> = {
+  procurement_shortfall: 'procurement shortfall',
+  adverse_price: 'adverse market price',
+  milestone_overdue: 'overdue milestone',
+  manual: 'raised by Prudent',
+};
+
+/**
+ * A risk alert (ADR-041). Deliberately thin: the rule, the severity and the transaction's reference,
+ * which the recipient's organization can already see, and no amounts, volumes, prices or free text.
+ * Everything else is behind the link, on the recipient's own portal, after sign-in.
+ */
+export function buildAlertEmail(p: AlertEmailRequestedPayload): EmailMessage {
+  const what = `A ${p.severity}-severity risk alert (${RULE_LABEL[p.rule]}) was raised on transaction ${p.transactionReference} at ${when(p.raisedAt)}.`;
+  const why =
+    'You receive this because you turned on alert emails. To stop them, turn them off under Notifications in your account menu:';
+  return {
+    to: p.to,
+    subject: `Risk alert (${p.severity}) on ${p.transactionReference}`,
+    text: `Hello ${p.displayName},\n\n${what}\n\nOpen the alert:\n${p.alertLink}\n\n${why}\n${p.settingsLink}\n`,
+    html: `<p>Hello ${escape(p.displayName)},</p><p>${escape(what)}</p><p><a href="${escape(p.alertLink)}">Open the alert</a></p><p>${escape(why)} <a href="${escape(p.settingsLink)}">Notifications</a></p>`,
+  };
 }

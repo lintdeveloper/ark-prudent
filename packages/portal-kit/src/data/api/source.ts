@@ -689,5 +689,16 @@ export function apiData(api: PrudentApi, viewer: Viewer): PortalData {
         .updateContact(viewer.organizationId, { email: input.email, phone: input.phone })
         .then(() => ({ ok: true as const, notice: 'contact_saved' }), refusal);
     },
+    async notificationPreferences() {
+      return api.notifications.get();
+    },
+    async updateNotificationPreferences(input) {
+      return api.notifications
+        .update({ alertEmails: input.alertEmails })
+        .then(
+          (p) => ({ ok: true as const, notice: p.alertEmails ? 'alert_emails_on' : 'alert_emails_off' }),
+          refusal,
+        );
+    },
   };
 }

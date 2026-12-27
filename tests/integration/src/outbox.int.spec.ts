@@ -137,6 +137,20 @@ describe('transactional outbox', () => {
     expect(await payloadOf(id!)).toEqual({ to: 'ada@example.com' });
   });
 
+  it('a dead alert email keeps its alert link, so it can be replayed: that link is not a credential', async () => {
+    const payload = {
+      to: 'ada@example.com',
+      alertLink: 'https://admin.example.com/alerts/018f4be0-0000-7000-8000-000000000001',
+      settingsLink: 'https://admin.example.com/notifications',
+    };
+    const [id] = await enqueue(1, false, () => payload);
+    await claimOutboxBatch(w1, { workerId: 'w1', batchSize: 10, leaseMs: 30_000 });
+    expect(await markOutboxFailed(w1, id!, 'w1', { error: 'smtp', maxAttempts: 1, retryDelayMs: 0 })).toBe(
+      'dead_lettered',
+    );
+    expect(await payloadOf(id!)).toEqual(payload);
+  });
+
   it('the inbox makes a redelivered event a no-op for a consumer', async () => {
     const eventId = randomUUID();
     const first = await w1.$transaction((tx) => recordInboxReceipt(tx, 'notifier', eventId));

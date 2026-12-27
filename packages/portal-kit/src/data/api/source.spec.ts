@@ -438,6 +438,20 @@ describe('apiData actions', () => {
     });
     expect(updateContact).toHaveBeenCalledWith('org-i', { email: 'a@b.co', phone: '+234 800' });
   });
+
+  it("turns the caller's own alert emails on and off, saying which it now is (ADR-041)", async () => {
+    const update = vi.fn((body: { alertEmails: boolean }) => Promise.resolve(body));
+    const data = apiData(fakeApi({ notifications: { update } }), investee);
+    await expect(data.updateNotificationPreferences({ alertEmails: true })).resolves.toEqual({
+      ok: true,
+      notice: 'alert_emails_on',
+    });
+    await expect(data.updateNotificationPreferences({ alertEmails: false })).resolves.toEqual({
+      ok: true,
+      notice: 'alert_emails_off',
+    });
+    expect(update.mock.calls).toEqual([[{ alertEmails: true }], [{ alertEmails: false }]]);
+  });
 });
 
 describe('milestones', () => {

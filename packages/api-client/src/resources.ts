@@ -25,6 +25,8 @@ import {
   MarketExposureSchema,
   MarketSeriesSchema,
   MeSchema,
+  NotificationPreferencesSchema,
+  type UpdateNotificationPreferencesRequestSchema,
   MembershipSchema,
   type MilestoneListQuerySchema,
   MilestoneSchema,
@@ -147,6 +149,13 @@ export function createPrudentApi(client: PrudentClient) {
     },
 
     me: () => get('/v1/me', MeSchema),
+
+    /** The caller's own email preferences (ADR-041). */
+    notifications: {
+      get: () => get('/v1/me/notifications', NotificationPreferencesSchema),
+      update: (body: In<typeof UpdateNotificationPreferencesRequestSchema>) =>
+        patch('/v1/me/notifications', NotificationPreferencesSchema, body),
+    },
 
     organizations: {
       list: (q: In<typeof OrganizationListQuerySchema> & PageParams = {}) =>

@@ -142,3 +142,8 @@ export async function changeRole(form: FormData) {
 export async function setMembershipStatus(form: FormData) {
   return kit.setMembershipStatus(form);
 }
+
+/** The signed-in person's own alert emails (ADR-041), from the account menu's Notifications page. */
+export async function updateNotifications(form: FormData) {
+  return kit.updateNotifications(form);
+}
