@@ -13,7 +13,7 @@ import type { Pool } from 'pg';
 import { PLATFORM_CONFIG, type PlatformConfig } from '../config/config';
 import { DATABASE } from '../infrastructure/database.module';
 import { AUTH_POOL } from '../modules/identity/infrastructure/auth-access-policy';
-import { RawResponse } from '../infrastructure/response-envelope';
+import { RawResponse, ResponseMessage } from '../infrastructure/response-envelope';
 import { Public } from '../modules/identity/presentation/http/decorators/public.decorator';
 
 const SERVICE = 'prudent-platform';
@@ -25,19 +25,24 @@ export function liveness(): HealthStatus {
 }
 
 /**
- * The API's base URL. Opening it answered `404 {"status":false}`, which reads as an outage to anyone
- * who types the address in. It now answers like `/health/live`, and like it touches no dependency, so
- * an anonymous visitor cannot make it query the database.
+ * The API's base URL, the address a person opens to see whether the API is up. Opening it answered
+ * `404 {"status":false}`, which reads as an outage. It now answers in the API's own envelope,
+ * `{ status: true, message, data }` (ADR-024), with the service, version and time. Like `/health/live`
+ * it touches no dependency, so an anonymous visitor cannot make it query the database. Orchestrators
+ * keep reading the raw `/health/live` and `/health/ready`.
  */
 @ApiTags('health')
-@RawResponse()
 @Controller()
 export class RootController {
   @Public()
   @Get()
-  @ApiOkResponse({ description: 'Process is alive; the same body as /health/live' })
-  root(): HealthStatus {
-    return liveness();
+  @ResponseMessage('Prudent Monitoring API is running.')
+  @ApiOkResponse({
+    description: 'The API is up: `{ status: true, message, data: { service, version, time } }`',
+  })
+  root(): { service: string; version: string; time: string } {
+    const { service, version, time } = liveness();
+    return { service, version, time };
   }
 }
 

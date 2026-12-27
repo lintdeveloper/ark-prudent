@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { RootController, liveness } from './health.controller';
+import { RootController } from './health.controller';
 
 describe('the API base URL', () => {
-  it('answers like /health/live: status ok, the service named, no dependency checked', () => {
-    const body = new RootController().root();
-    expect(body).toMatchObject({ status: 'ok', service: 'prudent-platform', checks: {} });
-    expect(Number.isNaN(Date.parse(body.time))).toBe(false);
-    expect(Object.keys(body).sort()).toEqual(Object.keys(liveness()).sort());
+  it('names the service, its version and the time, and checks no dependency', () => {
+    const data = new RootController().root();
+    expect(data).toMatchObject({ service: 'prudent-platform' });
+    expect(typeof data.version).toBe('string');
+    expect(Number.isNaN(Date.parse(data.time))).toBe(false);
+    expect(Object.keys(data).sort()).toEqual(['service', 'time', 'version']);
   });
 });

@@ -9,9 +9,10 @@ is released yet.
 ### S1/session-50: the API's base URL answers instead of a 404
 
 - **Fixed: opening https://api.arkprudent.duckdns.org/ returned `404 {"status":false,...}`**, which reads
-  as an outage. `GET /` now answers 200 with the same body as `/health/live` (status ok, service,
-  version, time). Like liveness it touches no dependency, so an anonymous visitor cannot make it query
-  the database. A unit test and an e2e test check it.
+  as an outage. `GET /` now answers 200 in the API's own envelope: `{ "status": true, "message":
+"Prudent Monitoring API is running.", "data": { service, version, time } }`. Like `/health/live` it
+  touches no dependency, so an anonymous visitor cannot make it query the database. The orchestrator
+  probes `/health/live` and `/health/ready` are unchanged. A unit test and an e2e test check it.
 
 ### S1/session-47: unresolved alerts counted and named one way; labelled sample evidence
 
