@@ -411,7 +411,7 @@ export type MarketView = {
   source: string;
   sourceUrl: string;
   period: string;
-  fetchedOn: string;
+  fetchedAt: string;
   freshness: 'current' | 'stale';
   /** The verified volume at today's price; null until a report verifies a volume. */
   verifiedValue: Kobo | null;
