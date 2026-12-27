@@ -595,6 +595,7 @@ export function seriesView(s: MarketSeries): SeriesView {
       ? {
           value: num(s.latest.value),
           period: s.latest.period,
+          retrievedAt: s.latest.retrievedAt,
           freshness: s.latest.freshness.status,
           ageDays: s.latest.freshness.ageDays,
         }
@@ -613,7 +614,7 @@ export function observationView(o: SeriesObservation): ObservationView {
     periodEnd: o.periodEnd,
     value: num(o.value),
     revision: o.revision,
-    retrievedOn: day(o.retrievedAt),
+    retrievedAt: o.retrievedAt,
   };
 }
 
