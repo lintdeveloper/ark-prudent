@@ -147,6 +147,26 @@ describe.each(PORTALS)('$name (standalone build)', ({ name, id, title, port, per
     expect(await page.text()).toContain(title);
   });
 
+  it('runs only the scripts it stamped with this response nonce, a new one every time', async () => {
+    const nonces: string[] = [];
+    for (const path of ['/sign-in', '/sign-in', '/auth/expired']) {
+      const page = await fetch(`${origin}${path}`);
+      const policy = page.headers.get('content-security-policy') ?? '';
+      const scriptSrc = policy.split('; ').find((d) => d.startsWith('script-src '));
+      const nonce = /'nonce-([A-Za-z0-9+/=]+)'/.exec(scriptSrc ?? '')?.[1];
+      expect(nonce, `${path} has a script nonce`).toBeDefined();
+      expect(scriptSrc).toContain("'strict-dynamic'");
+      expect(scriptSrc).not.toMatch(/unsafe-(inline|eval)/);
+      expect(policy).toContain("frame-ancestors 'none'");
+      // Every script Next rendered carries it; one without would be blocked and the page would not hydrate.
+      const scripts = (await page.text()).match(/<script\b[^>]*>/g) ?? [];
+      expect(scripts.length).toBeGreaterThan(0);
+      for (const tag of scripts) expect(tag, tag).toContain(`nonce="${nonce}"`);
+      nonces.push(nonce!);
+    }
+    expect(new Set(nonces).size).toBe(nonces.length);
+  });
+
   it('signs a person of its own kind in and renders their dashboard', async () => {
     const res = await signIn(origin, persona);
     expect(res.status).toBe(303);
