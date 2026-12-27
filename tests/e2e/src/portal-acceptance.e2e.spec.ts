@@ -274,6 +274,10 @@ describe('ARK-28: the investor sees their own book and nothing else', () => {
     expect(shown).toContain('Market value');
     if (status === 'stale') expect(shown).toMatch(/Stale · /);
     else expect(shown).not.toMatch(/Stale · /);
+    // Assessment §4 and A9: sesame has no free feed, and the transaction page says its price is simulated.
+    expect((api.body as { price: { origin: string } }).price.origin).toBe('simulated');
+    expect(shown).toContain('Simulated');
+    expect(shown).toMatch(/Retrieved \d{1,2} \w{3} \d{4}\./);
   });
 });
 
@@ -295,6 +299,16 @@ describe('ARK-29: the investee sees only their own financing, and may change onl
     }
     expect(txLinks((await page(INVESTEE, investee, '/transactions')).html)).toEqual(
       new Set([tx('TX-ALPHA-SESAME')]),
+    );
+    // A5: the investee sees which investor has access to its records, and under which agreement.
+    const history = text(
+      (await page(INVESTEE, investee, `/transactions/${tx('TX-ALPHA-SESAME')}?tab=history`)).html,
+    );
+    // The access card itself, not the header's "Sesame · Investor A": the grant, its agreement and status.
+    expect(history).toMatch(/Investor A Agreement \S+ · from \d{1,2} \w{3} \d{4} Active/);
+    // And, the only price it sees, the simulated sesame price is labelled simulated here too (A9).
+    expect(text((await page(INVESTEE, investee, `/transactions/${tx('TX-ALPHA-SESAME')}`)).html)).toContain(
+      'Simulated',
     );
     // Another investee's transaction is not found; the book-wide screens do not exist here.
     for (const path of [`/transactions/${tx('TX-HORIZON-SOYBEANS')}`, '/market', '/organizations', '/audit'])
