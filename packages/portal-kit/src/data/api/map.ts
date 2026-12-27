@@ -429,7 +429,7 @@ export function marketView(m: TransactionMarket): MarketView | MarketUnavailable
     source: price.source.name,
     sourceUrl: price.source.url,
     period: monthOf(price.observation.period),
-    fetchedOn: day(price.observation.retrievedAt),
+    fetchedAt: price.observation.retrievedAt,
     freshness: price.freshness.status,
     verifiedValue: m.markToMarket,
     coverPct: m.coverRatioBps === null ? null : Math.round(m.coverRatioBps / 100),
@@ -595,6 +595,7 @@ export function seriesView(s: MarketSeries): SeriesView {
       ? {
           value: num(s.latest.value),
           period: s.latest.period,
+          retrievedAt: s.latest.retrievedAt,
           freshness: s.latest.freshness.status,
           ageDays: s.latest.freshness.ageDays,
         }
@@ -613,7 +614,7 @@ export function observationView(o: SeriesObservation): ObservationView {
     periodEnd: o.periodEnd,
     value: num(o.value),
     revision: o.revision,
-    retrievedOn: day(o.retrievedAt),
+    retrievedAt: o.retrievedAt,
   };
 }
 

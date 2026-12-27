@@ -13,11 +13,38 @@ import type { Pool } from 'pg';
 import { PLATFORM_CONFIG, type PlatformConfig } from '../config/config';
 import { DATABASE } from '../infrastructure/database.module';
 import { AUTH_POOL } from '../modules/identity/infrastructure/auth-access-policy';
-import { RawResponse } from '../infrastructure/response-envelope';
+import { RawResponse, ResponseMessage } from '../infrastructure/response-envelope';
 import { Public } from '../modules/identity/presentation/http/decorators/public.decorator';
 
 const SERVICE = 'prudent-platform';
 const VERSION = process.env.npm_package_version ?? '0.1.0';
+
+/** The liveness body: the process is up. It touches no dependency. */
+export function liveness(): HealthStatus {
+  return { status: 'ok', service: SERVICE, version: VERSION, time: new Date().toISOString(), checks: {} };
+}
+
+/**
+ * The API's base URL, the address a person opens to see whether the API is up. Opening it answered
+ * `404 {"status":false}`, which reads as an outage. It now answers in the API's own envelope,
+ * `{ status: true, message, data }` (ADR-024), with the service, version and time. Like `/health/live`
+ * it touches no dependency, so an anonymous visitor cannot make it query the database. Orchestrators
+ * keep reading the raw `/health/live` and `/health/ready`.
+ */
+@ApiTags('health')
+@Controller()
+export class RootController {
+  @Public()
+  @Get()
+  @ResponseMessage('Prudent Monitoring API is running.')
+  @ApiOkResponse({
+    description: 'The API is up: `{ status: true, message, data: { service, version, time } }`',
+  })
+  root(): { service: string; version: string; time: string } {
+    const { service, version, time } = liveness();
+    return { service, version, time };
+  }
+}
 
 /** Read by orchestrators with their own contract, so these bodies are NOT enveloped (ADR-024). */
 @ApiTags('health')
@@ -35,7 +62,7 @@ export class HealthController {
   @Get('live')
   @ApiOkResponse({ description: 'Process is alive' })
   live(): HealthStatus {
-    return { status: 'ok', service: SERVICE, version: VERSION, time: new Date().toISOString(), checks: {} };
+    return liveness();
   }
 
   /**

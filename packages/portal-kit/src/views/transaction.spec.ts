@@ -15,7 +15,7 @@ const market = (freshness: MarketView['freshness']): MarketView => ({
   source: 'Example source',
   sourceUrl: 'https://example.org/series',
   period: '2026-10',
-  fetchedOn: '2026-10-31',
+  fetchedAt: '2026-10-31T08:30:00.000Z',
   freshness,
   verifiedValue: '240000000',
   coverPct: 120,
@@ -42,7 +42,7 @@ describe('MarketCard origin and availability', () => {
     const html = render({ ...market('current'), origin: 'simulated', basisNote: 'SIMULATED. No free feed.' });
     expect(html).toContain('Simulated');
     expect(html).toContain('SIMULATED. No free feed.');
-    expect(html).toContain('Retrieved 31 Oct 2026.');
+    expect(html).toContain('Retrieved 31 Oct 2026, 09:30:00 WAT.');
   });
 
   it('labels a benchmark-derived price derived', () => {

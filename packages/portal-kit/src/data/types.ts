@@ -411,7 +411,7 @@ export type MarketView = {
   source: string;
   sourceUrl: string;
   period: string;
-  fetchedOn: string;
+  fetchedAt: string;
   freshness: 'current' | 'stale';
   /** The verified volume at today's price; null until a report verifies a volume. */
   verifiedValue: Kobo | null;
@@ -461,7 +461,13 @@ export type SeriesView = {
   unit: string;
   cadence: 'daily' | 'monthly';
   source: { name: string; url: string; licence: string };
-  latest: { value: number; period: string; freshness: 'current' | 'stale'; ageDays: number } | null;
+  latest: {
+    value: number;
+    period: string;
+    retrievedAt: string;
+    freshness: 'current' | 'stale';
+    ageDays: number;
+  } | null;
   fetch: { lastSuccessOn: string | null; lastError: string | null; failures: number };
 };
 
@@ -470,7 +476,7 @@ export type ObservationView = {
   periodEnd: string;
   value: number;
   revision: number;
-  retrievedOn: string;
+  retrievedAt: string;
 };
 
 /** One entry of the tenant's hash-chained audit trail (ADR-010, ADR-032), as recorded. */
