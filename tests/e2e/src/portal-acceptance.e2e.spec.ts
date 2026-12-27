@@ -260,9 +260,9 @@ describe('ARK-28: the investor sees their own book and nothing else', () => {
       expect(res.status, path).toBe(404);
       // The portal's own page, worded the same whether the record is missing or someone else's. A
       // not-found response carries its content in the React payload, so read the response, not text().
+      // (That payload always ships Next's own fallback too, so its wording proves nothing either way.)
       expect(res.html, path).toContain('It may not exist, or it isn');
       expect(res.html, path).toContain('Back to the dashboard');
-      expect(res.html, path).not.toContain('This page could not be found');
       expect(res.html, path).not.toContain('TX-MERIDIAN-LITHIUM');
       expect(res.html, path).not.toContain('Meridian Minerals');
       expect(res.html, path).not.toContain('Lithium');
@@ -325,7 +325,6 @@ describe('ARK-29: the investee sees only their own financing, and may change onl
       const res = await page(INVESTEE, investee, path);
       expect(res.status, path).toBe(404);
       expect(res.html, path).toContain('It may not exist, or it isn');
-      expect(res.html, path).not.toContain('This page could not be found');
     }
   });
 
