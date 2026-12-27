@@ -11,3 +11,4 @@ export * from './sample-data';
 export * from './tenant-scope';
 export { Prisma } from './generated/prisma/client';
 export * from './connection-security';
+export * from './audit-export';

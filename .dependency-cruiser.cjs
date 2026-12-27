@@ -36,6 +36,22 @@ module.exports = {
       to: {},
     },
     {
+      name: 'offline-verifier-needs-no-database',
+      severity: 'error',
+      comment:
+        'The audit export verifier (ADR-042) runs on an auditor machine with no database and no network. It and the modules it runs on may import, at run time, only each other, the contracts package and Node built-ins: never the database client, Prisma or pg. Type-only imports (the Tx type) are erased and allowed.',
+      from: {
+        path: '^packages/database/src/(cli/audit-verify-export|audit-export|audit-trail|audit-seal)\\.ts$',
+      },
+      to: {
+        dependencyTypesNot: ['type-only', 'core'],
+        // The contracts package by path once built, or by its bare name where CI cruises before the
+        // build and the import is left unresolved.
+        pathNot:
+          '^packages/database/src/(audit-export|audit-trail|audit-seal)\\.ts$|^packages/contracts/|^@ark-prudent/contracts$',
+      },
+    },
+    {
       name: 'backend-not-frontend',
       severity: 'error',
       comment: 'The backend and its packages must never depend on frontend packages or React/Next.',

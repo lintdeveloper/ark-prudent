@@ -1,6 +1,7 @@
 # ADR-039: Audit trail sealing with a signing key outside the database
 
-**Status:** Accepted — built in S1/session-36 (ARK-40); not deployed
+**Status:** Accepted — built in S1/session-36 (ARK-40); not deployed; amended by ADR-042 (offline export)
+**Amended by ADR-042:** verification is no longer only inside our API. `POST /v1/audit/export` writes the trail and every seal to a JSON Lines file, and `pnpm audit:verify-export` checks it offline with `verifyAuditTrail` and `verifyAuditSeals`, against public keys the **auditor** supplies, never those listed in the file. The seal format, keys, sealing and `GET /v1/audit/verify` are unchanged.
 **Date:** 2026-12-26 · **Session:** S1/session-36
 **Supersedes / amends:** amends ADR-010 (the chain is now checked against signed seals as well as itself)
 

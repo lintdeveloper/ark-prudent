@@ -578,6 +578,11 @@ export interface PortalData {
     cursor?: string;
   }): Promise<{ items: AuditEntryView[]; nextCursor: string | null }>;
   verifyAudit(): Promise<AuditVerificationView>;
+  /**
+   * The trail and its seals as a file to verify offline (ADR-042), recorded in the trail as
+   * `audit.exported`; undefined when the API refuses this person.
+   */
+  exportAudit(): Promise<{ bytes: Uint8Array; contentType: string; fileName: string | null } | undefined>;
   amendments(transactionId: string): Promise<AmendmentView[]>;
   createTransaction(input: NewTransactionInput): Promise<ActionResult & { id?: string }>;
   amendTransaction(id: string, input: AmendmentInput): Promise<ActionResult>;

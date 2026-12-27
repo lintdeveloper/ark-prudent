@@ -30,6 +30,7 @@ What is **implemented and tested** today, and what is not. The data-access rules
 | Network | Local Postgres bound to `127.0.0.1` only | compose file |
 | Supply chain | Exact dependency versions and a lockfile. pnpm build-script allowlist (telemetry postinstall denied). Base images pinned by **digest**. `pnpm deps:audit` fails on any high or critical advisory, in CI on every PR, push and weekly; exceptions only by GHSA id with a reason and an expiry (ADR-040). A CycloneDX SBOM per app is built and archived for every CI run | `scripts/check-dependencies.test.mjs`, `scripts/sbom.test.mjs`; the Supply chain workflow |
 | Audit trail | Per-tenant hash chain, append-only (ADR-010), sealed every five minutes with an Ed25519 key the database never holds; verification checks the seals, so a rewrite by the table owner is reported (ADR-039) | Integration (the owner's rewrite is performed) and e2e |
+| Audit export | A Prudent administrator downloads the trail and every seal as JSON Lines (`POST /v1/audit/export`, itself recorded as `audit.exported`). `pnpm audit:verify-export` checks it **offline**, with no database and no network, using the same chain and seal functions as the API, and trusts only public keys the auditor passes, never those listed in the file. The gap "an export an auditor can verify offline" is closed (ADR-042). Shipping the worker's seal log to a store the database owner cannot write, and publishing the seal public key, remain deployment steps | Unit (each field of each record tampered, forged seal, wrong key, a key only in the file, truncation), integration (the owner's rewrite), e2e (the built verifier on a downloaded file, one byte changed); a dependency-cruiser rule keeps the verifier off the database client |
 | Request bodies | Read per route, after authentication, with limits computed from each route's contract (ADR-038) | Unit and e2e |
 | Alert emails | Opt-in per person, default off (ADR-041). A person reads and writes only their own preference: RLS on `app.user_id`, no DELETE, no worker access. Recipients are only people whose organization gets the alert back from the API's own read query, run as that organization under RLS; the subscriber list is a SECURITY DEFINER function executable by `prudent_app` alone. The email carries no amounts or details, and links to the alert behind sign-in | Integration (`notification-preferences.int`, `security-catalog.int`) and e2e (`alert-emails.e2e`: an opted-in person who cannot read the alert gets nothing) |
 | Correlation | A client correlation id is accepted only if short and printable (no log injection) | e2e |
@@ -39,12 +40,11 @@ What is **implemented and tested** today, and what is not. The data-access rules
 1. **Portal sign-in screens and the portal session cookie** (ADR-018). The API side is built; the portals cannot sign anyone in until the screens exist. Two-factor login for Prudent staff is not built.
 2. ~~A CSP for the portals.~~ Built in S1/session-41. (Rate limiting on the authentication routes and per-route body limits are built.)
 3. **A secret manager for deployed environments** is not provisioned (it depends on ADR-019). What it must hold, how secrets are injected, rotated and recovered is decided in ADR-037 §2.
-4. **Audit trail export:** an export an auditor can verify offline. (Signed checkpoints are built, ADR-039; shipping the worker's seal log to a store the database owner cannot write is a deployment step.)
-5. **OpenTelemetry**, security alerting, and a cross-tenant canary in production.
-6. ~~**Container image scanning** in CI.~~ Built in S1/session-39: Trivy scans all five images on every pull request and weekly (ADR-040).
-7. **Email in production:** a sending provider and domain (SPF, DKIM, DMARC).
-8. **Clock agreement:** invitation expiry is written from the API host's clock and checked against the database's. They must be kept in sync (NTP).
-9. **Re-inviting a former member** is refused (`already_member`); bringing someone back, or moving them to another organization, needs a reactivation flow.
+4. **OpenTelemetry**, security alerting, and a cross-tenant canary in production.
+5. ~~**Container image scanning** in CI.~~ Built in S1/session-39: Trivy scans all five images on every pull request and weekly (ADR-040).
+6. **Email in production:** a sending provider and domain (SPF, DKIM, DMARC).
+7. **Clock agreement:** invitation expiry is written from the API host's clock and checked against the database's. They must be kept in sync (NTP).
+8. **Re-inviting a former member** is refused (`already_member`); bringing someone back, or moving them to another organization, needs a reactivation flow.
 
 ## Verification record (S1/session-20)
 
