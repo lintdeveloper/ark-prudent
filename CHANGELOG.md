@@ -6,6 +6,29 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-43: OpenTelemetry traces and metrics (ARK-41)
+
+- **Added: traces and metrics for the API and the worker** (`packages/telemetry`, ADR-017 now
+  Accepted). They are **off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set**, and then exported over
+  OTLP/HTTP; with it unset no SDK is loaded. No telemetry backend is approved, so no deployment sets
+  it. Staging and production refuse an endpoint that is not https or that has credentials in it
+  (the key goes in `OTEL_EXPORTER_OTLP_HEADERS`).
+  - Traced: inbound HTTP with the route template, outbound HTTP and `fetch`, PostgreSQL queries,
+    and by hand the worker's relay (batch, event, consumer), the audit sealer, the rate-limit
+    sweep, the market cycle and the API's per-tenant alert sweep.
+  - Metrics: request duration and the pg client metrics; `ark.outbox.events` by type and outcome,
+    `ark.outbox.lag`, `ark.alerts.raised` by rule (after the commit) and `ark.audit.seals`.
+  - Every log line written inside a span carries `trace_id` and `span_id`, next to `correlationId`.
+- **Security: what leaves the process is an allowlist.** No URL, query string, client address,
+  user agent, header, body or database user is exported; SQL keeps its placeholders with every
+  literal replaced; status and exception messages are dropped. An e2e runs the built API and worker
+  against a local OTLP receiver and finds no password, email, request-body text, query token,
+  collector key or tenant id in what it received. An inbound `traceparent` is ignored.
+- **Changed: both backends' `main.ts` start telemetry and then import the application**
+  (`server.ts`, `run.ts`), because the instrumentations patch modules as they load; an ESM loader
+  hook is registered for Express, which NestJS 12 imports as ESM. The image's `CMD`, the healthchecks
+  and the exit code on SIGTERM are unchanged; shutdown flushes telemetry for at most 3 s.
+
 ### S1/session-42: risk alerts by email (ARK-37)
 
 - **Added: risk alerts by email (ADR-041).** When an alert is raised, by a published report, the

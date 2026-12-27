@@ -37,6 +37,7 @@ describe them as existing. Local sample data: `pnpm db:seed` (dev tenant, the as
 | `packages/database`                                                 | Prisma schema, migrations, tenant transactions, outbox, inbox, idempotency, audit trail |
 | `packages/auth`                                                     | Token verification into `ActorContext`; the dev token issuer                            |
 | `packages/validation`                                               | Env parsing; the `APP_ENV` allowlist                                                    |
+| `packages/telemetry`                                                | OpenTelemetry for both backends; off unless an OTLP endpoint is set (ADR-017)           |
 | `packages/api-client` · `packages/ui`                               | Portal-only: API client and React primitives                                            |
 | `tests/integration`                                                 | Real Postgres, real role privileges                                                     |
 | `tests/e2e`                                                         | Built apps run as processes. Black box: never imports app source                        |
@@ -135,7 +136,7 @@ From the assessment; each needs a test that fails without it once its feature is
   pruned workspace copy could not resolve `reflect-metadata` at runtime.
 - **Each portal's `AGENTS.md` is written by `next dev`.** Leave it alone. It says the installed Next.js
   differs from your training data: read `node_modules/next/dist/docs/` before writing Next code.
-- **Ports:** Postgres 5434, API 3100, portals 3101–3103. The e2e suite uses 3190–3246 and 3256–3257.
+- **Ports:** Postgres 5434, API 3100, portals 3101–3103. The e2e suite uses 3190–3251 and 3256–3257.
 
 ## Decisions are not yours to make silently
 
@@ -145,7 +146,7 @@ From the assessment; each needs a test that fails without it once its feature is
 - the portal session model (ADR-018);
 - hosting (ADR-019);
 - the API contract style (ADR-014);
-- telemetry (ADR-017).
+- the telemetry backend (ADR-017). The instrumentation is built and stays off until one is approved.
 
 Do not implement around an open decision as though it were settled. If work depends on one, state
 the dependency and do the independent part.
