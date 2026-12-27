@@ -15,7 +15,7 @@ import type { MarketExposureView, SeriesView } from '../data/types.js';
 import { isIsoDate } from '../actions/forms.js';
 import type { PortalId } from '../lib/portals.js';
 import { requireMember } from '../server/member.js';
-import { formatDate, one, type SearchParams } from '../views/format.js';
+import { formatDate, formatTimestamp, one, type SearchParams } from '../views/format.js';
 import { ActionMessages, TextLink } from '../views/primitives.js';
 
 /** A value in a series' own currency and unit, as the source quotes it: "USD 312.40 / tonne". */
@@ -146,7 +146,7 @@ function SeriesList({ items }: { items: SeriesView[] }) {
               <span className="truncate text-body-sm-normal text-surface-subtle">
                 {s.source.name} · {s.cadence}
                 {s.latest
-                  ? ` · ${quoted(s.latest.value, s)} for ${periodText(s.latest.period, s.cadence)}`
+                  ? ` · ${quoted(s.latest.value, s)} for ${periodText(s.latest.period, s.cadence)} · retrieved ${formatTimestamp(s.latest.retrievedAt)}`
                   : ' · no value yet'}
               </span>
             </span>
@@ -256,7 +256,7 @@ export async function SeriesScreen({
                   <Th>Period</Th>
                   <Th align="right">Value</Th>
                   <Th align="right">Revision</Th>
-                  <Th>Retrieved</Th>
+                  <Th>Retrieved (WAT)</Th>
                 </tr>
               </thead>
               <tbody>
@@ -265,7 +265,7 @@ export async function SeriesScreen({
                     <Td className="whitespace-nowrap">{periodText(o.period, s.cadence)}</Td>
                     <Td align="right">{quoted(o.value, s)}</Td>
                     <Td align="right">{o.revision}</Td>
-                    <Td className="whitespace-nowrap">{formatDate(o.retrievedOn)}</Td>
+                    <Td className="whitespace-nowrap">{formatTimestamp(o.retrievedAt)}</Td>
                   </tr>
                 ))}
               </tbody>
