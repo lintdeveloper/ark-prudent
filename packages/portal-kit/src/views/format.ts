@@ -27,6 +27,24 @@ export function formatDate(iso: string | null | undefined): string {
   return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`;
 }
 
+/** A source timestamp shown in Nigeria time, with the timezone made explicit. */
+export function formatTimestamp(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  const formatted = new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Africa/Lagos',
+  }).format(date);
+  return `${formatted} WAT`;
+}
+
 /** "26 Dec", for dates inside the current year's lists. */
 export function shortDate(iso: string): string {
   const [, m, d] = iso.slice(0, 10).split('-');
