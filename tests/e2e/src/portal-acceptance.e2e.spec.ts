@@ -258,9 +258,10 @@ describe('ARK-28: the investor sees their own book and nothing else', () => {
     for (const path of [`/transactions/${meridian}`, `/transactions/${meridian}?tab=reports`]) {
       const res = await page(INVESTOR, investor, path);
       expect(res.status, path).toBe(404);
-      // The portal's own page, worded the same whether the record is missing or someone else's.
-      expect(text(res.html), path).toContain("We couldn't find that page");
-      expect(text(res.html), path).toContain("It may not exist, or it isn't shared with you.");
+      // The portal's own page, worded the same whether the record is missing or someone else's. A
+      // not-found response carries its content in the React payload, so read the response, not text().
+      expect(res.html, path).toContain('It may not exist, or it isn');
+      expect(res.html, path).toContain('Back to the dashboard');
       expect(res.html, path).not.toContain('This page could not be found');
       expect(res.html, path).not.toContain('TX-MERIDIAN-LITHIUM');
       expect(res.html, path).not.toContain('Meridian Minerals');
@@ -323,7 +324,8 @@ describe('ARK-29: the investee sees only their own financing, and may change onl
     ]) {
       const res = await page(INVESTEE, investee, path);
       expect(res.status, path).toBe(404);
-      expect(text(res.html), path).toContain("We couldn't find that page");
+      expect(res.html, path).toContain('It may not exist, or it isn');
+      expect(res.html, path).not.toContain('This page could not be found');
     }
   });
 
