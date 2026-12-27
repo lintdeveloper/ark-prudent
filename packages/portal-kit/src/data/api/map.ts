@@ -429,7 +429,7 @@ export function marketView(m: TransactionMarket): MarketView | MarketUnavailable
     source: price.source.name,
     sourceUrl: price.source.url,
     period: monthOf(price.observation.period),
-    fetchedOn: day(price.observation.retrievedAt),
+    fetchedAt: price.observation.retrievedAt,
     freshness: price.freshness.status,
     verifiedValue: m.markToMarket,
     coverPct: m.coverRatioBps === null ? null : Math.round(m.coverRatioBps / 100),
