@@ -143,7 +143,7 @@ function SeriesList({ items }: { items: SeriesView[] }) {
           >
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="text-label-base-medium text-surface-bold">{s.description}</span>
-              <span className="truncate text-body-sm-normal text-surface-subtle">
+              <span className="text-body-sm-normal text-surface-subtle">
                 {s.source.name} · {s.cadence}
                 {s.latest
                   ? ` · ${quoted(s.latest.value, s)} for ${periodText(s.latest.period, s.cadence)} · retrieved ${formatTimestamp(s.latest.retrievedAt)}`
