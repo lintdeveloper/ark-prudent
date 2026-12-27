@@ -6,7 +6,7 @@
 | ------- | ------------------------- | --------------------------------------------- |
 | Node.js | 24 (`.nvmrc`)             | `engine-strict` is on                         |
 | pnpm    | 11.1.1 (`packageManager`) | `corepack enable` installs the pinned version |
-| Docker  | with Compose v2           | Only for PostgreSQL                           |
+| Docker  | with Compose v2           | PostgreSQL, Mailpit and an S3 mock            |
 
 ## First run
 
@@ -43,15 +43,15 @@ pnpm dev
 
 Open one terminal per service you want. Each command builds the shared packages that service needs, then starts **only** that service with hot reload. Stop it with Ctrl+C.
 
-| Service                 | Command             | Where                                                           | Needs                          |
-| ----------------------- | ------------------- | --------------------------------------------------------------- | ------------------------------ |
-| API (prudent-platform)  | `pnpm dev:api`      | http://localhost:3100/health/ready · http://localhost:3100/docs | Postgres (`pnpm infra:up`)     |
-| Worker (prudent-worker) | `pnpm dev:worker`   | no web page; logs `outbox relay started`                        | Postgres                       |
-| Admin portal            | `pnpm dev:admin`    | http://localhost:3101                                           | the API, to show "Operational" |
-| Investor portal         | `pnpm dev:investor` | http://localhost:3102                                           | the API                        |
-| Investee portal         | `pnpm dev:investee` | http://localhost:3103                                           | the API                        |
+| Service                 | Command             | Where                                                           | Needs                      |
+| ----------------------- | ------------------- | --------------------------------------------------------------- | -------------------------- |
+| API (prudent-platform)  | `pnpm dev:api`      | http://localhost:3100/health/ready · http://localhost:3100/docs | Postgres (`pnpm infra:up`) |
+| Worker (prudent-worker) | `pnpm dev:worker`   | no web page; logs `outbox relay started`                        | Postgres                   |
+| Admin portal            | `pnpm dev:admin`    | http://localhost:3101                                           | the API, to sign in        |
+| Investor portal         | `pnpm dev:investor` | http://localhost:3102                                           | the API                    |
+| Investee portal         | `pnpm dev:investee` | http://localhost:3103                                           | the API                    |
 
-A portal started without the API still loads, and shows the platform as unreachable. That is the portal reporting correctly, not a fault.
+Every portal page after sign-in reads through the API, so start the API first.
 
 `pnpm --filter <app> dev` also works, but it does **not** build the shared packages first, so use it only after a `pnpm build`.
 

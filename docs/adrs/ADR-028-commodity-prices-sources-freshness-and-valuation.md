@@ -1,6 +1,6 @@
 # ADR-028: Commodity prices come from named public sources, carry their origin and freshness on every value, and value each transaction's verified stock
 
-**Status:** Accepted — built in S1/session-12 and merged to develop (PR #7); portal screen S1/session-31; not deployed yet
+**Status:** Accepted — built in S1/session-12 and merged to develop (PR #7); portal screen S1/session-31; running in the assessment demo, not in production
 **Date:** 2026-12-25 · **Session:** S1/session-12
 **Supersedes / amends:** — Builds on ADR-024 (money as kobo strings), ADR-023 (record-level access)
 and ADR-027 (the verified volume comes from the latest published report).
@@ -115,10 +115,11 @@ benchmark_at_start`; the response shows both benchmark points and the change, an
 
 - Prices, sources, timestamps, freshness, origin, history, margins, exposure and sensitivity are all
   available from the API with their provenance.
-- **Deliberately not built**: the adverse-price **alert** (the alert schema requires a monitoring
-  report as its origin, and the worker would need to raise alerts across tenants; it is a follow-up
-  that needs its own decision); a second commodity source; portal screens (a later session);
-  configurable sensitivity steps.
+- **Deliberately not built** at the time: the adverse-price **alert** (the alert schema requires a
+  monitoring report as its origin, and the worker would need to raise alerts across tenants; it is a
+  follow-up that needs its own decision); a second commodity source; portal screens (a later session);
+  configurable sensitivity steps. _Since built:_ the adverse-price alert (ADR-032) and the market
+  screens (S1/session-31). Still not built: a second commodity source and configurable steps.
 - Sesame is simulated in this release and labelled as such everywhere; a keyed AFEX or NCX feed would
   replace it with a new market series, not a code change.
 - Snapshots age: on a deployment with no network, the recorded prices become `stale` after their

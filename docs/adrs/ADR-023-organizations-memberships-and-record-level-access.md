@@ -1,6 +1,6 @@
 # ADR-023: Organizations, memberships and record-level access inside a tenant
 
-**Status:** Accepted — built in S1/session-5, amended in S1/session-7, accepted by the owner in S1/session-9; merged to develop, not deployed yet; amended by ADR-032, ADR-033 and ADR-036
+**Status:** Accepted — built in S1/session-5, amended in S1/session-7, accepted by the owner in S1/session-9; running in the assessment demo, not in production; amended by ADR-032, ADR-033 and ADR-036
 **Amended by ADR-032:** memberships can be suspended, reactivated, ended and change role, guarded by the database.
 **Amended by ADR-033:** a grant records how it ended (`end_kind`); a grant ended by closing the transaction leaves its investor read-only sight of it. "Ending investor access" below still holds; the visibility rule gains that one clause.
 **Amended by ADR-036:** with a tenant but no organization in scope, `organizations` and `audit_events` admit nothing (the `prudent_current_org() IS NULL` fallback is removed).

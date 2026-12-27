@@ -1,6 +1,6 @@
 # ADR-042: The audit trail is exported as a file an auditor verifies offline, with keys the auditor supplies
 
-**Status:** Accepted — built in S1/session-44; not deployed
+**Status:** Accepted — built in S1/session-44; running in the assessment demo, not in production
 **Date:** 2026-12-26 · **Session:** S1/session-44
 **Supersedes / amends:** amends ADR-039 (verification no longer happens only inside our API; the seal
 format and keys are unchanged)

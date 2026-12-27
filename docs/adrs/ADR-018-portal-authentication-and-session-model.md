@@ -1,6 +1,6 @@
 # ADR-018: Portal authentication, invitations and the session model
 
-**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28 (#80); transactions complete S1/session-29 (#81); organisations and team S1/session-30 (#82); market exposure and the audit trail S1/session-31 (#83); demo credentials S1/session-32 (#84); lists paged and the portals' acceptance proven S1/session-33; not deployed
+**Status:** Accepted — API S1/session-6; portals S1/session-22 (#64); on the API S1/session-24 (#68); sample book retired S1/session-25 (#77); reports complete S1/session-26 (#78); alerts and recommendations S1/session-27 (#79); milestones S1/session-28 (#80); transactions complete S1/session-29 (#81); organisations and team S1/session-30 (#82); market exposure and the audit trail S1/session-31 (#83); demo credentials S1/session-32 (#84); lists paged and the portals' acceptance proven S1/session-33; running in the assessment demo, not in production
 **Date:** 2026-12-24 · **Session:** S1/session-1, decision S1/session-6
 **Supersedes / amends:** replaces the S1/session-6 Auth0 draft of this ADR. Paired with ADR-013, which
 chooses Better Auth and fixes session lifetimes, passwords and rate limits.
@@ -381,7 +381,7 @@ A Prudent admin suspends Investor A's membership.
 
 ## Consequences
 
-- One session design for all three portals. A shared package, `packages/portal-auth`, provides the
+- One session design for all three portals. A shared package, `packages/portal-auth` (built as `packages/portal-kit/src/auth/`), provides the
   cookie, the admission check and the form handling.
 - Revocation is immediate, because the API looks the session up on every call (ADR-013 §3).
 - There is no development-only shortcut in the portals: they sign in the same way in development, in
@@ -391,7 +391,7 @@ A Prudent admin suspends Investor A's membership.
 
 ## Verification
 
-**Unit tests (`packages/portal-auth`):**
+**Unit tests (`packages/portal-kit/src/auth/`):**
 
 - Cookie encryption round-trips. A tampered cookie gives a redirect, not an error.
 - `returnTo` accepts relative paths only.

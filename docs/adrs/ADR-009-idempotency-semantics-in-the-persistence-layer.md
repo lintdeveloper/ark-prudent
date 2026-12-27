@@ -1,6 +1,6 @@
 # ADR-009: Idempotency semantics in the persistence layer
 
-**Status:** Accepted — persistence layer S1/session-1; business-reference writes S1/session-5; `Idempotency-Key` on the five money writes S1/session-34 (ARK-36); not deployed
+**Status:** Accepted — persistence layer S1/session-1; business-reference writes S1/session-5; `Idempotency-Key` on the five money writes S1/session-34 (ARK-36); running in the assessment demo, not in production
 **Date:** 2026-12-24 · **Sessions:** S1/session-1, S1/session-5, S1/session-34
 
 ## Context

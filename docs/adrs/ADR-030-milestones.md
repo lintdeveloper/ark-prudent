@@ -1,6 +1,6 @@
 # ADR-030: Milestones are agreed targets, met only by verified facts
 
-**Status:** Accepted — built in S1/session-14 and merged to develop (PR #9); met-by-data not cancellable and portal screens S1/session-28; not deployed yet; amended by ADR-031
+**Status:** Accepted — built in S1/session-14 and merged to develop (PR #9); met-by-data not cancellable and portal screens S1/session-28; running in the assessment demo, not in production; amended by ADR-031
 **Amended by:** [ADR-031](ADR-031-organizations-and-transaction-amendments.md): a transaction's term can no longer move
 under an open milestone, so the "left out of term by a later change" case in §Consequences no longer arises.
 **Date:** 2026-12-25 · **Session:** S1/session-14

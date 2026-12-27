@@ -1,6 +1,6 @@
 # ADR-027: Risk alerts are raised by published reports, followed report by report, and resolved only by a person; recommendations name who acts and by when
 
-**Status:** Accepted — built in S1/session-11 and merged to develop (PR #6); portal screens S1/session-27; not deployed yet; amended by ADR-032; amended by ADR-041 (alert emails)
+**Status:** Accepted — built in S1/session-11 and merged to develop (PR #6); portal screens S1/session-27; running in the assessment demo, not in production; amended by ADR-032; amended by ADR-041 (alert emails)
 **Amended by ADR-041:** "Notifications (email) when an alert is raised" (§Deferred by design) is
 built: opted-in people whose organization can read the alert get one email when it is raised. The
 other notifications listed there (escalation, reminders) remain deferred.

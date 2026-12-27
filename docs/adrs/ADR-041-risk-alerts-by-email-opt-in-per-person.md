@@ -1,6 +1,6 @@
 # ADR-041: Risk alerts by email, opt-in per person, to exactly the people who may read the alert
 
-**Status:** Accepted — built in S1/session-42 (ARK-37); email only, no webhook; not deployed
+**Status:** Accepted — built in S1/session-42 (ARK-37); email only, no webhook; running in the assessment demo, not in production
 **Date:** 2026-12-26 · **Session:** S1/session-42
 **Supersedes / amends:** amends ADR-027 (§Deferred by design, "Notifications (email) when an alert
 is raised"): an alert raised by any of its four sources (ADR-032) now emails the people who asked
