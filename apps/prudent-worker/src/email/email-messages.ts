@@ -59,7 +59,7 @@ export function buildAlertEmail(p: AlertEmailRequestedPayload): EmailMessage {
   return {
     to: p.to,
     subject: `Risk alert (${p.severity}) on ${p.transactionReference}`,
-    text: `Hello ${p.displayName},\n\n${what}\n\nOpen the alert:\n${p.link}\n\n${why}\n${p.settingsLink}\n`,
-    html: `<p>Hello ${escape(p.displayName)},</p><p>${escape(what)}</p><p><a href="${escape(p.link)}">Open the alert</a></p><p>${escape(why)} <a href="${escape(p.settingsLink)}">Notifications</a></p>`,
+    text: `Hello ${p.displayName},\n\n${what}\n\nOpen the alert:\n${p.alertLink}\n\n${why}\n${p.settingsLink}\n`,
+    html: `<p>Hello ${escape(p.displayName)},</p><p>${escape(what)}</p><p><a href="${escape(p.alertLink)}">Open the alert</a></p><p>${escape(why)} <a href="${escape(p.settingsLink)}">Notifications</a></p>`,
   };
 }

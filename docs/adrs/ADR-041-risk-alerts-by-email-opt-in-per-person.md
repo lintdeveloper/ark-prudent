@@ -55,7 +55,10 @@ for it. Builds on ADR-008 (outbox, inbox), ADR-023 (record-level access) and ADR
    when it was raised, a link to the alert on **the recipient's own portal** (`PORTAL_URL_*` by
    organization type) and a link to the Notifications page to turn it off. No amounts, volumes,
    prices, deviations, titles or details: those stay behind the sign-in. The link is not a credential,
-   so, unlike an invitation's, it is kept on the stored event.
+   so, unlike an invitation's, it is kept on the stored event, including a dead one, so a parked
+   alert email can be replayed. That is why the field is `alertLink`: the outbox strips `link` from
+   a dead event, because there it carries a credential. The recipient is re-checked as exactly one
+   address when the worker reads the event, not trusted from the row.
 6. **Only raising sends.** Observations, clearing, re-opening and resolving do not email.
 
 ## Alternatives
@@ -79,6 +82,9 @@ for it. Builds on ADR-008 (outbox, inbox), ADR-023 (record-level access) and ADR
   Investor B or Horizon, whatever they chose.
 - The raising transaction does a little more work (one definer call, and one read per opted-in
   organization). With nobody opted in it is one query.
+- The emails are queued inside the raising transaction, so an error while fanning out (reading the
+  alert under a recipient's scope, or writing the outbox) rolls the alert back too. That is the
+  price of "no alert, no email, and no email without its alert"; nothing in the fan-out reads input.
 - Preference changes are not in the audit trail: a personal delivery choice is not a record of the
   monitoring workflow.
 - **Deliberately not built:**

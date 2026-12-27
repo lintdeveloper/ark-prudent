@@ -122,10 +122,10 @@ describe('AlertEmailNotifier (ADR-041)', () => {
       severity: 'high',
       transactionReference: 'TX-ALPHA-SESAME',
       raisedAt: '2026-12-27T09:00:00.000Z',
-      link: `https://admin.example.com/alerts/${ALERT}`,
+      alertLink: `https://admin.example.com/alerts/${ALERT}`,
       settingsLink: 'https://admin.example.com/notifications',
     });
-    expect(events[1]!.payload.link).toBe(`https://investor.example.com/alerts/${ALERT}`);
+    expect(events[1]!.payload.alertLink).toBe(`https://investor.example.com/alerts/${ALERT}`);
   });
 
   it('never asks a suspended organization: it reads nothing, so it is skipped before the alert is read', async () => {

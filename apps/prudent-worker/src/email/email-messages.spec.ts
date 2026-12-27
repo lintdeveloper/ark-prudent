@@ -40,7 +40,7 @@ describe('buildAlertEmail (ADR-041)', () => {
     severity: 'high' as const,
     transactionReference: 'TX-ALPHA-SESAME',
     raisedAt: '2026-12-27T09:00:00.000Z',
-    link: 'https://investor.example.com/alerts/018f4be0-0000-7000-8000-000000000001',
+    alertLink: 'https://investor.example.com/alerts/018f4be0-0000-7000-8000-000000000001',
     settingsLink: 'https://investor.example.com/notifications',
   };
 
@@ -50,7 +50,7 @@ describe('buildAlertEmail (ADR-041)', () => {
     expect(m.subject).toBe('Risk alert (high) on TX-ALPHA-SESAME');
     expect(m.text).toContain('high-severity risk alert (procurement shortfall)');
     expect(m.text).toContain('27 Dec 2026, 10:00 WAT');
-    expect(m.text).toContain(alert.link);
+    expect(m.text).toContain(alert.alertLink);
     expect(m.text).toContain(alert.settingsLink);
     expect(m.html).toContain('Ada &lt;b&gt;');
     expect(m.html).not.toContain('<b>');

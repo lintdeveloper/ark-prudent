@@ -190,15 +190,20 @@ export type UpdateNotificationPreferencesRequest = z.infer<typeof UpdateNotifica
 export const ALERT_EMAIL_EVENT_TYPE = 'alert.email_requested';
 
 export const AlertEmailRequestedPayloadSchema = z.object({
-  to: z.string(),
+  /** One address. Re-checked here, not trusted from the row: nodemailer reads "a, b" as two recipients. */
+  to: z.email().max(254),
   displayName: z.string(),
   alertId: z.uuid(),
   rule: z.enum(ALERT_RULES),
   severity: z.enum(ALERT_SEVERITIES),
   transactionReference: z.string(),
   raisedAt: TimestampSchema,
-  /** The alert on the recipient's portal. Not a credential: it opens only after sign-in. */
-  link: z.url(),
+  /**
+   * The alert on the recipient's portal. Not a credential: it opens only after sign-in. Deliberately
+   * not named `link`, which the outbox strips from a dead event because there it IS a credential
+   * (invitations, resets): stripped, a parked alert email could never be replayed.
+   */
+  alertLink: z.url(),
   /** Where the recipient turns these emails off. */
   settingsLink: z.url(),
 });

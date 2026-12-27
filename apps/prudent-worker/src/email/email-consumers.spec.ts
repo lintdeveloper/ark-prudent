@@ -21,7 +21,7 @@ const alertPayload = {
   severity: 'medium',
   transactionReference: 'TX-ALPHA-SESAME',
   raisedAt: '2026-12-27T09:00:00.000Z',
-  link: 'https://admin.example.com/alerts/018f4be0-0000-7000-8000-000000000001',
+  alertLink: 'https://admin.example.com/alerts/018f4be0-0000-7000-8000-000000000001',
   settingsLink: 'https://admin.example.com/notifications',
 };
 
@@ -39,11 +39,25 @@ describe('emailConsumers', () => {
     expect((tx as unknown as { $executeRaw: ReturnType<typeof vi.fn> }).$executeRaw).not.toHaveBeenCalled();
   });
 
+  it('refuses a recipient that is not exactly one address: nodemailer would send "a, b" to both', async () => {
+    const send = vi.fn(() => Promise.resolve());
+    const [alert] = emailConsumers({ send }).filter((c) => c.eventType === 'alert.email_requested');
+    for (const to of [
+      'ada@example.com, eve@example.net',
+      'ada@example.com\nBcc: eve@example.net',
+      'not-an-address',
+    ])
+      await expect(
+        alert!.handle(envelope('alert.email_requested', { ...alertPayload, to }), {} as Tx),
+      ).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('refuses a payload that is not an alert email, so nothing half-formed is sent', async () => {
     const send = vi.fn(() => Promise.resolve());
     const [alert] = emailConsumers({ send }).filter((c) => c.eventType === 'alert.email_requested');
     await expect(
-      alert!.handle(envelope('alert.email_requested', { ...alertPayload, link: undefined }), {} as Tx),
+      alert!.handle(envelope('alert.email_requested', { ...alertPayload, alertLink: undefined }), {} as Tx),
     ).rejects.toThrow();
     expect(send).not.toHaveBeenCalled();
   });

@@ -89,7 +89,7 @@ export class AlertEmailNotifier {
           severity: alert.severity,
           transactionReference: alert.transactionReference,
           raisedAt: alert.raisedAt,
-          link: `${portal}/alerts/${alertId}`,
+          alertLink: `${portal}/alerts/${alertId}`,
           settingsLink: `${portal}/notifications`,
         };
         await enqueueOutboxEvent(tx, {
