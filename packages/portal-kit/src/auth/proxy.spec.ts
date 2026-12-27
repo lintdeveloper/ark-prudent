@@ -77,5 +77,7 @@ describe('servesItsOwnPolicy', () => {
     expect(servesItsOwnPolicy('/reports/r1/evidence')).toBe(false);
     expect(servesItsOwnPolicy('/reports/r1/evidence/e1/x')).toBe(false);
     expect(servesItsOwnPolicy('/sign-in')).toBe(false);
+    expect(servesItsOwnPolicy('/audit/export')).toBe(true);
+    expect(servesItsOwnPolicy('/audit')).toBe(false);
   });
 });
