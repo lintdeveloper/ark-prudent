@@ -1,6 +1,6 @@
 import { Card, MoneyText, StatusText, SummaryList } from '@ark-prudent/ui';
 import type { MarketUnavailableView, MarketView, TransactionDetail } from '../data/types.js';
-import { formatDate, shortDate } from './format.js';
+import { formatDate, formatTimestamp, shortDate } from './format.js';
 import { ProgressBar, Ref, TextLink } from './primitives.js';
 
 export function TransactionFacts({ tx }: { tx: TransactionDetail }) {
@@ -151,7 +151,7 @@ export function MarketCard({ market }: { market: MarketView | MarketUnavailableV
           </a>
         </div>
         <p className="text-label-xs-normal text-surface-subtle">
-          {`Retrieved ${formatDate(market.fetchedOn)}.`}
+          {`Retrieved ${formatTimestamp(market.fetchedAt)}.`}
           {origin ? ` ${market.basisNote}` : null}
         </p>
       </div>

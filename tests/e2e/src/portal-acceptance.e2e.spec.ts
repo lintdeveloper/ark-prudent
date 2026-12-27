@@ -277,7 +277,7 @@ describe('ARK-28: the investor sees their own book and nothing else', () => {
     // Assessment §4 and A9: sesame has no free feed, and the transaction page says its price is simulated.
     expect((api.body as { price: { origin: string } }).price.origin).toBe('simulated');
     expect(shown).toContain('Simulated');
-    expect(shown).toMatch(/Retrieved \d{1,2} \w{3} \d{4}\./);
+    expect(shown).toMatch(/Retrieved \d{1,2} \w{3} \d{4}, \d{2}:\d{2}:\d{2} WAT\./);
   });
 });
 
