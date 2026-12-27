@@ -109,6 +109,7 @@ function TermFields({ terms, lockedHint }: { terms?: TransactionDetail['terms'];
           type="date"
           defaultValue={terms?.maturityDate}
           required
+          data-min-from="startDate"
         />
       </div>
       <TextField

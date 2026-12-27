@@ -384,7 +384,14 @@ function ReportContentFields({ report }: { report: ReportView }) {
           defaultValue={report.period.from}
           required
         />
-        <TextField label="Period to" name="periodEnd" type="date" defaultValue={report.period.to} required />
+        <TextField
+          label="Period to"
+          name="periodEnd"
+          type="date"
+          defaultValue={report.period.to}
+          required
+          data-min-from="periodStart"
+        />
       </div>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1.5 text-label-sm-medium text-surface-bold">Site visits</legend>

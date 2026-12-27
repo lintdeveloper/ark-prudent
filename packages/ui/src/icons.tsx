@@ -9,6 +9,7 @@ import { ClockCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ClockC
 import { ChartPieSliceIcon } from '@phosphor-icons/react/dist/ssr/ChartPieSlice';
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/ssr/SidebarSimple';
 import { ListIcon } from '@phosphor-icons/react/dist/ssr/List';
+import { CaretDownIcon } from '@phosphor-icons/react/dist/ssr/CaretDown';
 import { CaretRightIcon } from '@phosphor-icons/react/dist/ssr/CaretRight';
 import { CaretUpDownIcon } from '@phosphor-icons/react/dist/ssr/CaretUpDown';
 import { CopyIcon } from '@phosphor-icons/react/dist/ssr/Copy';
@@ -66,6 +67,7 @@ export const IconPortfolio = ChartPieSliceIcon as Icon;
 export const IconSidebar = SidebarSimpleIcon as Icon;
 export const IconMenu = ListIcon as Icon;
 export const IconCaretRight = CaretRightIcon as Icon;
+export const IconCaretDown = CaretDownIcon as Icon;
 export const IconCaretUpDown = CaretUpDownIcon as Icon;
 export const IconCopy = CopyIcon as Icon;
 export const IconCheck = CheckIcon as Icon;

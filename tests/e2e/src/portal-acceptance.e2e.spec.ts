@@ -258,6 +258,10 @@ describe('ARK-28: the investor sees their own book and nothing else', () => {
     for (const path of [`/transactions/${meridian}`, `/transactions/${meridian}?tab=reports`]) {
       const res = await page(INVESTOR, investor, path);
       expect(res.status, path).toBe(404);
+      // The portal's own page, worded the same whether the record is missing or someone else's.
+      expect(text(res.html), path).toContain("We couldn't find that page");
+      expect(text(res.html), path).toContain("It may not exist, or it isn't shared with you.");
+      expect(res.html, path).not.toContain('This page could not be found');
       expect(res.html, path).not.toContain('TX-MERIDIAN-LITHIUM');
       expect(res.html, path).not.toContain('Meridian Minerals');
       expect(res.html, path).not.toContain('Lithium');
@@ -311,8 +315,16 @@ describe('ARK-29: the investee sees only their own financing, and may change onl
       'Simulated',
     );
     // Another investee's transaction is not found; the book-wide screens do not exist here.
-    for (const path of [`/transactions/${tx('TX-HORIZON-SOYBEANS')}`, '/market', '/organizations', '/audit'])
-      expect((await page(INVESTEE, investee, path)).status, path).toBe(404);
+    for (const path of [
+      `/transactions/${tx('TX-HORIZON-SOYBEANS')}`,
+      '/market',
+      '/organizations',
+      '/audit',
+    ]) {
+      const res = await page(INVESTEE, investee, path);
+      expect(res.status, path).toBe(404);
+      expect(text(res.html), path).toContain("We couldn't find that page");
+    }
   });
 
   it('updates its contact details through the page, and the form offers nothing else', async () => {

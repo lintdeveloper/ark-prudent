@@ -10,9 +10,17 @@ import {
   cx,
 } from '@ark-prudent/ui';
 import NextLink from 'next/link.js';
-import { usePathname } from 'next/navigation.js';
+import { usePathname, useSearchParams } from 'next/navigation.js';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { SIDEBAR_COOKIE } from '../lib/constants.js';
+import {
+  type FieldLike,
+  followingMin,
+  memoryKey,
+  parseRemembered,
+  restore,
+  snapshot,
+} from './form-memory.js';
 
 // next/link is CommonJS: imported from an ES module, its component sits on `.default`.
 const Link = NextLink.default;
@@ -291,4 +299,90 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
       </span>
     </button>
   );
+}
+
+type FormControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+const controlsOf = (form: HTMLFormElement): FormControl[] =>
+  Array.from(form.elements).filter(
+    (el): el is FormControl =>
+      el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement,
+  );
+
+const backOf = (form: HTMLFormElement): string | undefined => {
+  const back = form.elements.namedItem('back');
+  return back instanceof HTMLInputElement && back.value ? back.value : undefined;
+};
+
+/** A date input marked `data-min-from="<field>"` cannot be set before that field's date. */
+function followDates(form: HTMLFormElement) {
+  for (const el of form.querySelectorAll<HTMLInputElement>('input[data-min-from]')) {
+    const from = form.elements.namedItem(el.dataset.minFrom ?? '');
+    el.min = (from instanceof HTMLInputElement && followingMin(from.value)) || '';
+  }
+}
+
+/**
+ * Mounted once in the member shell. It keeps a form's fields as it is submitted and puts them back
+ * when the action refuses it and the page returns with `?error=` (form-memory.ts), and keeps an end
+ * date from being picked before its start. Both are conveniences over rules the server enforces.
+ */
+export function FormMemory() {
+  const pathname = usePathname();
+  const error = useSearchParams().get('error');
+
+  useEffect(() => {
+    const onSubmit = (e: Event) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      const back = backOf(form);
+      if (!back) return;
+      try {
+        const kept = snapshot(back, controlsOf(form) as FieldLike[], Date.now());
+        sessionStorage.setItem(memoryKey(back), JSON.stringify(kept));
+      } catch {
+        // Storage full or blocked: the form simply is not kept, as before.
+      }
+    };
+    const onEdit = (e: Event) => {
+      const form = (e.target as FormControl | null)?.form;
+      if (form) followDates(form);
+    };
+    document.addEventListener('submit', onSubmit, true);
+    document.addEventListener('input', onEdit, true);
+    document.addEventListener('change', onEdit, true);
+    return () => {
+      document.removeEventListener('submit', onSubmit, true);
+      document.removeEventListener('input', onEdit, true);
+      document.removeEventListener('change', onEdit, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    const key = memoryKey(pathname);
+    let raw: string | null;
+    try {
+      raw = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
+    } catch {
+      return;
+    }
+    const kept = error ? parseRemembered(raw, pathname, Date.now()) : undefined;
+    const apply = () => {
+      for (const form of Array.from(document.forms)) {
+        if (kept && backOf(form)?.split('?')[0] === pathname) restore(kept, controlsOf(form) as FieldLike[]);
+        followDates(form);
+      }
+    };
+    apply();
+    // React resets a form once its action settles; fill it again after that, should it land later.
+    const frame = requestAnimationFrame(apply);
+    const late = window.setTimeout(apply, 150);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(late);
+    };
+  }, [pathname, error]);
+
+  return null;
 }

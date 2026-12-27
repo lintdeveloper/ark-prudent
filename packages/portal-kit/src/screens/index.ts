@@ -28,3 +28,4 @@ export {
 } from './reports.js';
 export type { PortalActions } from './shared.js';
 export { TransactionScreen, TransactionsScreen } from './transactions.js';
+export { NotFoundScreen } from './not-found.js';
