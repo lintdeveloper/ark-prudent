@@ -47,7 +47,8 @@ module.exports = {
         dependencyTypesNot: ['type-only', 'core'],
         // The contracts package by path once built, or by its bare name where CI cruises before the
         // build and the import is left unresolved.
-        pathNot: '^packages/database/src/(audit-export|audit-trail|audit-seal)\\.ts$|^packages/contracts/|^@ark-prudent/contracts$',
+        pathNot:
+          '^packages/database/src/(audit-export|audit-trail|audit-seal)\\.ts$|^packages/contracts/|^@ark-prudent/contracts$',
       },
     },
     {
