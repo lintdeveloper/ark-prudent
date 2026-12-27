@@ -62,3 +62,20 @@ export function deployedSmtpUrlIssue(url: string): string | null {
   if (parsed.protocol === 'smtp:' && parsed.searchParams.get('requireTLS') === 'true') return null;
   return 'must be smtps:// or smtp:// with requireTLS=true in staging and production';
 }
+
+/**
+ * Where traces and metrics are sent (OTLP over HTTP, ADR-017). Deployed, the telemetry leaves the
+ * host, so it must be https; and it must not carry credentials in the URL, where every tool that
+ * prints an endpoint would print them too: a collector's key goes in OTEL_EXPORTER_OTLP_HEADERS.
+ */
+export function deployedOtlpEndpointIssue(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return 'is not a valid URL';
+  }
+  if (parsed.username || parsed.password)
+    return 'must not carry credentials; put them in OTEL_EXPORTER_OTLP_HEADERS';
+  return httpsUrlIssue(url);
+}

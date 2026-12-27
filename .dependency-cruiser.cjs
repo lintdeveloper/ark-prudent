@@ -3,7 +3,8 @@
  * in a document is not a boundary.
  * @type {import('dependency-cruiser').IConfiguration}
  */
-const BACKEND = '^(apps/(prudent-platform|prudent-worker)|packages/(contracts|validation|auth|database))/';
+const BACKEND =
+  '^(apps/(prudent-platform|prudent-worker)|packages/(contracts|validation|auth|database|telemetry))/';
 const DOMAIN = '^apps/prudent-platform/src/(domain|modules/[^/]+/domain)/';
 const FRONTEND_ONLY = '^packages/(ui|api-client|portal-kit)/|node_modules/(react|react-dom|next)/';
 
