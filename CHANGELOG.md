@@ -74,6 +74,18 @@ is released yet.
   - Exit 2 means it could not be checked: the file was cut short or is not an export, or no key
     was passed.
   - Only keys the auditor passes are trusted. The keys listed in the file are reported, never used.
+- **Fixed in review, before merge.**
+  - A `__proto__` key added to a sealed record's payload still verified: the verifier hashed the
+    schema's copy of the payload, which drops that key. It now hashes the payload as parsed, as
+    the online check does.
+  - A file with its seals removed (and its `end` line adjusted) still said VERIFIED. It is now
+    exit 2 "not fully verified" unless every record but the export's own is sealed, or at most
+    `--max-unsealed N` follow the last seal; the verifier says to compare the last seal with a copy
+    Prudent gave you earlier.
+  - The header's `exportedAt` is now checked against the export's own record, and every time in
+    the file must be written exactly as `toISOString()` writes it.
+  - The export no longer holds the tenant's chain-head lock while it reads: its own record commits
+    first, then the closed range is read a page at a time, each in its own short transaction.
 - **Added: Download export on the admin portal's audit page**, with a note on how to verify it.
   It is a form post, checked as coming from the portal.
 - **Docs.** ADR-042 is new and amends ADR-039. The register, the API overview and the security

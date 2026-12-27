@@ -31,18 +31,21 @@ offline export as an open gap.
 - **Why a POST.** The export writes: it appends an `audit.exported` record to the trail, holding
   `byUserId`, `format` and `version`. A GET with a side effect could be set off by a link from
   another site. The portal's form post is checked as coming from the portal (§4).
-- **A consistent cut.** The `audit.exported` record is appended first, in the same transaction that
-  reads the trail. That append holds the tenant's chain-head lock until commit (ADR-010), so no
-  record can be added behind it. The file therefore ends at its own record, and its own record is
-  its last line of trail.
-- **Reads.** Seals are read before records, for the reason in ADR-039. Records are read 1,000 at a
-  time by `seq` (`readAuditTrailPage`).
-- **Built in memory, then sent.** The file is assembled before the transaction commits and sent
-  after. It is not streamed from inside the transaction, because streaming would hold the tenant's
-  head lock, and so every write the tenant makes, for as long as the slowest client takes to
-  download. The cost is memory proportional to the trail: about 0.5 KB a record, so about 5 MB for
-  10,000 records. Streaming from a `REPEATABLE READ` snapshot would remove it and is the change to
-  make if a tenant's trail grows into the hundreds of thousands.
+- **Its own record first, committed on its own.** The `audit.exported` record is appended in a
+  short transaction of its own, which commits before anything is read. The tenant's chain-head
+  lock (ADR-010) is held for that one append, never while the file is assembled, so the tenant's
+  audited writes carry on during an export.
+- **Then a closed range, a page at a time.** Seals, then records with `seq <= own.seq`, are read
+  1,000 at a time (`readAuditTrailPage`), **each page in its own short transaction**, scoped as the
+  caller (RLS, and the administrator check, on every step). The trail is append-only, so that range
+  cannot change between pages; a record written meanwhile has a higher `seq` and is simply not in
+  the file. No transaction grows with the trail, so a long trail does not run into Prisma's 10 s
+  interactive-transaction timeout. The file ends at its own record.
+- **Built in memory, then sent.** The cost is memory proportional to the trail: about 0.5 KB a
+  record, so about 5 MB for 10,000 records. Streaming the pages straight to the response would
+  remove it and is the change to make if a tenant's trail grows into the hundreds of thousands.
+- **Byte-canonical.** Every time in the file is written exactly as `toISOString()` writes it
+  (`YYYY-MM-DDTHH:mm:ss.sssZ`), and the verifier refuses any other spelling of the same instant.
 - **The response.** It is a download, not the ADR-024 envelope, following the evidence-content
   route:
   - `Content-Type: application/x-ndjson; charset=utf-8`;
@@ -83,11 +86,17 @@ The command is `pnpm audit:verify-export <file> --public-key <base64 SPKI> [--pu
 
 - **What it checks, in order:**
   1. every line is well formed, and records come before seals;
-  2. the chain, using `verifyAuditTrail`, the function `GET /v1/audit/verify` uses;
+  2. the chain, using `verifyAuditTrail`, the function `GET /v1/audit/verify` uses. Each record is
+     hashed over its payload **exactly as `JSON.parse` returned it**; the schema only validates.
+     (zod's record schema drops a `__proto__` key that `JSON.parse` keeps as an own key and that
+     the online hash covers, because the API reads jsonb through `JSON.parse` too. Hashing the
+     schema's copy let such a key be added to a sealed record unnoticed; found in review);
   3. every seal, using `verifyAuditSeals`, with **only the keys passed on the command line**;
   4. the `end` line's counts and head, which is what catches a record removed from the end of the
      file;
-  5. that the last record is the export's own `audit.exported` entry, by the user the header names.
+  5. that the last record is the export's own `audit.exported` entry, by the user the header names,
+     written at the `exportedAt` the header names;
+  6. how far the seals reach (below).
 
   The online and the offline check call the same two functions, so they cannot drift apart.
 
@@ -97,11 +106,11 @@ The command is `pnpm audit:verify-export <file> --public-key <base64 SPKI> [--pu
   verifier with an environment that holds only `PATH`.
 - **Exit codes:**
 
-  | Code | Meaning                                                                                                                                                                                                                     |
-  | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | 0    | Verified. It prints `Chain intact through seq N`, `Sealed through seq M at T`, and how many later records are unsealed                                                                                                      |
-  | 1    | Broken. It prints `BROKEN at seq S, line L: <reason>` for the first failure: a record changed, reordered or removed, a seal that does not verify, a seal by a key the auditor did not pass, or an `end` line that disagrees |
-  | 2    | Not checked: bad usage, an unreadable file, a file cut short, not this format or version, or **no key passed**                                                                                                              |
+  | Code | Meaning                                                                                                                                                                                                                                                                                                                              |
+  | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | 0    | Verified: intact, and sealed up to the export's own record, or with at most `--max-unsealed N` records (default 0) after the last seal. It prints `Chain intact through seq N` and `Sealed through seq M at T`                                                                                                                       |
+  | 1    | Broken. It prints `BROKEN at seq S, line L: <reason>` for the first failure: a record changed, reordered or removed, a seal that does not verify, a seal by a key the auditor did not pass, or an `end` line that disagrees                                                                                                          |
+  | 2    | Not checked, or **not fully verified**: bad usage, an unreadable file, a file cut short, not this format or version, **no key passed**, **no seals** on a trail of more than one record, or more records after the last seal than `--max-unsealed` allows (it names the sealed-through seq and how many records nothing vouches for) |
 
 - **The trust model.** A key is trusted only when the auditor passes it. The keys in the header
   are never trusted:
@@ -132,16 +141,24 @@ is a form post to the portal route `POST /audit/export` (`auditExportHandler`).
 - **The note.** The card says how to verify the file and that the public key must be given
   separately.
 
+- **What a seal reaches.** Seals vouch only for records up to the last seal. A file whose LATER
+  seals were removed (and its `end` line adjusted) is indistinguishable, offline, from one whose
+  later seals were never made. So "sealed through seq M" is only as good as M: the verifier never
+  calls a file VERIFIED while more than `--max-unsealed` records follow the last seal, and it tells
+  the auditor to compare that last seal (seq, hash, time) with a copy Prudent published or sent
+  earlier, which is how removed seals are caught.
+
 ## What this does and does not prove
 
-| Question                                                                | The export answers it?                                                                                                                                                                                                                        |
-| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Were sealed records changed after sealing, by anyone, our API included? | **Yes**, offline, given the right public key                                                                                                                                                                                                  |
-| Were records reordered, removed or inserted?                            | **Yes**: the chain breaks, or the `end` line disagrees                                                                                                                                                                                        |
-| Was the file altered or cut short after download?                       | **Yes**: broken (exit 1) or not checked (exit 2)                                                                                                                                                                                              |
-| Are records written **after the last seal** genuine?                    | **No.** They are only as trustworthy as whoever made the file. The verdict says how many there are. Sealing runs every five minutes, so asking for the export a few minutes after the last write leaves only the export's own record unsealed |
-| Was the whole tail after a seal dropped, by someone able to re-export?  | **No**, because a re-made file can end anywhere after the last seal. A later export from the same tenant, or the worker's seal log (ADR-039), shows it                                                                                        |
-| Is the key the auditor passed really Prudent's?                         | Outside this design: it is the out-of-band step above                                                                                                                                                                                         |
+| Question                                                                     | The export answers it?                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Were sealed records changed after sealing, by anyone, our API included?      | **Yes**, offline, given the right public key                                                                                                                                                                                                        |
+| Were records reordered, removed or inserted?                                 | **Yes**: the chain breaks, or the `end` line disagrees                                                                                                                                                                                              |
+| Was the file altered or cut short after download?                            | **Yes**: broken (exit 1) or not checked (exit 2)                                                                                                                                                                                                    |
+| Are records written **after the last seal** genuine?                         | **No.** They are only as trustworthy as whoever made the file. The verdict says how many there are. Sealing runs every five minutes, so asking for the export a few minutes after the last write leaves only the export's own record unsealed       |
+| Were seals removed from the file (or the database), the `end` line adjusted? | **Not as tampering.** The result is "not fully verified" (exit 2), naming how far the remaining seals reach and how many records nothing vouches for. Comparing the last seal with a copy Prudent gave you earlier is what shows seals were removed |
+| Was the whole tail after a seal dropped, by someone able to re-export?       | **No**, because a re-made file can end anywhere after the last seal. A later export from the same tenant, or the worker's seal log (ADR-039), shows it                                                                                              |
+| Is the key the auditor passed really Prudent's?                              | Outside this design: it is the out-of-band step above                                                                                                                                                                                               |
 
 ## Alternatives
 
@@ -157,8 +174,10 @@ is a form post to the portal route `POST /audit/export` (`auditExportHandler`).
   failure this ADR is meant to avoid. The header names the algorithm and the canonicalisation in
   words instead, so an auditor who distrusts our code can write their own check from the file
   alone.
-- **Streaming the response from inside the transaction.** It uses constant memory, but holds the
-  tenant's write lock for the whole download. Rejected (§1).
+- **One transaction for the whole export** (the first build). It gave a consistent cut by holding
+  the tenant's chain-head lock, which blocked every audited write the tenant made for as long as
+  the export took, and a long trail would hit the 10 s transaction timeout and fail with a 500.
+  Replaced in review by committing the export record first and reading the closed range (§1).
 
 ## Consequences
 
@@ -185,20 +204,27 @@ is a form post to the portal route `POST /audit/export` (`auditExportHandler`).
 
 ## Verification
 
-- **Unit, verifier** (`packages/database/src/audit-export.spec.ts`, 58 tests):
+- **Unit, verifier** (`packages/database/src/audit-export.spec.ts`, 65 tests):
   - every field of four records tampered in turn breaks at that `seq`;
   - so does the owner's rewrite with every later hash recomputed;
   - swapping, removing and tail-removing records each break;
   - a forged signature, a moved seal, the wrong key, and a key listed only in the file are each
     refused;
   - a truncated file, an empty one, or the wrong version is "not checked";
+  - a `__proto__` key added to a sealed record breaks it, and a `__proto__` key the trail really
+    holds verifies as it does online;
+  - a header `exportedAt` that is not the export record's time breaks it, and a time not in
+    `toISOString()` form is refused;
+  - every seal removed, or only the later ones, is never VERIFIED: exit 2, "not fully verified";
   - each CLI exit code is checked.
-- **Unit, handler:** it records the export, and refuses an analyst, a verifier, and an investor
+- **Unit, handler:** it commits its own record before reading anything, reads in later
+  transactions, records the export, and refuses an analyst, a verifier, and an investor
   organization's admin before writing anything.
 - **Integration** (`tests/integration/src/audit-export.int.spec.ts`, real Postgres as `prudent_app`):
   - a paged export verifies offline;
   - the export is in the trail after commit;
-  - a write made during an export waits for it and is not in the file;
+  - an audited write made while an export is paused inside a page read completes at once, and is
+    not in the file;
   - the table owner's rewrite of a sealed record is reported, while a chain-only check passes.
 - **E2E** (`tests/e2e/src/audit-export.e2e.spec.ts`, built API, worker, admin portal and verifier):
   - the worker seals, the admin downloads, and the built verifier exits 0;
@@ -215,4 +241,8 @@ is a form post to the portal route `POST /audit/export` (`auditExportHandler`).
   - dropping the handler's admin check turned 1 red;
   - dropping the portal's origin check together with the API's role guard turned the two e2e
     refusal tests red;
-  - a runtime import of `client` or `outbox` from the verifier fails `pnpm boundaries`.
+  - a runtime import of `client` or `outbox` from the verifier fails `pnpm boundaries`;
+  - from review: hashing the schema's payload instead of the parsed one turned 2 red; dropping the
+    `exportedAt` check turned 1 red; treating unsealed records as VERIFIED turned 3 red (dropping only the no-seals rule, 1); accepting any ISO 8601 time instead of the `toISOString()` form turned 1 red; appending
+    the export record in the same transaction as the reads turned the integration "does not hold
+    the chain head" test and the handler's ordering test red.
