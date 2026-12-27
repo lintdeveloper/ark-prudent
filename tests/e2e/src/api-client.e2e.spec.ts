@@ -283,6 +283,13 @@ describe('@ark-prudent/api-client against the built API', () => {
     expect(one.nextCursor).not.toBeNull();
   });
 
+  it('answers at the base URL like /health/live, not with a 404', async () => {
+    const res = await fetch(`${API}/`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ status: 'ok', service: 'prudent-platform', checks: {} });
+  });
+
   it('refuses a response that does not match its contract', async () => {
     const client = createPrudentClient({ baseUrl: API });
     await expect(client.raw('/health/live', z.object({ nothing: z.literal('here') }))).rejects.toBeInstanceOf(

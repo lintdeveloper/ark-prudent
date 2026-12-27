@@ -19,6 +19,28 @@ import { Public } from '../modules/identity/presentation/http/decorators/public.
 const SERVICE = 'prudent-platform';
 const VERSION = process.env.npm_package_version ?? '0.1.0';
 
+/** The liveness body: the process is up. It touches no dependency. */
+export function liveness(): HealthStatus {
+  return { status: 'ok', service: SERVICE, version: VERSION, time: new Date().toISOString(), checks: {} };
+}
+
+/**
+ * The API's base URL. Opening it answered `404 {"status":false}`, which reads as an outage to anyone
+ * who types the address in. It now answers like `/health/live`, and like it touches no dependency, so
+ * an anonymous visitor cannot make it query the database.
+ */
+@ApiTags('health')
+@RawResponse()
+@Controller()
+export class RootController {
+  @Public()
+  @Get()
+  @ApiOkResponse({ description: 'Process is alive; the same body as /health/live' })
+  root(): HealthStatus {
+    return liveness();
+  }
+}
+
 /** Read by orchestrators with their own contract, so these bodies are NOT enveloped (ADR-024). */
 @ApiTags('health')
 @RawResponse()
@@ -35,7 +57,7 @@ export class HealthController {
   @Get('live')
   @ApiOkResponse({ description: 'Process is alive' })
   live(): HealthStatus {
-    return { status: 'ok', service: SERVICE, version: VERSION, time: new Date().toISOString(), checks: {} };
+    return liveness();
   }
 
   /**

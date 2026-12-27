@@ -77,7 +77,7 @@ Rules for what goes inside `data`:
 4. **Replays** return 200, the original `data`, and the header `Idempotent-Replayed: true`, on every
    idempotent endpoint. The `replayed` body field is removed.
 5. **Views** (`/v1/me`, exposure) are single objects in `data`.
-6. **Exempt:** `/health/live` and `/health/ready` keep their own body, because orchestrators read them
+6. **Exempt:** `/`, `/health/live` and `/health/ready` keep their own body, because orchestrators read them
    with their own contract (`@RawResponse()`). Nothing else is exempt; a route without a
    `@ResponseMessage` fails loudly instead of shipping an unwrapped body.
 7. **Paging as built:** lists are read whole for their access check and paged in memory by cursor

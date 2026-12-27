@@ -6,7 +6,7 @@ import { traceLogFields } from '@ark-prudent/telemetry';
 import { LoggerModule } from 'nestjs-pino';
 import type { PlatformConfig } from './config/config';
 import { ConfigModule } from './config/config.module';
-import { HealthController } from './health/health.controller';
+import { HealthController, RootController } from './health/health.controller';
 import { DatabaseModule } from './infrastructure/database.module';
 import { ApiErrorFilter } from './infrastructure/api-error.filter';
 import { ResponseEnvelopeInterceptor } from './infrastructure/response-envelope';
@@ -76,7 +76,7 @@ export class AppModule {
         InvitationsModule,
         NotificationsModule,
       ],
-      controllers: [HealthController],
+      controllers: [RootController, HealthController],
       providers: [
         { provide: APP_FILTER, useClass: ApiErrorFilter },
         // First: every later interceptor and pipe sees the parsed body.
