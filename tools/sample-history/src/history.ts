@@ -77,14 +77,34 @@ const differs = (r: MonitoringReport, change: UpdateBody) =>
     ([k, v]) => JSON.stringify((r as Record<string, unknown>)[k]) !== JSON.stringify(v),
   );
 
-/** The evidence a site visit leaves: a one-page PDF, the smallest file the API accepts as one. */
-const visitNote = (title: string) =>
-  new Blob(
-    [`%PDF-1.4\n% ${title}\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n`],
-    {
-      type: 'application/pdf',
-    },
-  );
+/**
+ * The evidence a site visit leaves: a real one-page PDF (A4, the visit's title as its text), with a
+ * correct cross-reference table, so a reviewer who downloads it can open it.
+ */
+export function visitNotePdf(title: string): string {
+  const text = `Site visit note: ${title}`.replace(/[\\()]/g, (c) => `\\${c}`);
+  const stream = `BT /F1 14 Tf 56 780 Td (${text}) Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((body, i) => {
+    const at = pdf.length;
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return pdf;
+}
+
+const visitNote = (title: string) => new Blob([visitNotePdf(title)], { type: 'application/pdf' });
 
 export async function writeSampleHistory(options: HistoryOptions): Promise<HistoryResult> {
   const log = options.log ?? (() => {});
@@ -199,7 +219,7 @@ export async function writeSampleHistory(options: HistoryOptions): Promise<Histo
   }
 
   /**
-   * Alpha: October verified close to plan; November came in 18 % short, so publishing it raised the
+   * Alpha: October verified close to plan; November came in 20 % short, so publishing it raised the
    * shortfall alert. The verifier sent November back once for a missing receipt before publishing.
    */
   async function alpha(transactionId: string) {
@@ -232,15 +252,15 @@ export async function writeSampleHistory(options: HistoryOptions): Promise<Histo
         visitDates: ['2026-11-26', '2026-11-27'],
         siteLocation: 'Alpha warehouse, Kano',
         summary:
-          'Eighty-two tonnes verified against one hundred expected. Alpha says a supplier in Gombe delayed delivery.',
-        verifiedVolume: '82',
+          'Eighty tonnes verified against one hundred expected. Alpha says a supplier in Gombe delayed delivery.',
+        verifiedVolume: '80',
         findings: [
           {
             category: 'procurement',
             severity: 'high',
-            note: 'Eighteen tonnes short of the procurement plan; no delivery note for the Gombe consignment.',
+            note: 'Twenty tonnes short of the procurement plan; no delivery note for the Gombe consignment.',
             declaredQuantity: '100',
-            verifiedQuantity: '82',
+            verifiedQuantity: '80',
             unit: 'tonne',
           },
           {
@@ -256,7 +276,7 @@ export async function writeSampleHistory(options: HistoryOptions): Promise<Histo
         remarks: 'Attach the warehouse receipt for the Gombe consignment, or say plainly that there is none.',
         change: {
           summary:
-            'Eighty-two tonnes verified against one hundred expected. Alpha says a supplier in Gombe delayed delivery; no warehouse receipt exists for that consignment.',
+            'Eighty tonnes verified against one hundred expected. Alpha says a supplier in Gombe delayed delivery; no warehouse receipt exists for that consignment.',
         },
       },
       publish: { issuesFound: true },
@@ -275,7 +295,7 @@ export async function writeSampleHistory(options: HistoryOptions): Promise<Histo
     const gombe = await recommendation(transactionId, {
       title: 'Reconcile the Gombe consignment',
       action:
-        'Produce the supplier contract and delivery schedule for the eighteen tonnes, or a revised procurement plan.',
+        'Produce the supplier contract and delivery schedule for the twenty tonnes, or a revised procurement plan.',
       priority: 'high',
       responsibleParty: 'investee',
       dueDate: '2027-01-15',
