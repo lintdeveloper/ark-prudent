@@ -30,6 +30,7 @@ import type {
   ActivityView,
   AmendmentView,
   AlertView,
+  MarketUnavailableView,
   MarketView,
   MilestoneView,
   OrganizationView,
@@ -232,6 +233,7 @@ export function reportView(
     submittedOn: h.submittedAt ? day(h.submittedAt) : null,
     publishedOn: h.publishedAt ? day(h.publishedAt) : null,
     publishedBy: h.publishedBy?.name ?? null,
+    supersededOn: h.supersededAt ? day(h.supersededAt) : null,
     returnRemarks: openReturn(r),
     supersedes: links.supersedes,
     supersededBy: links.supersededBy,
@@ -409,13 +411,16 @@ const monthOf = (isoDate: string) =>
     timeZone: 'UTC',
   });
 
-/** `undefined` when the API has no price for it: the card then says so instead of guessing one. */
-export function marketView(m: TransactionMarket): MarketView | undefined {
+/** With no price, the API's reason for it: the card then says why instead of guessing a price. */
+export function marketView(m: TransactionMarket): MarketView | MarketUnavailableView {
   const price = m.price;
-  if (!price) return undefined;
+  if (!price) return { unavailable: m.unavailable?.message ?? 'No market price is available.' };
   const c = price.conversion;
   return {
     commodity: m.commodity,
+    origin: price.origin,
+    basisNote: price.basisNote,
+    unit: m.unit,
     pricePerTonne: price.perUnit,
     currency: 'NGN',
     sourcePrice: c

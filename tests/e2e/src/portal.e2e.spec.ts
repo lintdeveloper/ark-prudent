@@ -436,6 +436,12 @@ describe('end to end: a report from draft to the investor, through the portals',
     const report = await page(investor, investorA, `/reports/${id}`);
     expect(report.status).toBe(200);
     expect(report.html).toContain('Alpha warehouse, Kano');
+    // A8: the investor reads who drafted it and who verified and published it, by name.
+    const name = async (key: 'prudent-admin' | 'prudent-verifier') =>
+      (await owner.user.findUniqueOrThrow({ where: { id: sampleUserId(T, key) } })).displayName;
+    const trail = report.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(trail).toContain(`Drafted ${await name('prudent-admin')}`);
+    expect(trail).toContain(`Verified and published ${await name('prudent-verifier')}`);
     const tx = await page(investor, investorA, `/transactions/${alpha()}`);
     expect(tx.status).toBe(200);
     expect(tx.html).toMatch(/85 tonne/);

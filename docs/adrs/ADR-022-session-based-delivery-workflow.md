@@ -43,4 +43,5 @@ first five commits of this repository went straight to `main` because no workflo
 
 - Every change has a named session, a reviewable branch and a status trail in the ADR register.
 - **Pull requests do not exist until a remote is approved.** Until then, review happens on the
-  session branch before the local merge.
+  session branch before the local merge. _Since the GitHub remote was approved, every session lands
+  by pull request into `develop`._

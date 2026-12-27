@@ -32,9 +32,7 @@ export async function bootstrap(telemetry: Telemetry): Promise<void> {
       app,
       new DocumentBuilder()
         .setTitle('ARK Prudent Platform API')
-        .setDescription(
-          'Prudent Monitoring API: transaction monitoring and portfolio intelligence. Foundation milestone.',
-        )
+        .setDescription('Prudent Monitoring API: transaction monitoring and portfolio intelligence.')
         .setVersion('0.1.0')
         .addBearerAuth()
         .build(),

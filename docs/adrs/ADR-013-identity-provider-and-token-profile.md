@@ -1,6 +1,6 @@
 # ADR-013: Authentication is Better Auth inside the API, with server-side sessions
 
-**Status:** Accepted — built in S1/session-6; not deployed yet; amended by ADR-036
+**Status:** Accepted — built in S1/session-6; running in the assessment demo, not in production; amended by ADR-036
 **Amended by ADR-036:**
 
 - Better Auth connects as its own role, `prudent_auth`.

@@ -38,13 +38,13 @@ What is **implemented and tested** today, and what is not. The data-access rules
 
 ## Not implemented (gaps, in priority order)
 
-1. **Portal sign-in screens and the portal session cookie** (ADR-018). The API side is built; the portals cannot sign anyone in until the screens exist. Two-factor login for Prudent staff is not built.
+1. ~~Portal sign-in screens and the portal session cookie (ADR-018).~~ Built in S1/session-22 and proven against the live demo by `pnpm demo:check`. **Two-factor login for Prudent staff is not built.**
 2. ~~A CSP for the portals.~~ Built in S1/session-41. (Rate limiting on the authentication routes and per-route body limits are built.)
-3. **A secret manager for deployed environments** is not provisioned (it depends on ADR-019). What it must hold, how secrets are injected, rotated and recovered is decided in ADR-037 §2.
-4. **OpenTelemetry**, security alerting, and a cross-tenant canary in production.
+3. **A secret manager for deployed environments** is not provisioned (it depends on ADR-019). The assessment demo generates its secrets on the host, outside the source tree, readable by root only. What it must hold, how secrets are injected, rotated and recovered is decided in ADR-037 §2.
+4. ~~OpenTelemetry~~ built in S1/session-43, off until a telemetry backend is approved. **Security alerting and a cross-tenant canary in production** remain.
 5. ~~**Container image scanning** in CI.~~ Built in S1/session-39: Trivy scans all five images on every pull request and weekly (ADR-040).
-6. **Email in production:** a sending provider and domain (SPF, DKIM, DMARC).
-7. **Clock agreement:** invitation expiry is written from the API host's clock and checked against the database's. They must be kept in sync (NTP).
+6. **Email in production:** a sending domain of our own (SPF, DKIM, DMARC). The assessment demo sends through Brevo without one.
+7. **Clock agreement:** invitation expiry is written from the API host's clock and checked against the database's. They must be kept in sync (NTP); the demo host's clock is NTP-synchronised, and a production host needs the same check.
 8. **Re-inviting a former member** is refused (`already_member`); bringing someone back, or moving them to another organization, needs a reactivation flow.
 
 ## Verification record (S1/session-20)

@@ -1,6 +1,7 @@
 # External architecture review
 
 **Date:** 2026-12-24
+_A dated review: its "not yet built" findings describe that date. Since built: `Idempotency-Key` (S1/session-34) and OpenTelemetry (S1/session-43, ADR-017)._
 **Scope:** This review checks the confirmed ARK Prudent architecture against primary documentation for the tools and patterns it uses. It covers repository shape, task orchestration, backend and worker separation, frontends, data access, reliability patterns and durable execution. Product scope is defined by [the Ark assessment](../product/ark-assessment.md), not here.
 
 ## Evidence labels

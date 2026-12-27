@@ -1,6 +1,6 @@
 # ADR-032: Before the portals — people leave, history is readable, queues span the book, alerts come from more than reports, and evidence can live in a bucket
 
-**Status:** Accepted — built in S1/session-16; merged to develop (PR #11); portal screens (membership suspend, reactivate, end) S1/session-30; not deployed yet; gap 1 resolved by ADR-033; gaps 3 and 5 decided by ADR-035
+**Status:** Accepted — built in S1/session-16; merged to develop (PR #11); portal screens (membership suspend, reactivate, end) S1/session-30; running in the assessment demo, not in production; gap 1 resolved by ADR-033; gaps 3 and 5 decided by ADR-035
 **Date:** 2026-12-25 · **Session:** S1/session-16
 **Supersedes / amends:**
 
@@ -194,9 +194,9 @@ Deferred to the portal work, by agreement: notifications and the dashboard summa
 
 **Deliberately not built:**
 
-- notifications on a new alert;
+- notifications on a new alert (since built: alert emails, ADR-041);
 - the dashboard summary;
-- a route to close a transaction;
+- a route to close a transaction (since built: ADR-033);
 - evidence migration from disk to a bucket (a deployment starts on one or the other);
 - **re-joining after an ended membership** under the same email. It needs a membership history per
   person (today one, by a unique key) and an invitation that attaches to an existing login. Until
@@ -226,7 +226,7 @@ below. In order of importance:
 2. **Alerts are not pushed to anyone.** Both parties read alerts and recommendations through
    `GET /v1/alerts` and `GET /v1/recommendations`, which meets "receive risk alerts" if the portals
    show them. Email needs a mail provider account; an in-app unread count does not. Deferred to the
-   portal work.
+   portal work. _Resolved by ADR-041: alert emails, opt-in per person._
 3. **No single dashboard summary endpoint.** The portals can compose one from
    `GET /v1/portfolio/exposure`, alerts, milestones and `GET /v1/market/exposure`. Deferred to the
    portal work.

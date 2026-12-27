@@ -1,6 +1,6 @@
 # ADR-038: Request body limits per route, sized from the contract
 
-**Status:** Accepted — built in S1/session-35 (ARK-39); not deployed
+**Status:** Accepted — built in S1/session-35 (ARK-39); running in the assessment demo, not in production
 **Date:** 2026-12-26 · **Session:** S1/session-35
 **Supersedes / amends:** — (ADR-024's error catalogue gains a body-size meaning for `payload_too_large`)
 

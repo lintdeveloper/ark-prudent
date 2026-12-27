@@ -300,20 +300,36 @@ function Findings({ report, editing }: { report: ReportView; editing?: DraftEdit
   );
 }
 
-/** Who did what to a report, in order. Prudent sees the whole trail; others see who published it. */
+/**
+ * Who did what to a report, and when (assessment A8): who drafted it, who verified and published
+ * it, and, for a correction, that it corrects an earlier revision and when a later one replaced it.
+ * Prudent also sees when it was submitted for verification.
+ */
 export function ReviewTrail({ report, full }: { report: ReportView; full: boolean }) {
-  const steps: { label: string; who?: string | null; on?: string | null; done: boolean }[] = full
-    ? [
-        { label: 'Drafted', who: report.author, on: report.draftedOn, done: true },
-        { label: 'Submitted for verification', on: report.submittedOn, done: Boolean(report.submittedOn) },
-        {
-          label: 'Published',
-          who: report.publishedBy,
-          on: report.publishedOn,
-          done: Boolean(report.publishedOn),
-        },
-      ]
-    : [{ label: 'Verified and published', who: report.publishedBy, on: report.publishedOn, done: true }];
+  const drafted = report.supersedes
+    ? `Correction of revision ${report.supersedes.revision} drafted`
+    : 'Drafted';
+  const steps: { label: string; who?: string | null; on?: string | null; done: boolean }[] = [
+    { label: drafted, who: report.author, on: report.draftedOn, done: true },
+    ...(full
+      ? [{ label: 'Submitted for verification', on: report.submittedOn, done: Boolean(report.submittedOn) }]
+      : []),
+    {
+      label: full ? 'Published' : 'Verified and published',
+      who: report.publishedBy,
+      on: report.publishedOn,
+      done: Boolean(report.publishedOn),
+    },
+    ...(report.supersededBy
+      ? [
+          {
+            label: `Replaced by revision ${report.supersededBy.revision}`,
+            on: report.supersededOn,
+            done: true,
+          },
+        ]
+      : []),
+  ];
   return (
     <ol className="flex flex-col gap-3">
       {steps.map((s) => (

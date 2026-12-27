@@ -260,6 +260,8 @@ export type ReportView = {
   submittedOn: string | null;
   publishedOn: string | null;
   publishedBy: string | null;
+  /** When a correction replaced this revision, if one has. */
+  supersededOn: string | null;
   returnRemarks: string | null;
   /** The published revision this one corrects, and the one that corrected it. */
   supersedes: ReportLink | null;
@@ -377,6 +379,12 @@ export type MilestoneRevision = {
 
 export type MarketView = {
   commodity: string;
+  /** A market quote, one derived from a benchmark, or a simulated one (assessment §4: say so). */
+  origin: 'market' | 'derived' | 'simulated';
+  /** How the price was arrived at, in the API's words. */
+  basisNote: string;
+  /** The transaction's unit, e.g. "tonne". */
+  unit: string;
   pricePerTonne: Kobo;
   currency: 'NGN';
   sourcePrice: string;
@@ -390,6 +398,9 @@ export type MarketView = {
   /** That value against the outstanding principal (100 = fully covered); null with no value. */
   coverPct: number | null;
 };
+
+/** No price for the transaction's commodity, with the API's reason. Never shown as zero. */
+export type MarketUnavailableView = { unavailable: string };
 
 /** A fall in price and what it would take off the mark-to-market (ADR-028). */
 export type SensitivityView = { fallPct: number; loss: Kobo };
@@ -594,7 +605,7 @@ export interface PortalData {
     repaymentId: string,
     input: { reference: string; reason: string },
   ): Promise<ActionResult>;
-  market(transactionId: string): Promise<MarketView | undefined>;
+  market(transactionId: string): Promise<MarketView | MarketUnavailableView | undefined>;
   activity(filter?: { transactionId?: string; limit?: number }): Promise<ActivityView[]>;
   organizations(filter?: { type?: OrganizationType }): Promise<OrganizationView[]>;
   organization(id: string): Promise<OrganizationView | undefined>;

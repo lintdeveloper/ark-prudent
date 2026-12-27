@@ -1,6 +1,6 @@
 # ADR-031: Organizations and transaction terms are records Prudent maintains, and every change is kept
 
-**Status:** Accepted — built in S1/session-15 and merged to develop (PR #10); portal screens: change terms and history S1/session-29, organisations S1/session-30; not deployed yet
+**Status:** Accepted — built in S1/session-15 and merged to develop (PR #10); portal screens: change terms and history S1/session-29, organisations S1/session-30; running in the assessment demo, not in production
 **Date:** 2026-12-25 · **Session:** S1/session-15
 **Supersedes / amends:** amends ADR-030 (§Consequences, "the term is checked only when the due
 date or target changes … a milestone left out of term by a later change to the transaction can

@@ -6,7 +6,7 @@ These are the workspace dependencies as declared in each `package.json`. Externa
 flowchart BT
   contracts["@ark-prudent/contracts<br/>(zod)"]
   validation["@ark-prudent/validation<br/>(zod)"]
-  auth["@ark-prudent/auth<br/>(jose, zod)"]
+  auth["@ark-prudent/auth<br/>(argon2, zod)"]
   database["@ark-prudent/database<br/>(prisma 7, pg)"]
   apiclient["@ark-prudent/api-client"]
   ui["@ark-prudent/ui<br/>(react peer)"]
@@ -40,6 +40,8 @@ flowchart BT
   e2e[tests/e2e] --> database
   e2e --> contracts
 ```
+
+_Not drawn above, added since:_ `@ark-prudent/portal-kit` (portals → portal-kit → api-client, contracts, ui, validation), `@ark-prudent/market-data` (platform and worker), `@ark-prudent/telemetry` (platform and worker → validation), and `tools/sample-history` (→ api-client, contracts, database). Each `package.json` is the source of truth; `pnpm boundaries` enforces the rules below.
 
 Arrows point from dependent to dependency. `typescript-config` and `eslint-config` are development dependencies of every workspace and are omitted.
 

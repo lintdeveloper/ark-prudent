@@ -123,6 +123,16 @@ describe('the sample history, written through the API', () => {
     const first = await run(t);
     expect(Object.values(first.writes).every((n) => n > 0)).toBe(true);
     expect(await census(t)).toEqual(COMPLETE);
+    // The assessment's §5 and A2, as the demo shows them: Alpha's November report verifies 80 t of 100 t,
+    // a 20 % shortfall against a 10 % threshold, so the alert publication raised is graded high.
+    const shortfall = await owner.$queryRaw<
+      { severity: string; verified: string; deviation: number; threshold: number }[]
+    >`
+      SELECT a.severity, o.verified_volume::text AS verified, o.deviation_bps AS deviation, o.threshold_bps AS threshold
+        FROM risk_alerts a JOIN risk_alert_observations o ON o.alert_id = a.id
+       WHERE a.tenant_id = ${t}::uuid AND a.rule = 'procurement_shortfall'
+       ORDER BY o.observed_at`;
+    expect(shortfall).toEqual([{ severity: 'high', verified: '80.000', deviation: 2000, threshold: 1000 }]);
 
     const second = await run(t);
     expect(second.writes).toEqual({

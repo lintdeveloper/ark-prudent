@@ -1,6 +1,6 @@
 # ADR-037: Deployed environments refuse insecure transport, secrets come from a manager, migrations run without superuser, HSTS lives at the edge
 
-**Status:** Accepted — provider-independent parts built in S1/session-21 and merged to develop (PR #18); not deployed; provider acceptance awaits ADR-019
+**Status:** Accepted — provider-independent parts built in S1/session-21 and merged to develop (PR #18); running in the assessment demo, not in production; provider acceptance awaits ADR-019
 **Date:** 2026-12-25 · **Session:** S1/session-21
 **Supersedes / amends:** amends ADR-016 (configuration: what staging and production refuse at
 boot); amends ADR-019 (what any hosting choice must provide; it does not choose one); amends ADR-007

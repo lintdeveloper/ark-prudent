@@ -12,19 +12,22 @@ raise risk alerts and record repayments. Investors and investees each see their 
 dedicated portal.
 
 **[`docs/product/ark-assessment.md`](docs/product/ark-assessment.md) is the authority for scope.** It
-holds the requirements, the sample data, the eight-step workflow and the acceptance checks (A1–A10).
+holds the requirements, the sample data, the eight-step workflow and the acceptance checks (A1–A11).
 Build what it asks for. Do not add general-purpose machinery it does not ask for.
 
-Built: platform plumbing, plus organizations, memberships, transactions, investor access grants,
-principal repayments and exposure (S1/session-5, ADR-023). **Not built:** monitoring reports,
-evidence uploads, risk alerts, recommendations, commodity prices and portal screens. Do not
-describe them as existing. Local sample data: `pnpm db:seed` (dev tenant, the assessment's book).
+Built: the whole product the assessment asks for. The API and worker (organizations, transactions,
+access grants, repayments and exposure; monitoring reports with evidence and four-eyes publication;
+risk alerts, recommendations, commodity prices, milestones, closure, audit trail) and all three
+portals, which run against the API only. An assessment demo runs on one host (S1/session-40,
+ADR-019 amended); **production is not deployed** and its hosting is still open. Do not describe
+the demo as production. Local sample data: `pnpm db:seed` (the assessment's book), then
+`pnpm db:story` with the API running (the monitoring history).
 
-| Read                                   | For                                                                                         |
-| -------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `docs/product/ark-assessment.md`       | What to build, and how it will be judged                                                    |
-| `docs/architecture/system-overview.md` | What exists, with diagrams                                                                  |
-| `docs/adrs/ADR-SEQUENCE.md`            | Every decision (one ADR per file) and its status. **ADR-013, 014, 018, 019 await approval** |
+| Read                                   | For                                                                                                                               |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/product/ark-assessment.md`       | What to build, and how it will be judged                                                                                          |
+| `docs/architecture/system-overview.md` | What exists, with diagrams                                                                                                        |
+| `docs/adrs/ADR-SEQUENCE.md`            | Every decision (one ADR per file) and its status. **ADR-014 and ADR-019 (production), and the telemetry backend, await approval** |
 
 ## Layout
 
@@ -35,10 +38,12 @@ describe them as existing. Local sample data: `pnpm db:seed` (dev tenant, the as
 | `apps/prudent-admin-portal` · `investor-portal` · `investee-portal` | Next.js (ports 3101 / 3102 / 3103)                                                      |
 | `packages/contracts`                                                | Wire types shared by everything. A leaf: imports no other workspace package             |
 | `packages/database`                                                 | Prisma schema, migrations, tenant transactions, outbox, inbox, idempotency, audit trail |
-| `packages/auth`                                                     | Token verification into `ActorContext`; the dev token issuer                            |
+| `packages/auth`                                                     | `ActorContext`, roles, opaque session tokens, password hashing                          |
 | `packages/validation`                                               | Env parsing; the `APP_ENV` allowlist                                                    |
 | `packages/telemetry`                                                | OpenTelemetry for both backends; off unless an OTLP endpoint is set (ADR-017)           |
-| `packages/api-client` · `packages/ui`                               | Portal-only: API client and React primitives                                            |
+| `packages/api-client` · `packages/ui` · `packages/portal-kit`       | Portal-only: API client, design-system components, the portals' screens and sessions    |
+| `packages/market-data`                                              | Commodity price sources and catalogue, shared by the API and the worker                 |
+| `tools/sample-history`                                              | `pnpm db:story`: the demo's monitoring history, written through the API                 |
 | `tests/integration`                                                 | Real Postgres, real role privileges                                                     |
 | `tests/e2e`                                                         | Built apps run as processes. Black box: never imports app source                        |
 
@@ -89,7 +94,6 @@ pnpm sbom:build                     # CycloneDX SBOM per app into sbom/ (not `pn
 | No app imports another app; backend code never imports `ui`, `api-client`, React or Next                                                                          | dependency-cruiser                                                | Independent deployability                                                              |
 | Developer-only behaviour is gated on the allowlist `isDeveloperEnvironment(APP_ENV)`, never `!== 'production'`                                                    | `packages/validation`                                             | `!== 'production'` also admits staging and typos                                       |
 | Config errors name the **key**, never the value; logs redact `authorization` and cookies                                                                          | `parseEnv`, pino redact                                           | Env files hold credentials                                                             |
-| The dev token issuer (`DEV_AUTH_ENABLED`) exists only in development/test, never beside a real identity provider                                                  | Config refusal plus a module-level check                          | It mints tokens anyone who can reach the API could use                                 |
 
 ## Product rules the monitoring domain must honour
 
@@ -142,9 +146,7 @@ From the assessment; each needs a test that fails without it once its feature is
 
 `docs/adrs/ADR-SEQUENCE.md` lists what is approved and what **awaits approval**:
 
-- the identity provider and test accounts (ADR-013);
-- the portal session model (ADR-018);
-- hosting (ADR-019);
+- production hosting (ADR-019). The assessment demo's single host is decided and running;
 - the API contract style (ADR-014);
 - the telemetry backend (ADR-017). The instrumentation is built and stays off until one is approved.
 
@@ -166,9 +168,8 @@ git add <specific files> && git commit -m "feat(platform): transactions with inv
 # before the session lands, the completion bar above must pass on the final commit
 ```
 
-- **Landing.** Until a remote is approved, the owner reviews the session branch and it is merged
-  locally with `git merge --no-ff` into `develop`. Once a remote exists, it lands by pull request
-  into `develop`, never into `main`. Stacked sessions merge bottom-up.
+- **Landing.** A session lands by pull request into `develop` on GitHub, never into `main`, after
+  CI passes and the owner approves. Stacked sessions merge bottom-up.
 - **Commits:** `type(scope): summary`; types `feat fix chore docs test refactor perf`; scopes are
   app or package names (`platform`, `worker`, `portals`, `database`, `auth`, `contracts`), or
   `adr`, `infra`, `ci`.

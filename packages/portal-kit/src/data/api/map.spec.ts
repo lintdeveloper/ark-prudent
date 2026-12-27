@@ -303,6 +303,9 @@ describe('marketView', () => {
   it('maps price, source, cover and the conversion it came through', () => {
     expect(marketView(market())).toEqual({
       commodity: 'Sesame',
+      origin: 'market',
+      basisNote: '',
+      unit: 'tonne',
       pricePerTonne: '110000000',
       currency: 'NGN',
       sourcePrice: 'USD 720.5 / tonne at ₦1,520 / USD',
@@ -315,8 +318,18 @@ describe('marketView', () => {
       coverPct: 117,
     });
   });
-  it('is undefined with no price, so the card says so instead of inventing one', () => {
-    expect(marketView(market({ price: null }))).toBeUndefined();
+  it("gives the API's reason with no price, so the card says why instead of inventing one", () => {
+    expect(
+      marketView(
+        market({ price: null, unavailable: { reason: 'no_fx_rate', message: 'No naira rate yet.' } }),
+      ),
+    ).toEqual({ unavailable: 'No naira rate yet.' });
+  });
+  it('carries a simulated origin through, so the card can say so', () => {
+    const m = market();
+    expect(marketView({ ...m, price: { ...m.price!, origin: 'simulated' } })).toMatchObject({
+      origin: 'simulated',
+    });
   });
   it('keeps cover null until a volume is verified', () => {
     expect(marketView(market({ markToMarket: null, coverRatioBps: null }))).toMatchObject({

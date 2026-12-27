@@ -6,6 +6,31 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-46: assessment readiness — the demo's story, A5/A8/A9 in the portals, and the docs
+
+- **Fixed: the sample history published 82 t for Alpha, an 18 % shortfall.** The assessment says
+  80 t verified against 100 t, a 20 % shortfall (§5, A2). `pnpm db:story` now writes 80 t (the e2e
+  already used 80 t). At 20 % the alert is graded high, not medium. **The live demo still shows 82 t
+  until its tenant is rebuilt:** `db:story` never rewrites a published report.
+- **Fixed: the evidence the sample history attaches was not a readable PDF** (no page tree). It is
+  now a one-page A4 PDF with a correct cross-reference table; a test checks every offset.
+- **Fixed (A8): investors and investees saw only who published a report.** The assessment asks for
+  who created, verified and amended it, and when. Every party now sees who drafted it and when, who
+  verified and published it and when, that a correction corrects its revision, and when a later
+  correction replaced it. Prudent also sees when it was submitted.
+- **Fixed (§4, A9): the transaction page's market card did not say a price was simulated.** It is
+  the only price an investee sees. It now labels a simulated or benchmark-derived price, gives the
+  date it was retrieved, prices in the transaction's own unit, and, with no price, gives the
+  API's reason instead of "No price series for this commodity."
+- **Proof added:** the portal e2e now asserts that the investee's portal names the investor with
+  access (A5), that the investor reads who drafted and who published a report (A8), and that the
+  sesame price is labelled simulated in both portals (A9).
+- **Docs reconciled with what is built and deployed:** README (status, a Live demo section, the
+  repository tree), AGENTS.md, the system and API overviews, the architecture-decisions overview,
+  the security gaps, application boundaries, dependency map, local setup, and 23 ADR status lines
+  that said "not deployed" (each with its register row). Production is still not deployed, and each
+  says so.
+
 ### S1/session-43: OpenTelemetry traces and metrics (ARK-41)
 
 - **Added: traces and metrics for the API and the worker** (`packages/telemetry`, ADR-017 now

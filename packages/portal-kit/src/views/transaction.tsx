@@ -1,5 +1,5 @@
 import { Card, MoneyText, StatusText, SummaryList } from '@ark-prudent/ui';
-import type { MarketView, TransactionDetail } from '../data/types.js';
+import type { MarketUnavailableView, MarketView, TransactionDetail } from '../data/types.js';
 import { formatDate, shortDate } from './format.js';
 import { ProgressBar, Ref, TextLink } from './primitives.js';
 
@@ -83,24 +83,32 @@ export function VerifiedCard({ tx }: { tx: TransactionDetail }) {
   );
 }
 
-export function MarketCard({ market }: { market: MarketView | undefined }) {
-  if (!market)
+const ORIGIN_LABEL = { market: null, derived: 'Derived from a benchmark', simulated: 'Simulated' } as const;
+
+export function MarketCard({ market }: { market: MarketView | MarketUnavailableView | undefined }) {
+  if (!market || 'unavailable' in market)
     return (
       <Card title="Market value">
-        <p className="text-body-sm-normal text-surface-subtle">No price series for this commodity.</p>
+        <p className="text-body-sm-normal text-surface-subtle">
+          {market?.unavailable ?? 'No market price for this commodity.'}
+        </p>
       </Card>
     );
+  const origin = ORIGIN_LABEL[market.origin];
   const cover = market.coverPct;
   const thin = cover !== null && cover < 100;
   return (
     <Card
       title="Market value"
       actions={
-        market.freshness === 'current' ? (
-          <StatusText tone="success">{market.period}</StatusText>
-        ) : (
-          <StatusText tone="warning">{`Stale · ${market.period}`}</StatusText>
-        )
+        <span className="flex flex-wrap items-center gap-2">
+          {origin ? <StatusText tone="warning">{origin}</StatusText> : null}
+          {market.freshness === 'current' ? (
+            <StatusText tone="success">{market.period}</StatusText>
+          ) : (
+            <StatusText tone="warning">{`Stale · ${market.period}`}</StatusText>
+          )}
+        </span>
       }
     >
       <div className="flex flex-col gap-3">
@@ -130,7 +138,8 @@ export function MarketCard({ market }: { market: MarketView | undefined }) {
                 at{' '}
               </>
             )}
-            <MoneyText amount={market.pricePerTonne} currency={market.currency} size="sm" compact /> / t
+            <MoneyText amount={market.pricePerTonne} currency={market.currency} size="sm" compact /> /{' '}
+            {market.unit}
           </span>
           <a
             href={market.sourceUrl}
@@ -141,6 +150,10 @@ export function MarketCard({ market }: { market: MarketView | undefined }) {
             {market.source}
           </a>
         </div>
+        <p className="text-label-xs-normal text-surface-subtle">
+          {`Retrieved ${formatDate(market.fetchedOn)}.`}
+          {origin ? ` ${market.basisNote}` : null}
+        </p>
       </div>
     </Card>
   );
