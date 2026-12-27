@@ -1,16 +1,15 @@
 import 'reflect-metadata';
-import { config as loadDotenv } from 'dotenv';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { Telemetry } from '@ark-prudent/telemetry';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { loadPlatformConfig } from './config/config';
 import { securityHeaders } from './infrastructure/security-headers';
 
-async function bootstrap(): Promise<void> {
-  // Local development only: a real environment injects variables; .env is never shipped.
-  loadDotenv({ quiet: true });
+/** Loaded by main.ts once telemetry has started; see there. */
+export async function bootstrap(telemetry: Telemetry): Promise<void> {
   const config = loadPlatformConfig();
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config), {
@@ -19,7 +18,7 @@ async function bootstrap(): Promise<void> {
     bodyParser: false,
   });
   app.useLogger(app.get(Logger));
-  exitGracefully(app, 25_000);
+  exitGracefully(app, telemetry, 25_000);
   app.disable('x-powered-by');
   app.use(securityHeaders);
   app.enableCors({
@@ -49,9 +48,11 @@ async function bootstrap(): Promise<void> {
 /**
  * Graceful shutdown with an explicit exit code. Nest's enableShutdownHooks re-raises the signal
  * after the hooks run, so the process ends "killed by SIGTERM" rather than exiting 0; orchestrators
- * and tests then cannot tell a clean drain from a crash. app.close() runs the same hooks.
+ * and tests then cannot tell a clean drain from a crash. app.close() runs the same hooks. Buffered
+ * telemetry is flushed after the drain (bounded, well inside the grace period), so the spans of the
+ * last requests are not lost with the process.
  */
-function exitGracefully(app: { close(): Promise<void> }, graceMs: number): void {
+function exitGracefully(app: { close(): Promise<void> }, telemetry: Telemetry, graceMs: number): void {
   let closing = false;
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.on(signal, () => {
@@ -61,19 +62,16 @@ function exitGracefully(app: { close(): Promise<void> }, graceMs: number): void 
         console.error(`shutdown exceeded ${graceMs}ms; forcing exit`);
         process.exit(1);
       }, graceMs).unref();
-      app.close().then(
-        () => process.exit(0),
-        (error: unknown) => {
-          console.error(error);
-          process.exit(1);
-        },
-      );
+      app
+        .close()
+        .then(() => telemetry.shutdown())
+        .then(
+          () => process.exit(0),
+          (error: unknown) => {
+            console.error(error);
+            process.exit(1);
+          },
+        );
     });
   }
 }
-
-bootstrap().catch((error: unknown) => {
-  // Config errors name the offending keys, never their values.
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});

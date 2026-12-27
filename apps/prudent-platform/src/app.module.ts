@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { CORRELATION_ID_HEADER } from '@ark-prudent/contracts';
+import { traceLogFields } from '@ark-prudent/telemetry';
 import { LoggerModule } from 'nestjs-pino';
 import type { PlatformConfig } from './config/config';
 import { ConfigModule } from './config/config.module';
@@ -45,6 +46,9 @@ export class AppModule {
               return id;
             },
             customProps: (req) => ({ correlationId: req.id }),
+            // The active trace and span ids on every line, so a log line and its trace join
+            // (ARK-41). Nothing is added while telemetry is off.
+            mixin: traceLogFields,
             redact: {
               paths: [
                 'req.headers.authorization',

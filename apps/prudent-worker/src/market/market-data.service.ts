@@ -6,6 +6,7 @@ import {
   recordPriceObservations,
 } from '@ark-prudent/database';
 import { SERIES, fetchSeries, generateSeries, snapshotObservations } from '@ark-prudent/market-data';
+import { withSpan } from '@ark-prudent/telemetry';
 import { PinoLogger } from 'nestjs-pino';
 import { WORKER_CONFIG, type WorkerConfig } from '../config';
 import { DATABASE } from '../database';
@@ -76,7 +77,10 @@ export class MarketDataService implements OnApplicationBootstrap, OnApplicationS
   /** Never overlaps itself: a slow source cannot stack cycles. */
   private tick(): void {
     if (this.running || this.stopping) return;
-    this.running = runMarketCycle(this.deps, this.config.MARKET_DATA_MODE).finally(() => {
+    const mode = this.config.MARKET_DATA_MODE;
+    this.running = withSpan('market.cycle', { 'ark.mode': mode }, () => runMarketCycle(this.deps, mode), {
+      root: true,
+    }).finally(() => {
       this.running = undefined;
     });
   }

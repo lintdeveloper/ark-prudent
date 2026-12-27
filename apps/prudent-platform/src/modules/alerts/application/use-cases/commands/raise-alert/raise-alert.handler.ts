@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AlertEmailNotifier } from '../../../alert-email-notifier';
 import type { RiskAlert as AlertView } from '@ark-prudent/contracts';
+import { appMetrics } from '@ark-prudent/telemetry';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
 import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { MembershipService } from '../../../../../organizations/application/membership.service';
@@ -24,8 +25,8 @@ export class RaiseAlertHandler implements IUseCase<RaiseAlertCommand, AlertView>
     private readonly emails: AlertEmailNotifier,
   ) {}
 
-  execute({ actor, transactionId, input }: RaiseAlertCommand): Promise<AlertView> {
-    return this.membership.asMember(actor, async (tx, { member, scope }) => {
+  async execute({ actor, transactionId, input }: RaiseAlertCommand): Promise<AlertView> {
+    const view = await this.membership.asMember(actor, async (tx, { member, scope }) => {
       requirePrudentOperator(member);
       // Visible and still active, locked FOR SHARE against a closure (ADR-033).
       await requireActiveTransaction(tx, member, transactionId);
@@ -43,5 +44,7 @@ export class RaiseAlertHandler implements IUseCase<RaiseAlertCommand, AlertView>
       await this.emails.alertRaised(tx, scope.tenantId, alert.id.value);
       return alertView(tx, member, alert.id.value);
     });
+    appMetrics.alertRaised(view.rule);
+    return view;
   }
 }

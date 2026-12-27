@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AlertEmailNotifier } from '../../../alert-email-notifier';
 import type { AlertEvaluation } from '@ark-prudent/contracts';
 import type { Tx, TenantScope } from '@ark-prudent/database';
+import { appMetrics } from '@ark-prudent/telemetry';
 import type { IUseCase } from '../../../../../../application/ports/use-case.interface';
 import { AuditTrailService } from '../../../../../audit/application/audit-trail.service';
 import { loadValuer } from '../../../../../market/application/transaction-valuer';
@@ -14,7 +15,10 @@ import { RiskAlert, type RuleVerdict, judgeMilestone, judgePrice } from '../../.
 import { type IRiskAlertRepository, RISK_ALERT_REPOSITORY } from '../../../../domain/repositories';
 import { EvaluateAlertRulesCommand } from './evaluate-alert-rules.command';
 
-type Tally = Omit<AlertEvaluation, 'transactions' | 'priceUnjudged' | 'skipped' | 'failed'>;
+type Tally = Omit<AlertEvaluation, 'transactions' | 'priceUnjudged' | 'skipped' | 'failed'> & {
+  /** The rule of each alert raised, counted once the transaction commits. */
+  raisedRules: string[];
+};
 
 /**
  * How long one evaluation may wait for a lock before it gives the transaction up until the next
@@ -79,6 +83,8 @@ export class EvaluateAlertRulesHandler implements IUseCase<EvaluateAlertRulesCom
           this.evaluateOne(tx, ctx.member, ctx.scope, id, today),
         );
         if (!r) continue;
+        // Committed: only now is an alert raised (a rolled-back evaluation raised nothing).
+        for (const rule of r.raisedRules) appMetrics.alertRaised(rule);
         result.raised += r.raised;
         result.observed += r.observed;
         result.cleared += r.cleared;
@@ -106,7 +112,7 @@ export class EvaluateAlertRulesHandler implements IUseCase<EvaluateAlertRulesCom
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`risk_alert:${transactionId}`}))::text AS locked`;
     const [t] = await readTransactions(tx, member, transactionId);
     if (!t || t.status !== 'active') return null;
-    const tally: Tally = { raised: 0, observed: 0, cleared: 0 };
+    const tally: Tally = { raised: 0, observed: 0, cleared: 0, raisedRules: [] };
     const market = await (await loadValuer(tx, today))(t);
     const verdict = judgePrice({
       perUnit: market.price ? BigInt(market.price.perUnit) : null,
@@ -159,6 +165,7 @@ export class EvaluateAlertRulesHandler implements IUseCase<EvaluateAlertRulesCom
       await this.audit.recordEvents(tx, scope, alert);
       await this.emails.alertRaised(tx, scope.tenantId, alert.id.value);
       tally.raised++;
+      tally.raisedRules.push(rule);
     }
   }
 }

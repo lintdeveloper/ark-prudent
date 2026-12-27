@@ -11,6 +11,7 @@ import {
 } from '@ark-prudent/validation';
 import { z } from 'zod';
 import { developmentAuditSealKey, parseAuditSealPublicKeys } from '@ark-prudent/database';
+import { telemetryConfigIssues, telemetryConfigShape } from '@ark-prudent/telemetry';
 
 export const PlatformConfigSchema = z
   .object({
@@ -92,6 +93,12 @@ export const PlatformConfigSchema = z
     AUDIT_SEAL_PUBLIC_KEYS: z.string().optional(),
     /** Sign-in attempts per client IP per minute. Tests raise it; the per-email limit stays fixed. */
     AUTH_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(10_000).default(30),
+    /**
+     * OpenTelemetry (ARK-41, ADR-017): unset OTEL_EXPORTER_OTLP_ENDPOINT means telemetry is off.
+     * Read and started by main.ts before the application loads; validated here too, so the rules
+     * sit with the rest of the configuration.
+     */
+    ...telemetryConfigShape,
   })
   .transform((c) => ({
     ...c,
@@ -100,6 +107,7 @@ export const PlatformConfigSchema = z
       (c.APP_ENV === 'staging' || c.APP_ENV === 'production' ? '' : developmentAuditSealKey().publicKey),
   }))
   .superRefine((c, ctx) => {
+    telemetryConfigIssues(c, (issue) => ctx.addIssue({ code: 'custom', ...issue }));
     if (c.EVIDENCE_STORAGE === 's3')
       for (const key of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const)
         if (!c[key])

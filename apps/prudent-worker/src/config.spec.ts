@@ -102,4 +102,17 @@ describe('loadWorkerConfig', () => {
       expect((e as Error).message).not.toContain('Sup3r-S3cret');
     }
   });
+
+  it('leaves telemetry off by default, and wants an https collector when deployed (ARK-41)', () => {
+    expect(loadWorkerConfig({ ...base, APP_ENV: 'development' }).OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
+    for (const APP_ENV of ['staging', 'production']) {
+      expect(() =>
+        loadWorkerConfig({ ...deployed, APP_ENV, OTEL_EXPORTER_OTLP_ENDPOINT: 'http://otel.internal:4318' }),
+      ).toThrow(/OTEL_EXPORTER_OTLP_ENDPOINT: must be https/);
+      expect(
+        loadWorkerConfig({ ...deployed, APP_ENV, OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.internal:4318' })
+          .OTEL_EXPORTER_OTLP_ENDPOINT,
+      ).toBe('https://otel.internal:4318');
+    }
+  });
 });

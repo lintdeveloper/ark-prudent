@@ -1,5 +1,6 @@
 import { Inject, Injectable, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import type { DatabaseClient } from '@ark-prudent/database';
+import { withSpan } from '@ark-prudent/telemetry';
 import { PinoLogger } from 'nestjs-pino';
 import { WORKER_CONFIG, type WorkerConfig } from '../config';
 import { DATABASE } from '../database';
@@ -59,11 +60,20 @@ export class RateLimitSweeper implements OnApplicationBootstrap, OnApplicationSh
   /** Never overlaps itself. */
   private tick(): void {
     if (this.running) return;
-    this.running = sweepRateLimitBuckets(async (limit) => {
-      const [row] = await this.db.$queryRaw<{ removed: number }[]>`
-        SELECT prudent_sweep_rate_limit_buckets(${limit}::int) AS removed`;
-      return row?.removed ?? 0;
-    }, this.config.RATE_LIMIT_SWEEP_BATCH)
+    this.running = withSpan(
+      'rate_limit.sweep',
+      {},
+      async (span) => {
+        const swept = await sweepRateLimitBuckets(async (limit) => {
+          const [row] = await this.db.$queryRaw<{ removed: number }[]>`
+            SELECT prudent_sweep_rate_limit_buckets(${limit}::int) AS removed`;
+          return row?.removed ?? 0;
+        }, this.config.RATE_LIMIT_SWEEP_BATCH);
+        span.setAttributes({ 'ark.removed': swept.removed, 'ark.batches': swept.batches });
+        return swept;
+      },
+      { root: true },
+    )
       .then(({ removed, batches }) => this.log.info({ removed, batches }, 'expired rate-limit buckets swept'))
       .catch((error: unknown) =>
         this.log.error(
