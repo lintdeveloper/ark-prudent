@@ -36,6 +36,8 @@ jobs:
       - run: pnpm test
       - run: pnpm test:scripts
       - run: pnpm build
+      # The published API reference matches the controllers, contracts and api-overview.md (ADR-043).
+      - run: pnpm openapi:check
 
   database:
     name: Migrations, drift, integration and e2e tests (real PostgreSQL)

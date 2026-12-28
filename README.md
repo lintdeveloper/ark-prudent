@@ -13,12 +13,13 @@ The scope is defined by [the Ark assessment](docs/product/ark-assessment.md).
 
 ## Live demo
 
-|          |                                         |                                                                                              |
-| -------- | --------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Prudent  | https://admin.arkprudent.duckdns.org    | Prudent staff (admin, analyst, verifier)                                                     |
-| Investor | https://investor.arkprudent.duckdns.org | Investor A, Investor B                                                                       |
-| Investee | https://investee.arkprudent.duckdns.org | Alpha Commodities, Horizon Trading, Meridian Minerals                                        |
-| API      | https://api.arkprudent.duckdns.org      | `/health/ready`; the OpenAPI document (`/docs`) is off on the demo and refused in production |
+|               |                                              |                                                                                                                                                                                       |
+| ------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prudent       | https://admin.arkprudent.duckdns.org         | Prudent staff (admin, analyst, verifier)                                                                                                                                              |
+| Investor      | https://investor.arkprudent.duckdns.org      | Investor A, Investor B                                                                                                                                                                |
+| Investee      | https://investee.arkprudent.duckdns.org      | Alpha Commodities, Horizon Trading, Meridian Minerals                                                                                                                                 |
+| API           | https://api.arkprudent.duckdns.org           | `/health/ready`; the OpenAPI document (`/docs`) is off on the demo and refused in production                                                                                          |
+| API reference | https://lintdeveloper.github.io/ark-prudent/ | Swagger UI over [`docs/api/openapi.json`](docs/api/openapi.json), generated from the code ([ADR-043](docs/adrs/ADR-043-openapi-reference-generated-and-published-on-github-pages.md)) |
 
 - **Sign-in:** the accounts and their passwords are given with the submission, not in this repository.
   Each account signs in only on its own portal; the other two refuse it.
@@ -105,7 +106,7 @@ pnpm dev:api · pnpm dev:worker · pnpm dev:admin · pnpm dev:investor · pnpm d
 | [Workflow](docs/adrs/ADR-022-session-based-delivery-workflow.md) · [Changelog](CHANGELOG.md) · [AGENTS.md](AGENTS.md) | Session branches, gradual commits, ADRs, releases; guidance for coding agents |
 | [External architecture review](docs/architecture/external-architecture-review.md)                                     | The architecture checked against primary sources                              |
 | [Local setup](docs/development/local-setup.md) · [Monorepo workflows](docs/development/monorepo-workflows.md)         | Running and changing the repo                                                 |
-| [API overview](docs/api/api-overview.md)                                                                              | Endpoints and conventions                                                     |
+| [API overview](docs/api/api-overview.md) · [API reference](https://lintdeveloper.github.io/ark-prudent/)              | Endpoints and conventions; the generated OpenAPI 3.1 reference                |
 | [Security foundation](docs/security/security-foundation.md)                                                           | Implemented controls and gaps                                                 |
 | [Product scope](docs/product/ark-assessment.md)                                                                       | The Ark assessment: requirements, sample data, workflow, acceptance checks    |
 
