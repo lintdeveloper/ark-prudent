@@ -6,6 +6,19 @@ is released yet.
 
 ## [Unreleased]
 
+### S1/session-52: an API reference generated from the code, published on GitHub Pages
+
+- **Added: an OpenAPI 3.1 reference** at https://lintdeveloper.github.io/ark-prudent/ (Swagger UI),
+  committed as `docs/api/openapi.json`. `tools/openapi` builds it without starting the API: routes,
+  roles and request schemas from the controllers, every shape from the Zod contracts, and purposes,
+  response types and error codes from `docs/api/api-overview.md`. All 80 routes, 63 schemas.
+- **Added: a check that the three agree.** Generation fails on an undocumented route, a documented
+  route no controller declares, an unknown contract type or error code; `pnpm openapi:check` also
+  fails when the committed file is stale. Both run in CI.
+- The page is static: Swagger UI comes from the locked `swagger-ui-dist`, so nothing loads from a
+  third party, and "Try it out" is off because the demo API does not accept browser calls from
+  other sites. The API's own `/docs` stays off in production. ADR-043; ADR-014 amended.
+
 ### S1/session-51: a refused form keeps what was typed; a real not-found page
 
 - **Fixed: a refused form came back empty.** Every form action answers a refusal by redirecting back

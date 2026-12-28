@@ -1,0 +1,58 @@
+name: API reference
+
+# Publishes the OpenAPI reference (Swagger UI over docs/api/openapi.json) to GitHub Pages whenever
+# develop changes something it is generated from (ADR-043). The API itself keeps /docs off in
+# production; this static page is how the reference is read.
+on:
+  push:
+    branches: [develop]
+    paths:
+      - apps/prudent-platform/src/**
+      - packages/contracts/**
+      - docs/api/**
+      - tools/openapi/**
+      - pnpm-lock.yaml
+      - .github/workflows/api-reference.yml
+  workflow_dispatch:
+
+# One deployment at a time, and never cancel one half-way.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the reference
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@ark-prudent/openapi...
+      # Refuse to publish a reference that disagrees with the code or is not the committed one.
+      - run: pnpm openapi:check
+      - run: pnpm openapi:site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: .api-reference }
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -26,3 +26,6 @@ sbom/
 
 # Deployment secrets, written on the host by generate-secrets.sh
 infrastructure/deployment/single-host/secrets/
+
+# Built API reference site (pnpm openapi:site)
+.api-reference/
